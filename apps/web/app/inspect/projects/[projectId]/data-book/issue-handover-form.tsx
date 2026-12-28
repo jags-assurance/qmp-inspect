@@ -240,7 +240,7 @@ export function IssueHandoverForm({
             className="w-full"
             title="A second person should issue this"
             reason="You compiled this Data Book. A second person should check it and issue the handover."
-            nextStep="Ask another JAGS Admin to open this page and issue it. You can still issue it yourself if nobody else can."
+            nextStep={isConditional ? "Ask another JAGS Admin to open this page and issue it. You can still issue it yourself if nobody else can." : "Ask another JAGS staff member to open this page and issue it. You can still issue it yourself if nobody else can."}
           />
         )}
         <StickyActionBar inCard className="w-full">

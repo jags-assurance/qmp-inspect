@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useActionState } from "@/lib/hooks/use-action-state";
 import { approveDocumentAction, type ApproveDocumentState } from "@/lib/vault/multi-approval-actions";
 import { Button } from "@/components/ui/button";
+import { Tx } from "@/components/domain/tx";
 import { BlockedReason } from "@/components/domain/blocked-reason";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
 
@@ -36,14 +37,7 @@ export function ApproveDocumentButton({
   const [asking, setAsking] = useState(false);
 
   if (uploadedByMe && !isAdmin) {
-    return (
-      <BlockedReason
-        className="max-w-sm text-xs"
-        reason="You uploaded this, so someone else must approve it."
-        waitingOn="Another approver or a JAGS Admin"
-        nextStep="Nothing for now. It stays For review until they approve it."
-      />
-    );
+    return <span className="text-xs text-muted"><Tx>You uploaded this. Waiting for another approver or a JAGS Admin.</Tx></span>;
   }
 
   return (
@@ -54,11 +48,16 @@ export function ApproveDocumentButton({
       <input type="hidden" name="can_approve_generally" value={canApproveGenerally ? "true" : "false"} />
       {uploadedByMe && isAdmin ? (
         <>
-          <BlockedReason
-            className="max-w-sm text-xs"
-            reason="You uploaded this, so a second person should approve it."
-            nextStep="Ask another approver. If nobody can, press Approve as admin and write a reason of at least 10 characters. The reason is kept in the audit log."
-          />
+          {asking ? (
+            <BlockedReason
+              title="A second person should approve this"
+              className="max-w-sm"
+              reason="You uploaded this document yourself."
+              nextStep="Ask another approver. If nobody can, write a reason of at least 10 characters. It is kept in the audit log."
+            />
+          ) : (
+            <span className="text-xs text-muted"><Tx>You uploaded this. Ask someone else, or approve with a reason.</Tx></span>
+          )}
           {asking ? (
             <input
               name="override_reason"

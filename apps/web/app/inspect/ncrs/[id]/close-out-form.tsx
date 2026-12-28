@@ -43,6 +43,8 @@ export function CloseOutForm({
   scheduleImpactDays,
   contractorResponse,
   selfVerifyConflict = false,
+  raisedByMe = false,
+  canWork,
   isAdmin = false,
 }: {
   ncrId: string;
@@ -80,6 +82,10 @@ export function CloseOutForm({
   contractorResponse?: string | null;
   /** The viewer is the assignee / CAPA author: an admin closing needs a written override reason. */
   selfVerifyConflict?: boolean;
+  /** The viewer raised this NCR: only an admin may then close it. */
+  raisedByMe?: boolean;
+  /** The viewer may fill in the action and send it for verification. */
+  canWork: boolean;
   isAdmin?: boolean;
 }) {
   const tl = useTranslate();
@@ -123,7 +129,9 @@ export function CloseOutForm({
     photoCount === 0 && "a photo or linked document",
     status === "pending_verification" && !fields.verificationNotes.trim() && "verification notes",
   ].filter(Boolean);
-  const canCloseNow = capaComplete && photoCount > 0 && status === "pending_verification" && canClose;
+  /** The server refuses these people, whatever is filled in. */
+  const someoneElseCloses = canClose && !isAdmin && (selfVerifyConflict || raisedByMe);
+  const canCloseNow = !someoneElseCloses && capaComplete && photoCount > 0 && status === "pending_verification" && canClose;
 
   return (
     <div>
@@ -331,21 +339,52 @@ export function CloseOutForm({
       )}
       {!isClosed && canClose && !canCloseNow && (
         <BlockedReason
-          reason={status === "pending_verification" ? "This NCR cannot be closed yet." : "This NCR has not been sent for verification, so it cannot be closed yet."}
-          waitingOn={status === "pending_verification" ? undefined : "The person assigned to it"}
+          reason={
+            someoneElseCloses
+              ? raisedByMe
+                ? "You raised this NCR, so a different person must close it."
+                : "You are assigned to this NCR or wrote its corrective action, so a different person must close it."
+              : status === "pending_verification"
+                ? "This NCR cannot be closed yet."
+                : "This NCR has not been sent for verification, so it cannot be closed yet."
+          }
+          waitingOn={
+            someoneElseCloses
+              ? "A JAGS Admin, or someone else allowed to close NCRs"
+              : status === "pending_verification"
+                ? undefined
+                : assignedTo
+                  ? "The person assigned to it"
+                  : "Someone to be assigned: choose who under Assigned to"
+          }
           nextStep={
-            <>
+            someoneElseCloses && status === "pending_verification" ? "Ask them to check the fix and close it." : <>
               {toClose.length > 0 && <><Tx>Add:</Tx> {toClose.map((w) => tl(w as string)).join(", ")}. </>}
-              {status !== "pending_verification" && <Tx>Press Send for verification. A verifier then checks the fix and closes it.</Tx>}
+              {status !== "pending_verification" && <Tx>{status === "open" ? "Press Start progress, and Send for verification once the work is fixed. A verifier then checks it and closes it." : "Press Send for verification. A verifier then checks the fix and closes it."}</Tx>}
             </>
           }
         />
       )}
       {!isClosed && !canClose && (
         <BlockedReason
-          reason={capaLocked ? "The fix is being checked, so the action and evidence are locked." : "A JAGS verifier closes the NCR, not the person who fixed it."}
-          waitingOn={status === "pending_verification" ? "A JAGS verifier" : "You or the person assigned, to send it for verification"}
-          nextStep={status === "pending_verification" ? "Nothing for now. JAGS closes it, or returns it to you with a reason." : "Save the actions, add evidence, then press Send for verification."}
+          title={canVerify && status === "pending_verification" ? "Your check is needed" : undefined}
+          reason={
+            status !== "pending_verification"
+              ? "This NCR is still being worked on."
+              : canVerify
+                ? "The fix is reported. A JAGS Admin, or someone allowed to close NCRs, closes it."
+                : "The fix is being checked, so the action and evidence are locked."
+          }
+          waitingOn={
+            status === "pending_verification"
+              ? canVerify ? undefined : "A JAGS verifier"
+              : canWork ? "You or the person assigned, to send it for verification" : "The person assigned or the responsible party"
+          }
+          nextStep={
+            status === "pending_verification"
+              ? canVerify ? "Check the fix. If it is not right, return it for rework below, with a reason." : "Nothing for now. JAGS closes it or returns it with a reason."
+              : canWork ? "Save the actions, add evidence, then press Send for verification." : "Nothing for you to do."
+          }
         />
       )}
     </form>

@@ -286,7 +286,7 @@ export default async function VaultFolderPage({
             />
           </div>
 
-          <GuideMarker process="vault" step="upload" />
+          <GuideMarker process="vault" step={canApprove && (documents ?? []).some((d) => d.status === "for_review" && d.uploaded_by !== session.userId) ? "approve" : "upload"} />
           <PageHint page="vault" />
           <VaultUploadForm
             key={prefill?.revisesDocumentId ?? "new"}

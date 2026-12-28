@@ -313,7 +313,7 @@ export default async function InspectionRecordPage({ params }: { params: Promise
   );
 
   // The server refuses the IRN in these cases: say so here instead of offering a button that fails.
-  const openLinkedNcr = (linkedNcrs ?? []).find((n) => n.status !== "closed");
+  const openLinkedNcr = (linkedNcrs ?? []).find((n) => n.severity !== "observation" && n.status !== "closed");
   const irnBlocker = openLinkedNcr ? (
     <BlockedReason
       reason={<>{openLinkedNcr.ncr_number} <T>is still open, so the work cannot be released.</T></>}
@@ -509,9 +509,9 @@ export default async function InspectionRecordPage({ params }: { params: Promise
         ) : (
           <BlockedReason
             className="mt-2"
-            reason={record.overall_result === "fail" ? "This inspection failed, so there is nothing to release." : "This inspection is not complete yet."}
-            waitingOn={record.overall_result === "fail" ? "The party that has to fix the work" : "The person doing the inspection"}
-            nextStep={record.overall_result === "fail" ? "Fix the problem, close its NCR, then run the checklist again. The IRN is issued from the attempt that passes." : "Complete the inspection. An IRN can be issued once it has passed."}
+            reason={record.overall_result === "fail" ? "This attempt failed, so there is nothing to release." : "This inspection is not complete yet."}
+            waitingOn={record.overall_result === "fail" ? undefined : "The person doing the inspection"}
+            nextStep={record.overall_result === "fail" ? openLinkedNcr ? "Fix the problem and close its NCR, then run the checklist again. The IRN is issued from the attempt that passes." : "The IRN is issued from the attempt that passes." : "Complete the inspection. An IRN can be issued once it has passed."}
           />
         )}
         {voidedIrns.length > 0 && (

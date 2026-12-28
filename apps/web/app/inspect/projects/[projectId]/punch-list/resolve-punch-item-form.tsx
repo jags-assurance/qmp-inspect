@@ -51,10 +51,6 @@ export function ResolvePunchItemForm({ projectId, punchItemId }: { projectId: st
       encType="multipart/form-data"
       className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5 md:grid-cols-2"
       onSubmit={onSubmit}
-      onChange={(e) => {
-        const photos = e.currentTarget.elements.namedItem("closing_photos");
-        if (photos instanceof HTMLInputElement) setHasPhoto(!!photos.files?.length);
-      }}
     >
       <input type="hidden" name="punch_item_id" value={punchItemId} />
       <input type="hidden" name="project_id" value={projectId} />
@@ -69,7 +65,7 @@ export function ResolvePunchItemForm({ projectId, punchItemId }: { projectId: st
       />
       <label className="text-xs font-medium text-ink md:col-span-2">
         <Tx>Photos of the fix (required)</Tx>
-        <MarkupFileInput name="closing_photos"  accept="image/*" capture="environment" multiple required className="mt-1 w-full text-xs" />
+        <MarkupFileInput name="closing_photos"  accept="image/*" capture="environment" multiple required onChange={(e) => setHasPhoto(!!e.target.files?.length)} className="mt-1 w-full text-xs" />
       </label>
       {(!evidence.trim() || !hasPhoto) && !preparing && !pending && (
         <BlockedReason

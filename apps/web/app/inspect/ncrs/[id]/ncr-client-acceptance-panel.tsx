@@ -135,9 +135,22 @@ export async function NcrClientAcceptancePanel({
             </p>
           ) : (
             <BlockedReason
+              title={canDecide ? "A decision is needed here" : undefined}
               reason="The client must accept the disposition before this NCR can be closed."
-              waitingOn={disposition ? <><T>The client</T>{askedAt ? ` (${formatSiteDateTime(askedAt)})` : ""}</> : "The person handling the NCR"}
-              nextStep={canDecide ? "Accept or reject the disposition below." : disposition ? "Nothing until the client decides." : "Record the disposition, so the client can decide."}
+              waitingOn={
+                canDecide
+                  ? undefined
+                  : disposition
+                    ? <><T>The client</T>{askedAt ? <>, <T>asked on</T> {formatSiteDateTime(askedAt)}</> : null}</>
+                    : "JAGS or the person assigned, to record the disposition"
+              }
+              nextStep={
+                canDecide
+                  ? "Accept or reject the disposition below."
+                  : disposition || isClientUser
+                    ? "Nothing for you to do yet."
+                    : "Choose a disposition under Corrective action close-out and press Save progress."
+              }
             />
           )}
           {canDecide && <ClientAcceptanceForm ncrId={ncrId} />}

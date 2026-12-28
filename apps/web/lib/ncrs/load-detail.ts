@@ -98,6 +98,7 @@ export interface NcrDetailData {
   canWithdraw: boolean;
   /** Assignee or CAPA author is the viewer: closing needs an admin override reason. */
   selfVerifyConflict: boolean;
+  raisedByMe: boolean;
   isAdmin: boolean;
   responsibleParties: { id: string; name: string; party_type: string }[];
   closeConsequences: string[];
@@ -313,6 +314,7 @@ export async function loadNcrDetail(id: string): Promise<NcrDetailData | null> {
     canEditDetails: Boolean(session) && canEditNcrDetails(ncr.status, isStaff, ncr.raised_by === session?.userId),
     canWithdraw: Boolean(session) && canWithdrawNcr(ncr.status, canClose, ncr.raised_by === session?.userId),
     selfVerifyConflict: Boolean(session) && (ncr.assigned_to === session?.userId || (!!ncr.capa_updated_by && ncr.capa_updated_by === session?.userId)),
+    raisedByMe: Boolean(session) && ncr.raised_by === session?.userId,
     isAdmin: Boolean(session) && isAdminStaff(session!),
     responsibleParties: responsibleParties ?? [],
     closeConsequences,

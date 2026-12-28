@@ -262,6 +262,10 @@ export function NcrPanel() {
                     isClosed={isClosed}
                     status={ncr.status}
                     canVerify={detail.canVerify}
+                    canWork={detail.canWork}
+                    raisedByMe={detail.raisedByMe}
+                    selfVerifyConflict={detail.selfVerifyConflict}
+                    isAdmin={detail.isAdmin}
                     canClose={detail.canClose}
                     canAssign={detail.canAssign}
                     capaLocked={detail.capaLocked}

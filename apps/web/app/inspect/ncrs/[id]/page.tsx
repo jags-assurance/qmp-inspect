@@ -75,10 +75,10 @@ export default async function NcrDetailPage({ params, searchParams }: { params: 
       )}
       <PageHint page="ncr" className="mb-4" />
       <RealtimeRefresh table="ncrs" filter={`id=eq.${id}`} />
-      {raised === "1" && (
+      {raised === "1" && ncr.status === "open" && (
         <div role="status" className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-success/40 bg-success-soft px-3 py-2 text-sm text-ink">
           <span>
-            ✓ {ncr.ncr_number} <T>is saved.</T> {ncr.assigned_to ? <T>The person assigned is told.</T> : <T>Next, choose who must fix it.</T>}
+            ✓ {ncr.ncr_number} <T>is saved.</T> {!ncr.assigned_to && !ncr.responsible_party_id && <T>Next, choose who must fix it.</T>}
           </span>
           <Link href={ncr.severity === "observation" ? "/inspect/observations" : "/inspect/ncrs"} className="font-medium text-burgundy hover:underline">
             {ncr.severity === "observation" ? <T>Back to all observations</T> : <T>Back to all NCRs</T>}
@@ -264,6 +264,8 @@ export default async function NcrDetailPage({ params, searchParams }: { params: 
                 isClosed={isClosed}
                 status={ncr.status}
                 canVerify={detail.canVerify}
+                canWork={detail.canWork}
+                raisedByMe={detail.raisedByMe}
                 canClose={detail.canClose}
                 canAssign={detail.canAssign}
                 capaLocked={detail.capaLocked}

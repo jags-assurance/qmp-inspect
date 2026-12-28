@@ -7,7 +7,6 @@ import { RETURN_REASON_MIN } from "@/lib/ncrs/rules";
 import { NEXT_STATUS, NEXT_STATUS_LABEL } from "../ncr-shared";
 import type { NcrStatus } from "@/lib/ncrs/types";
 import { Tx } from "@/components/domain/tx";
-import { BlockedReason } from "@/components/domain/blocked-reason";
 import { Button } from "@/components/ui/button";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
 
@@ -69,7 +68,7 @@ export function NcrStatusButton({
       >
         {pending ? "Working…" : NEXT_STATUS_LABEL[next]}
       </Button>
-      {blocked && <BlockedReason className="max-w-xs" reason="JAGS cannot verify the fix without a written action and evidence." nextStep={blockedHint} />}
+      {blocked && <p role="status" className="max-w-xs text-end text-xs text-ink"><Tx>Not available yet.</Tx> <Tx>{blockedHint}</Tx></p>}
       {state.error && <p role="alert" className="max-w-xs text-end text-xs text-danger">{state.error}</p>}
     </form>
   );

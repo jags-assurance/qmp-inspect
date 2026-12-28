@@ -745,9 +745,15 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
       {!draft && canExecute && !archived && !itpApproved && (
         <BlockedReason
           className="mt-6"
-          reason="This ITP is not approved yet, so inspections cannot start."
-          waitingOn="The JAGS reviewer"
-          nextStep="Submit the ITP for review if that is not done, then JAGS approves it."
+          reason={itp.status === "draft" || itp.status === "under_review" ? "This ITP is not approved yet, so inspections cannot start." : "This ITP is no longer in use, so inspections cannot start on it."}
+          waitingOn={itp.status === "under_review" ? "The JAGS reviewer" : itp.status === "draft" ? "The person writing the ITP, to submit it for review" : undefined}
+          nextStep={
+            itp.status === "under_review"
+              ? "JAGS approves the ITP. The inspection can start after that."
+              : itp.status === "draft"
+                ? "Submit the ITP for review. JAGS then approves it."
+                : "Use the current ITP or its latest revision."
+          }
           action={<Link href={`/inspect/itps/${itp.id}`} className="font-medium text-burgundy hover:underline"><T>Open the ITP</T></Link>}
         />
       )}
@@ -823,8 +829,8 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
           {canExecute && registerVerification?.kind === "material" && registerVerification.requiresOverrideReason && materialOptions.length === 0 && (
             <BlockedReason
               title="Why every item asks for a reason"
-              reason="This activity uses material, but the project's Material Register has no approved material to check against."
-              nextStep="Add the material to the register and have it approved, then reload this page. Or write a reason on each item; it is kept with the inspection."
+              reason="This activity uses material, but the project's Material Register has no material that is approved, verified and released."
+              nextStep="Add the material to the register if it is missing, and have it approved, verified by JAGS and released. Then reload this page. Or write a reason on each item; it is kept with the inspection."
               action={<Link href={`/inspect/projects/${project.id}/registers?reg=material`} className="font-medium text-burgundy hover:underline"><T>Open the Material Register</T></Link>}
             />
           )}
