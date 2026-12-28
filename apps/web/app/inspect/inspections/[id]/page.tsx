@@ -51,6 +51,7 @@ import { isAiEnabledForProject } from "@/lib/ai/gate";
 import { getSignedPhotoUrls } from "@/lib/storage/signed-urls";
 import { PageGuide } from "@/components/domain/page-guide";
 import { T } from "@/components/domain/t";
+import { BlockedReason } from "@/components/domain/blocked-reason";
 import { getTranslator } from "@/lib/i18n/server";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -313,11 +314,20 @@ export default async function InspectionRecordPage({ params }: { params: Promise
 
   // The server refuses the IRN in these cases: say so here instead of offering a button that fails.
   const openLinkedNcr = (linkedNcrs ?? []).find((n) => n.status !== "closed");
-  const irnBlocker = openLinkedNcr
-    ? `${openLinkedNcr.ncr_number} is still open. A JAGS Admin, or someone allowed to close NCRs, must close it; then issue the IRN.`
-    : reviewStatus === "rejected"
-      ? "JAGS rejected this inspection on review. Ask an admin or team lead to re-open it, correct it, then have it reviewed again."
-      : null;
+  const irnBlocker = openLinkedNcr ? (
+    <BlockedReason
+      reason={<>{openLinkedNcr.ncr_number} <T>is still open, so the work cannot be released.</T></>}
+      waitingOn="A JAGS Admin, or someone allowed to close NCRs"
+      nextStep="Finish and close the NCR, then issue the IRN here."
+      action={<Link href={`/inspect/ncrs/${openLinkedNcr.id}`} className="font-medium text-burgundy hover:underline"><T>Open the NCR</T></Link>}
+    />
+  ) : reviewStatus === "rejected" ? (
+    <BlockedReason
+      reason="JAGS rejected this inspection on review."
+      waitingOn="An admin or team lead, to re-open it"
+      nextStep="Once it is re-opened, correct it and have it reviewed again."
+    />
+  ) : null;
 
   return (
     <div className="max-w-5xl">
@@ -489,15 +499,20 @@ export default async function InspectionRecordPage({ params }: { params: Promise
               <p className="mb-2 text-sm text-muted"><T>The previous IRN was voided. Issue a replacement.</T></p>
             )}
             {canIssueIrn && irnBlocker ? (
-              <p role="status" className="text-sm text-muted">{irnBlocker}</p>
+              irnBlocker
             ) : canIssueIrn ? (
               <IssueIrnForm inspectionRecordId={record.id} />
             ) : (
-              <p className="text-sm text-muted"><T>Only JAGS staff or the assigned party can issue the IRN.</T></p>
+              <BlockedReason reason="The IRN is issued by JAGS staff or the party that did the work." waitingOn="JAGS staff or the assigned party" nextStep="Nothing for you to do. The IRN appears here once it is issued." />
             )}
           </div>
         ) : (
-          <p className="mt-2 text-sm text-muted"><T>An IRN can be issued once the inspection has passed.</T></p>
+          <BlockedReason
+            className="mt-2"
+            reason={record.overall_result === "fail" ? "This inspection failed, so there is nothing to release." : "This inspection is not complete yet."}
+            waitingOn={record.overall_result === "fail" ? "The party that has to fix the work" : "The person doing the inspection"}
+            nextStep={record.overall_result === "fail" ? "Fix the problem, close its NCR, then run the checklist again. The IRN is issued from the attempt that passes." : "Complete the inspection. An IRN can be issued once it has passed."}
+          />
         )}
         {voidedIrns.length > 0 && (
           <Disclosure variant="inline" summary={<><T>IRN history</T> ({voidedIrns.length})</>} className="mt-4 border-t border-border pt-3">

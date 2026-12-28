@@ -6,11 +6,13 @@ import { useRef, useState, type FormEvent } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { issueHandoverAction } from "@/lib/handover/actions";
 import { sha256HexOfBlob } from "@/lib/databook/sha256-stream";
+import { isPrintFromBeforeCompile } from "@/lib/handover/draft-print";
 import { uploadWithResume } from "@/lib/storage/upload-client";
 import { Button } from "@/components/ui/button";
 import { ConfirmTypeDialog } from "@/components/domain/confirm-type-dialog";
 import { MoreDetails } from "@/components/domain/more-details";
 import { Tx } from "@/components/domain/tx";
+import { BlockedReason } from "@/components/domain/blocked-reason";
 import { useTranslate } from "@/lib/i18n/locale-context";
 
 /** Storage keys must be plain ASCII: keep the readable part, replace the rest. The ORIGINAL file name
@@ -46,11 +48,16 @@ export function IssueHandoverForm({
   dataBookId,
   bookNumber,
   isConditional = false,
+  compiledAt = null,
+  compiledByMe = false,
 }: {
   projectId: string;
   dataBookId: string;
   bookNumber: string;
   isConditional?: boolean;
+  compiledAt?: string | null;
+  /** The viewer compiled this book: a second person should issue it. */
+  compiledByMe?: boolean;
 }) {
   const tl = useTranslate();
   const [pending, setPending] = useState(false);
@@ -59,6 +66,17 @@ export function IssueHandoverForm({
   const [status, setStatus] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<{ file: File; formData: FormData } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  /** "certain": our own PDF from before the book was compiled. "maybe": only the file name says draft. */
+  const [draftFile, setDraftFile] = useState<"certain" | "maybe" | null>(null);
+
+  async function checkFile(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    setDraftFile(null);
+    if (!file) return;
+    const head = new TextDecoder("latin1").decode(await file.slice(0, 8192).arrayBuffer().catch(() => new ArrayBuffer(0)));
+    if (input.files?.[0] !== file) return;
+    setDraftFile(isPrintFromBeforeCompile(head, { bookNumber, compiledAt }) ? "certain" : /draft/i.test(file.name) ? "maybe" : null);
+  }
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -133,6 +151,7 @@ export function IssueHandoverForm({
     } else {
       if (result.notice) setNotice(result.notice);
       formRef.current?.reset();
+      setDraftFile(null);
     }
     setPending(false);
     setStatus(null);
@@ -164,6 +183,7 @@ export function IssueHandoverForm({
             data-guide="databook-issue"
             required
             disabled={pending}
+            onChange={(e) => void checkFile(e.currentTarget)}
             className="mt-1 block text-sm text-ink file:me-2 file:rounded-md file:border file:border-border file:bg-surface file:px-2 file:py-1 file:text-xs file:font-medium file:text-ink hover:file:bg-surface-subtle disabled:opacity-50"
           />
         </div>
@@ -203,8 +223,28 @@ export function IssueHandoverForm({
           </MoreDetails>
         </div>
 
+        {draftFile && (
+          <BlockedReason
+            className="w-full"
+            title={draftFile === "certain" ? "This file is a draft" : "Is this file a draft?"}
+            reason={
+              draftFile === "certain"
+                ? "This PDF was made before the book was compiled. Every page is stamped DRAFT, not for issue."
+                : "The file name says draft. The client keeps this file for good."
+            }
+            nextStep="Generate the Data Book PDF again, download it, and choose that file here."
+          />
+        )}
+        {compiledByMe && (
+          <BlockedReason
+            className="w-full"
+            title="A second person should issue this"
+            reason="You compiled this Data Book. A second person should check it and issue the handover."
+            nextStep="Ask another JAGS Admin to open this page and issue it. You can still issue it yourself if nobody else can."
+          />
+        )}
         <StickyActionBar inCard className="w-full">
-        <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={pending}>
+        <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={pending || draftFile === "certain"}>
           {pending ? "Issuing…" : "Issue for handover"}
         </Button>
         </StickyActionBar>

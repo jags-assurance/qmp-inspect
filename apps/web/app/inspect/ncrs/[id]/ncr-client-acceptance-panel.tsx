@@ -7,6 +7,7 @@ import { formatSiteDateTime } from "@/lib/ncrs/site-date";
 import { ClientAcceptanceForm, ClientAcceptanceRequiredToggle } from "./ncr-client-acceptance";
 import { AUDIT_LOG_TABLE } from "@/lib/audit/types";
 import { T } from "@/components/domain/t";
+import { BlockedReason } from "@/components/domain/blocked-reason";
 
 interface AcceptanceRow {
   client_acceptance_required: boolean | null;
@@ -133,10 +134,11 @@ export async function NcrClientAcceptancePanel({
               {row.client_acceptance_comment ? `: ${row.client_acceptance_comment}` : "."}
             </p>
           ) : (
-            <p className="text-muted">
-              {disposition ? "Waiting for the client to accept the disposition. The NCR cannot be closed until they do." : "Record the disposition so the client can accept it."}
-              {disposition && askedAt ? ` Waiting for client acceptance since ${formatSiteDateTime(askedAt)}.` : ""}
-            </p>
+            <BlockedReason
+              reason="The client must accept the disposition before this NCR can be closed."
+              waitingOn={disposition ? <><T>The client</T>{askedAt ? ` (${formatSiteDateTime(askedAt)})` : ""}</> : "The person handling the NCR"}
+              nextStep={canDecide ? "Accept or reject the disposition below." : disposition ? "Nothing until the client decides." : "Record the disposition, so the client can decide."}
+            />
           )}
           {canDecide && <ClientAcceptanceForm ncrId={ncrId} />}
         </div>

@@ -557,7 +557,7 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
             {session.isJagsStaff && latest?.status === "compiled" && (
               <div>
                 <p className="mb-2 text-sm text-muted"><T>Book</T> {latest.book_number} <T>is awaiting review. Issue the handover to finalise.</T></p>
-                <IssueHandoverForm projectId={projectId} dataBookId={latest.id} bookNumber={latest.book_number} isConditional={latest.override_open_punch_items} />
+                <IssueHandoverForm compiledAt={latest.compiled_at} compiledByMe={latest.compiled_by === session.userId} projectId={projectId} dataBookId={latest.id} bookNumber={latest.book_number} isConditional={latest.override_open_punch_items} />
                 {isAdmin && <WithdrawDataBookForm projectId={projectId} dataBookId={latest.id} />}
               </div>
             )}

@@ -10,6 +10,7 @@ import { ReturnForReworkForm } from "./ncr-status-controls";
 import { NCR_DISPOSITIONS, NCR_DISPOSITION_LABELS } from "@/lib/ncrs/extended";
 import { FormField } from "@/components/ui/form-field";
 import { Tx } from "@/components/domain/tx";
+import { BlockedReason } from "@/components/domain/blocked-reason";
 import { useTranslate } from "@/lib/i18n/locale-context";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
 
@@ -115,6 +116,13 @@ export function CloseOutForm({
   const [reopenState, reopenAction, reopenPending] = useActionState(reopenNcrAction, { error: null } as ReopenNcrState);
   const keepValuesSubmit1 = useKeepFormValues(reopenState, reopenAction, { edit: true });
   const capaComplete = Boolean(fields.rootCause.trim() && fields.correctiveAction.trim() && fields2.preventive.trim() && fields.verificationNotes.trim());
+  const toClose = [
+    !fields.rootCause.trim() && "root cause",
+    !fields.correctiveAction.trim() && "corrective action",
+    !fields2.preventive.trim() && "preventive action",
+    photoCount === 0 && "a photo or linked document",
+    status === "pending_verification" && !fields.verificationNotes.trim() && "verification notes",
+  ].filter(Boolean);
   const canCloseNow = capaComplete && photoCount > 0 && status === "pending_verification" && canClose;
 
   return (
@@ -322,14 +330,23 @@ export function CloseOutForm({
         </div>
       )}
       {!isClosed && canClose && !canCloseNow && (
-        <p className="text-xs text-muted">
-          <Tx>To close: status must be Pending verification, with root cause, corrective action, preventive action, verification notes and at least one evidence photo or linked document.</Tx>
-          {photoCount === 0 ? " No evidence yet." : ""}
-        </p>
+        <BlockedReason
+          reason={status === "pending_verification" ? "This NCR cannot be closed yet." : "This NCR has not been sent for verification, so it cannot be closed yet."}
+          waitingOn={status === "pending_verification" ? undefined : "The person assigned to it"}
+          nextStep={
+            <>
+              {toClose.length > 0 && <><Tx>Add:</Tx> {toClose.map((w) => tl(w as string)).join(", ")}. </>}
+              {status !== "pending_verification" && <Tx>Press Send for verification. A verifier then checks the fix and closes it.</Tx>}
+            </>
+          }
+        />
       )}
-      {capaLocked && <p className="text-xs text-muted"><Tx>Awaiting verification: CAPA is locked until JAGS staff verify or return it for rework.</Tx></p>}
       {!isClosed && !canClose && (
-        <p className="text-xs text-muted"><Tx>Closing is done by a JAGS verifier after you send the NCR for verification.</Tx></p>
+        <BlockedReason
+          reason={capaLocked ? "The fix is being checked, so the action and evidence are locked." : "A JAGS verifier closes the NCR, not the person who fixed it."}
+          waitingOn={status === "pending_verification" ? "A JAGS verifier" : "You or the person assigned, to send it for verification"}
+          nextStep={status === "pending_verification" ? "Nothing for now. JAGS closes it, or returns it to you with a reason." : "Save the actions, add evidence, then press Send for verification."}
+        />
       )}
     </form>
     {!isClosed && canVerify && status === "pending_verification" && <ReturnForReworkForm ncrId={ncrId} onDone={onSaved} />}

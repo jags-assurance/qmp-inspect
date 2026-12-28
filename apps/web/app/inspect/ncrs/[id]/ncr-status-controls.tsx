@@ -7,6 +7,7 @@ import { RETURN_REASON_MIN } from "@/lib/ncrs/rules";
 import { NEXT_STATUS, NEXT_STATUS_LABEL } from "../ncr-shared";
 import type { NcrStatus } from "@/lib/ncrs/types";
 import { Tx } from "@/components/domain/tx";
+import { BlockedReason } from "@/components/domain/blocked-reason";
 import { Button } from "@/components/ui/button";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
 
@@ -52,10 +53,10 @@ export function NcrStatusButton({
   const needsEvidence = sending && evidenceCount !== undefined && evidenceCount === 0;
   const blocked = needsCapa || needsEvidence;
   const blockedHint = needsCapa && needsEvidence
-    ? "Save root cause, corrective and preventive action, and attach a photo or document as evidence first."
+    ? "Fill in root cause, corrective and preventive action and press Save progress. Then add a photo or document of the fix."
     : needsCapa
-      ? "Save root cause, corrective and preventive action first."
-      : "Attach a photo or linked document as evidence first.";
+      ? "Fill in root cause, corrective and preventive action, then press Save progress."
+      : "Add a photo or linked document of the fix.";
 
   return (
     <form onSubmit={keepValuesSubmit1} className="flex flex-col items-end gap-1">
@@ -68,7 +69,7 @@ export function NcrStatusButton({
       >
         {pending ? "Working…" : NEXT_STATUS_LABEL[next]}
       </Button>
-      {blocked && <p className="max-w-xs text-end text-xs text-muted"><Tx>{blockedHint}</Tx></p>}
+      {blocked && <BlockedReason className="max-w-xs" reason="JAGS cannot verify the fix without a written action and evidence." nextStep={blockedHint} />}
       {state.error && <p role="alert" className="max-w-xs text-end text-xs text-danger">{state.error}</p>}
     </form>
   );

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { comparePackageHash, isPrintFromBeforeCompile, sha256OfChunks, verifyStoredPackageHash, type SignedUrlClient } from "../package-hash";
+import { isPrintFromBeforeCompile } from "../draft-print";
+import { comparePackageHash, sha256OfChunks, verifyStoredPackageHash, type SignedUrlClient } from "../package-hash";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const hex = (s: string) => createHash("sha256").update(s).digest("hex");

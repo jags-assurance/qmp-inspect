@@ -66,6 +66,7 @@ import { PageGuide } from "@/components/domain/page-guide";
 import { ACTIVITY_SIGNOFF_PROGRESS_TABLE } from "@/lib/signoff/db-types";
 import { INTERVENTION_LEVEL_TYPES_TABLE } from "@/lib/intervention-levels/types";
 import { T } from "@/components/domain/t";
+import { BlockedReason } from "@/components/domain/blocked-reason";
 import { getTranslator } from "@/lib/i18n/server";
 import { loadError } from "@/lib/errors/load-error";
 
@@ -726,29 +727,29 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
       )}
 
       {!draft && canExecute && !archived && holdOpen && (
-        <p className="mt-6 rounded-md bg-off-white p-4 text-sm text-muted">
-          <T>This activity has an open</T> <Badge tone="danger"><T>Hold</T></Badge> <T>— held by</T>{" "}
-          {openHoldHolders.length > 0 ? (
-            openHoldHolders.map((h, i) => (
-              <span key={i}>
-                {i > 0 && ", "}
-                <span className="font-medium text-ink">{h.partyName}</span> ({h.partyType}, {h.levelCode})
-              </span>
-            ))
-          ) : (
-            "a party on the intervention grid"
-          )}
-          <T>. They must release it on the</T>{" "}
-          <Link href={`/inspect/itps/${itp.id}`} className="text-burgundy hover:underline"><T>ITP page</T></Link>{" "}
-          <T>before the inspection can start.</T>
-        </p>
+        <BlockedReason
+          className="mt-6"
+          reason="This activity has an open Hold point, so the inspection cannot start."
+          waitingOn={
+            openHoldHolders.length > 0 ? (
+              <span>{openHoldHolders.map((h) => `${h.partyName} (${h.partyType}, ${h.levelCode})`).join(", ")}</span>
+            ) : (
+              "The party that holds this point"
+            )
+          }
+          nextStep="They open the activity on the ITP page and sign off the Hold."
+          action={<Link href={`/inspect/itps/${itp.id}?activity=${itpItem.id}`} className="font-medium text-burgundy hover:underline"><T>Open the activity on the ITP</T></Link>}
+        />
       )}
 
       {!draft && canExecute && !archived && !itpApproved && (
-        <p className="mt-6 rounded-md bg-off-white p-4 text-sm text-muted">
-          <T>This ITP is not approved yet, so inspections cannot start. JAGS must approve it first on the</T>{" "}
-          <Link href={`/inspect/itps/${itp.id}`} className="text-burgundy hover:underline"><T>ITP page</T></Link>.
-        </p>
+        <BlockedReason
+          className="mt-6"
+          reason="This ITP is not approved yet, so inspections cannot start."
+          waitingOn="The JAGS reviewer"
+          nextStep="Submit the ITP for review if that is not done, then JAGS approves it."
+          action={<Link href={`/inspect/itps/${itp.id}`} className="font-medium text-burgundy hover:underline"><T>Open the ITP</T></Link>}
+        />
       )}
 
       {!draft && canExecute && !archived && itpApproved && !holdOpen && !aiDraft && (
@@ -778,36 +779,36 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
       )}
 
       {!draft && !canExecute && !archived && (
-        <p className="mt-6 rounded-md bg-off-white p-4 text-sm text-muted">
-          {isSignoffOnlyParty ? (
-            "Not started. You hold a sign-off point here; the contractor fills in this checklist and you will be told when to sign off."
-          ) : executingPartyNames.length > 0 ? (
-            <>
-              <T>Not started yet. This is</T>{" "}
-              {executingPartyNames.map((p, i) => (
-                <span key={i}>
-                  {i > 0 && ", "}
-                  <span className="font-medium text-ink">{p.partyName}</span>&apos;s ({p.partyType}<T>) activity to run</T>
-                </span>
-              ))}{" "}
-              — {ownPartyLink ? "your organisation isn't assigned to it" : "a JAGS inspector can also run it"}.
-            </>
-          ) : ownPartyLink ? (
-            "Not started. A JAGS inspector or the assigned party will run it."
-          ) : (
-            "Not started. A JAGS inspector or the assigned party will run it."
-          )}
-        </p>
+        <BlockedReason
+          className="mt-6"
+          reason={
+            isSignoffOnlyParty
+              ? "This inspection has not started. Your company signs off here; it does not fill in the checklist."
+              : "This inspection has not started, and your company is not assigned to run it."
+          }
+          waitingOn={
+            executingPartyNames.length > 0 ? (
+              <span>{executingPartyNames.map((p) => `${p.partyName} (${p.partyType})`).join(", ")} <T>or a JAGS inspector</T></span>
+            ) : (
+              "A JAGS inspector or the assigned party"
+            )
+          }
+          nextStep={
+            isSignoffOnlyParty
+              ? "Nothing for now. You will be told when it is your turn to sign off."
+              : "Nothing for now. If your company should run it, ask JAGS to assign your company to this activity on the ITP."
+          }
+        />
       )}
 
       {draft && !canExecute && (
-        <p className="mt-6 rounded-md border border-info/40 bg-info/10 p-4 text-sm text-info">
-          {isSignoffOnlyParty
-            ? "In progress. Answers are read-only for you; you will be told when to sign off."
-            : ownPartyLink
-              ? "In progress. Answers are read-only for you."
-              : "In progress. Answers are read-only for you."}
-        </p>
+        <BlockedReason
+          className="mt-6"
+          title="You can read this, not change it"
+          reason={isSignoffOnlyParty ? "Your company signs off here; it does not fill in the checklist." : "Your company is not assigned to run this checklist."}
+          waitingOn="The person doing the inspection"
+          nextStep={isSignoffOnlyParty ? "Nothing for now. You will be told when it is your turn to sign off." : "Nothing. You can follow the answers here."}
+        />
       )}
 
       {draft && draftGeofenceWarning && (
@@ -819,6 +820,14 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
       {draft && (
         <div className="mt-6 space-y-6">
           {canExecute && <CloneAnswersForm inspectionRecordId={draft.id} />}
+          {canExecute && registerVerification?.kind === "material" && registerVerification.requiresOverrideReason && materialOptions.length === 0 && (
+            <BlockedReason
+              title="Why every item asks for a reason"
+              reason="This activity uses material, but the project's Material Register has no approved material to check against."
+              nextStep="Add the material to the register and have it approved, then reload this page. Or write a reason on each item; it is kept with the inspection."
+              action={<Link href={`/inspect/projects/${project.id}/registers?reg=material`} className="font-medium text-burgundy hover:underline"><T>Open the Material Register</T></Link>}
+            />
+          )}
           <ChecklistExecutionPanel
             templateId={template.id}
             inspectionRecordId={draft.id}
@@ -880,9 +889,11 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
                   (session.isJagsStaff ? (
                     <WaiveNoticeForm inspectionRecordId={draft.id} labels={unnotifiedWitness} />
                   ) : (
-                    <p role="status" className="rounded-md border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-ink">
-                      <T>These parties must be notified before you can complete:</T> {unnotifiedWitness.join(", ")}. <T>Ask JAGS staff to open the activity on the ITP and press Notify.</T>
-                    </p>
+                    <BlockedReason
+                      reason={<><T>These parties must be notified before you can complete:</T> {unnotifiedWitness.join(", ")}.</>}
+                      waitingOn="JAGS staff"
+                      nextStep="Ask JAGS staff to open the activity on the ITP and press Notify."
+                    />
                   ))}
                 <ConsistencyCheck templateId={template.id} inspectionRecordId={draft.id} />
                 <CompleteInspectionForm templateId={template.id} inspectionRecordId={draft.id} />
@@ -896,9 +907,7 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
               />
             }
             incompleteSlot={
-              <p className="rounded-md bg-off-white p-4 text-sm text-muted">
-                <T>Answer every item to complete.</T>
-              </p>
+              <BlockedReason reason="Some items have no answer yet." nextStep="Answer every item Yes, No or N/A. The button Next unanswered takes you to the first one." />
             }
           />
         </div>

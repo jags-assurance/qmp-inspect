@@ -20,6 +20,7 @@ import { VerifyClosePunchItemForm } from "./verify-close-punch-item-form";
 import { BulkPunchBar, WithdrawPunchItemForm } from "./punch-extras";
 import Link from "next/link";
 import { Tx } from "@/components/domain/tx";
+import { BlockedReason } from "@/components/domain/blocked-reason";
 import { useTranslate } from "@/lib/i18n/locale-context";
 import { Button } from "@/components/ui/button";
 
@@ -393,11 +394,22 @@ export function PunchListTable({
                 </div>
                 {canVerifyClose ? (
                   <div className="space-y-3">
+                    {openRow.resolved_by === currentUserId && (
+                      <BlockedReason
+                        reason="You resolved this item, so someone else should check and close it."
+                        waitingOn="Another JAGS Admin or verifier"
+                        nextStep={isAdmin ? "Ask them to verify it. If nobody can, tick Close as admin and write a reason." : "Ask them to verify it."}
+                      />
+                    )}
                     <VerifyClosePunchItemForm projectId={projectId} punchItemId={openRow.id} isAdmin={isAdmin} />
                     <ReopenPunchItemForm projectId={projectId} punchItemId={openRow.id} label="Reject fix - send back to open" />
                   </div>
                 ) : (
-                  <p className="text-xs text-muted"><Tx>Awaiting verification by a JAGS Admin or someone granted the close punch item permission (not the person who resolved it).</Tx></p>
+                  <BlockedReason
+                    reason="The fix is reported. A second person must check it before the item closes."
+                    waitingOn="A JAGS Admin, or someone allowed to close punch items (not the person who resolved it)"
+                    nextStep="Nothing for now. If the fix is rejected, the item opens again."
+                  />
                 )}
               </div>
             )}

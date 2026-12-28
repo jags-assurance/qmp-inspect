@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useActionState } from "@/lib/hooks/use-action-state";
 import { approveDocumentAction, type ApproveDocumentState } from "@/lib/vault/multi-approval-actions";
 import { Button } from "@/components/ui/button";
+import { BlockedReason } from "@/components/domain/blocked-reason";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
 
 const initialState: ApproveDocumentState = { error: null };
@@ -35,7 +36,14 @@ export function ApproveDocumentButton({
   const [asking, setAsking] = useState(false);
 
   if (uploadedByMe && !isAdmin) {
-    return <span className="text-xs text-muted">You uploaded this, so someone else must approve it.</span>;
+    return (
+      <BlockedReason
+        className="max-w-sm text-xs"
+        reason="You uploaded this, so someone else must approve it."
+        waitingOn="Another approver or a JAGS Admin"
+        nextStep="Nothing for now. It stays For review until they approve it."
+      />
+    );
   }
 
   return (
@@ -46,7 +54,11 @@ export function ApproveDocumentButton({
       <input type="hidden" name="can_approve_generally" value={canApproveGenerally ? "true" : "false"} />
       {uploadedByMe && isAdmin ? (
         <>
-          <span className="text-xs text-muted">You uploaded this. Admin override needs a reason.</span>
+          <BlockedReason
+            className="max-w-sm text-xs"
+            reason="You uploaded this, so a second person should approve it."
+            nextStep="Ask another approver. If nobody can, press Approve as admin and write a reason of at least 10 characters. The reason is kept in the audit log."
+          />
           {asking ? (
             <input
               name="override_reason"
