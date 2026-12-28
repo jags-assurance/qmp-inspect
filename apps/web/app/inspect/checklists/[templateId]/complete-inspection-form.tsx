@@ -10,6 +10,7 @@ import { validateCompletionFieldsClient } from "@/lib/checklists/completion-logi
 import { enqueueOutboxItem } from "@/lib/offline/db";
 import { notifyOutboxChanged } from "@/lib/offline/sync-client";
 import { Tx } from "@/components/domain/tx";
+import { SlowNote } from "@/components/domain/slow-note";
 import { useTranslate } from "@/lib/i18n/locale-context";
 
 const initialState: CompleteInspectionState = { error: null };
@@ -169,6 +170,7 @@ export function CompleteInspectionForm({
       <Button type="submit" data-guide="inspection-complete" disabled={pending || !signature || queued || (witnessOpen && !!witnessSignature && !witnessName.trim())} size="lg" className="mt-4 w-full">
         {queued ? "Queued — will complete when back online" : pending ? "Completing…" : "Complete inspection"}
       </Button>
+      <SlowNote active={pending} text="Saving and locking the inspection." />
       {queued && (
         <p className="mt-2 text-sm text-warning">
           <Tx>You&apos;re offline. This inspection will be completed automatically once your connection is back.</Tx>

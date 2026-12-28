@@ -10,6 +10,7 @@ import { notifyOutboxChanged } from "@/lib/offline/sync-client";
 import { evaluateGeofence, type SiteGeofence } from "@/lib/checklists/geofence";
 import { parseCoordinates } from "@/lib/checklists/location";
 import { Tx } from "@/components/domain/tx";
+import { SlowNote } from "@/components/domain/slow-note";
 import { useTranslate } from "@/lib/i18n/locale-context";
 
 const initialState: StartInspectionState = { error: null };
@@ -199,6 +200,7 @@ export function StartInspectionForm({
       <Button type="submit" data-guide="inspection-start" disabled={pending || !value} className="mt-4">
         {pending ? "Starting…" : "Start inspection"}
       </Button>
+      <SlowNote active={pending} text="Preparing the checklist. This can take up to a minute the first time." />
       {state.error && <p role="alert" className="mt-2 text-sm text-danger">{state.error}</p>}
       {queueError && <p role="alert" className="mt-2 text-sm text-danger">{queueError}</p>}
       {queued && (

@@ -4,6 +4,7 @@ import { useActionState } from "@/lib/hooks/use-action-state";
 import { issueIrnAction, voidIrnAction, type IssueIrnState } from "@/lib/checklists/actions";
 import { Button } from "@/components/ui/button";
 import { Tx } from "@/components/domain/tx";
+import { SlowNote } from "@/components/domain/slow-note";
 import { NextNumberHint } from "@/components/domain/next-number-hint";
 import { useTranslate } from "@/lib/i18n/locale-context";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -21,6 +22,7 @@ export function IssueIrnForm({ inspectionRecordId }: { inspectionRecordId: strin
       <Button type="submit" data-guide="irn-issue" disabled={pending}>
         {pending ? "Issuing…" : "Issue IRN"}
       </Button>
+      <SlowNote active={pending} text="Issuing the release note." />
       <NextNumberHint kind="irn" id={inspectionRecordId} />
       {state.error && <p role="alert" className="mt-2 text-sm text-danger">{state.error}</p>}
     </form>

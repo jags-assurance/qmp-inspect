@@ -72,7 +72,7 @@ describe("createNcrAction - request_id idempotency (ncrs unique project_id + req
 
   it("redirects to the existing NCR when the caller is not staying on the page", async () => {
     mock.on("ncrs", "select", { data: { id: "ncr-first", ncr_number: "NCR-007" } });
-    await expect(raise({ request_id: "req-1", stay_on_page: "" })).rejects.toThrow(new RedirectError("/inspect/ncrs/ncr-first"));
+    await expect(raise({ request_id: "req-1", stay_on_page: "" })).rejects.toThrow(new RedirectError("/inspect/ncrs/ncr-first?raised=1"));
     expect(mock.writes()).toHaveLength(0);
   });
 

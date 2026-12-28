@@ -183,7 +183,7 @@ export function QuickRaiseObservation() {
             />
           </div>
           <p className="text-xs text-muted">
-            <Tx>Severity is set to Observation. Add the assignee and responsible party afterwards from the NCR itself. Add the assignee and responsible party afterwards from the NCR itself.</Tx>
+            <Tx>Severity is set to Observation. You can add who must fix it later, on the observation itself.</Tx>
           </p>
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           <Button type="submit" disabled={saving} className="min-h-11 w-full">

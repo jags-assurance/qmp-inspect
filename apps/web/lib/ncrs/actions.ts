@@ -230,7 +230,7 @@ export async function createNcrAction(
   const repeated = await existingByRequest();
   if (repeated) {
     if (formData.get("stay_on_page") === "true") return { error: null, created: repeated };
-    redirect(`/inspect/ncrs/${repeated.id}`);
+    redirect(`/inspect/ncrs/${repeated.id}?raised=1`);
   }
   const assignmentError = await validateAssignment(supabase, projectId, project.organization_id, assignedTo || null, responsiblePartyId);
   if (assignmentError) {
@@ -341,7 +341,7 @@ export async function createNcrAction(
       if (winner) {
         await generated.releaseNumber?.();
         if (formData.get("stay_on_page") === "true") return { error: null, created: winner };
-        redirect(`/inspect/ncrs/${winner.id}`);
+        redirect(`/inspect/ncrs/${winner.id}?raised=1`);
       }
     }
 
@@ -499,7 +499,7 @@ export async function createNcrAction(
     return { error: punchMessage, created: { id: ncr.id, ncrNumber } };
   }
 
-  redirect(`/inspect/ncrs/${ncr.id}`);
+  redirect(`/inspect/ncrs/${ncr.id}?raised=1`);
 }
 
 export interface UpdateNcrState {

@@ -11,6 +11,7 @@ import { ConfirmTypeDialog } from "@/components/domain/confirm-type-dialog";
 import { formatUtcDate } from "@/lib/databook/db-errors";
 import { MoreDetails } from "@/components/domain/more-details";
 import { Tx } from "@/components/domain/tx";
+import { SlowNote } from "@/components/domain/slow-note";
 import { useTranslate } from "@/lib/i18n/locale-context";
 
 const initialState: CompileDataBookState = { error: null };
@@ -144,6 +145,7 @@ export function CompileDataBookForm({
       >
         {pending ? "Compiling…" : "Compile Data Book"}
       </Button>
+      <SlowNote active={pending} text="Checking every record and locking the book." />
       </StickyActionBar>
     </form>
     {confirming && (

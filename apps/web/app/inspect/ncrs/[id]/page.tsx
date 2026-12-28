@@ -40,10 +40,10 @@ import { Disclosure } from "@/components/ui/disclosure";
 
 export const maxDuration = 300;
 
-export default async function NcrDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ warning?: string }> }) {
+export default async function NcrDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ warning?: string; raised?: string }> }) {
   const tl = await getTranslator();
   const { id } = await params;
-  const { warning } = await searchParams;
+  const { warning, raised } = await searchParams;
   await requireSession();
 
   const detail = await loadNcrDetail(id);
@@ -75,6 +75,16 @@ export default async function NcrDetailPage({ params, searchParams }: { params: 
       )}
       <PageHint page="ncr" className="mb-4" />
       <RealtimeRefresh table="ncrs" filter={`id=eq.${id}`} />
+      {raised === "1" && (
+        <div role="status" className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-success/40 bg-success-soft px-3 py-2 text-sm text-ink">
+          <span>
+            ✓ {ncr.ncr_number} <T>is saved.</T> {ncr.assigned_to ? <T>The person assigned is told.</T> : <T>Next, choose who must fix it.</T>}
+          </span>
+          <Link href={ncr.severity === "observation" ? "/inspect/observations" : "/inspect/ncrs"} className="font-medium text-burgundy hover:underline">
+            {ncr.severity === "observation" ? <T>Back to all observations</T> : <T>Back to all NCRs</T>}
+          </Link>
+        </div>
+      )}
       {warning === "punch" && (
         <div role="alert" className="mt-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm text-ink">
           <T>This NCR was raised, but its punch-list item could not be created. Do not raise it again - use &quot;Create missing punch item&quot; below.</T>
