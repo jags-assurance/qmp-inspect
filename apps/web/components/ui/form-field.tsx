@@ -12,7 +12,7 @@ export function FormField({
   children,
   hint,
   error,
-  required,
+  required: requiredProp,
   id: idProp,
 }: {
   label: ReactNode;
@@ -23,6 +23,8 @@ export function FormField({
   error?: ReactNode;
   required?: boolean;
 }) {
+  // Marked whenever the control itself is required, so no field can stop a save without saying so.
+  const required = requiredProp ?? (isValidElement(children) && Boolean(children.props.required));
   const generatedId = useId();
   const id = idProp ?? generatedId;
   const hintId = hint ? `${id}-hint` : undefined;

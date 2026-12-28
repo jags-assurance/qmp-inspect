@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { gradeObservationToNcrAction, type GradeNcrState } from "@/lib/ncrs/actions";
 import { Button } from "@/components/ui/button";
 import { Tx } from "@/components/domain/tx";

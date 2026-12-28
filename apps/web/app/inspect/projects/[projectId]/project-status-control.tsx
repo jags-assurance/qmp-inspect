@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   updateProjectStatusAction,
   getProjectCloseSummaryAction,

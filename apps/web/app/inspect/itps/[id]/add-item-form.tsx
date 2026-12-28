@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { Disclosure } from "@/components/ui/disclosure";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { addItpItemAction, type AddItemState } from "@/lib/itps/actions";
 import { FormField } from "@/components/ui/form-field";
 import { Tx } from "@/components/domain/tx";
@@ -98,6 +100,19 @@ export function AddItemForm({
         />
         </FormField>
       </div>
+      <div>
+        <FormField label="Evidence">
+          <select
+          name="evidence_type"
+          defaultValue="1"
+          className="mt-1 rounded-md border border-border bg-surface px-2.5 py-2 text-sm outline-none focus:border-burgundy"
+        >
+          <option value="1"><Tx>Checklist</Tx></option>
+          <option value="2"><Tx>Document upload (certificate, test report, readings)</Tx></option>
+        </select>
+        </FormField>
+      </div>
+      <Disclosure variant="inline" summary={<Tx>Show more (method, frequency, discipline, dates, drawing)</Tx>} className="w-full" bodyClassName="mt-3 flex flex-wrap items-end gap-3">
       <div className="min-w-32">
         <FormField label="Method">
           <input
@@ -114,18 +129,6 @@ export function AddItemForm({
           placeholder={tl("e.g. 100%, each pour, 1 in 10")}
           className="mt-1 w-full rounded-md border border-border bg-surface px-2.5 py-2 text-sm outline-none focus:border-burgundy"
         />
-        </FormField>
-      </div>
-      <div>
-        <FormField label="Evidence">
-          <select
-          name="evidence_type"
-          defaultValue="1"
-          className="mt-1 rounded-md border border-border bg-surface px-2.5 py-2 text-sm outline-none focus:border-burgundy"
-        >
-          <option value="1"><Tx>Checklist</Tx></option>
-          <option value="2"><Tx>Document upload (certificate, test report, readings)</Tx></option>
-        </select>
         </FormField>
       </div>
       <div>
@@ -183,6 +186,7 @@ export function AddItemForm({
           </FormField>
         </div>
       )}
+      </Disclosure>
       {parties.length > 0 && levels.length > 0 && (
         <fieldset className="w-full rounded-md border border-border bg-surface px-3 py-2">
           <legend className="px-1 text-xs font-medium text-muted"><Tx>Sign-off level per party (optional — leave blank for no intervention)</Tx></legend>

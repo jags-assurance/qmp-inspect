@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { provisionPartyLoginAction, type ProvisionPartyLoginState } from "@/lib/projects/party-provisioning";
 import { formatDateTime } from "@/lib/dates/format";
 import { Tx } from "@/components/domain/tx";

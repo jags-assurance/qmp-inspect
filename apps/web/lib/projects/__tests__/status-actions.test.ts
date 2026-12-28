@@ -7,7 +7,8 @@ vi.mock("next/cache", async () => (await import("@/lib/test-utils/mock-supabase"
 vi.mock("next/navigation", async () => (await import("@/lib/test-utils/mock-supabase")).nextNavigationModule());
 const audit = vi.hoisted(() => ({ recordAuditEvent: vi.fn(async () => undefined) }));
 vi.mock("@/lib/audit/log", () => audit);
-vi.mock("@/lib/notifications/helpers", () => ({ createNotification: vi.fn(async () => undefined) }));
+const notify = vi.hoisted(() => ({ createNotification: vi.fn(async (_client: unknown, _params: { recipientUserId: string; inAppOnly?: boolean }) => true) }));
+vi.mock("@/lib/notifications/helpers", () => notify);
 vi.mock("@/lib/ai/gate", () => ({ assertAiAllowed: vi.fn() }));
 vi.mock("@/lib/ai/config", () => ({ aiErrorMessage: () => "ai error" }));
 vi.mock("@/lib/ai/log", () => ({ logAiUsage: vi.fn() }));
@@ -145,8 +146,7 @@ describe("updateProjectStatusAction - other transitions and re-opening", () => {
       ],
     });
     expect((await setStatus({ status: "active", reason: "Cancelled in error" })).error).toBeNull();
-    const [insert] = mock.writes("notifications", "insert");
-    const recipients = (insert.payload as { recipient_user_id: string }[]).map((n) => n.recipient_user_id);
+    const recipients = notify.createNotification.mock.calls.map((c) => c[1].recipientUserId);
     expect(recipients).toContain("client-1");
     expect(recipients).toContain("resp-1");
     expect(recipients).not.toContain("admin-1");

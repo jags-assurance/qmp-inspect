@@ -109,7 +109,10 @@ export function AdminDashboard({
   overdueHoldsCard,
   clearancesWidget = null,
   nextSteps = null,
+  topCards = null,
 }: {
+  /** Guide switch and "What to do next", shown under the title. */
+  topCards?: ReactNode;
   /** "Your next steps" card (process flow + green button). */
   nextSteps?: ReactNode;
   /** Streamed server widget: calibrations / certificates that are lapsed or lapsing. */
@@ -169,6 +172,7 @@ export function AdminDashboard({
           </Link>
         }
       />
+      {topCards && <div className="mt-4">{topCards}</div>}
       {nextSteps}
 
       {/* Ordered by urgency — what needs action today first, reference counts (projects, ITPs) last. */}
@@ -359,11 +363,6 @@ export function AdminDashboard({
               },
             ]}
           />
-          <p className="mt-3 text-xs">
-            <Link href="/inspect/itp-master/proposals" className="text-burgundy hover:underline">
-              <Tx>Open the full proposals queue →</Tx>
-            </Link>
-          </p>
         </Section>
       )}
 

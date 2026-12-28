@@ -1,3 +1,8 @@
+import { cookies } from "next/headers";
+import { activityHref } from "@/lib/audit/activity-href";
+import { GuideSwitch } from "@/components/domain/guide-switch";
+import { GUIDE_PREF_KEY, isGuideOn } from "@/lib/guide/pref";
+import { WhatNextCard } from "./what-next-card";
 import { requireSession, isAdminStaff } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
@@ -71,50 +76,6 @@ function timeAgo(iso: string | null): string | null {
  * the JAGS Admin view still rendered inline below. Each was designed against its own UI reference
  * screen rather than sharing one generic layout, so they're built and reviewed one at a time.
  */
-/**
- * Where a recent-activity row should open: the record the event is about when it has its own page,
- * otherwise the right tab of its project. Null only when there is nothing sensible to open.
- */
-function activityHref(entityType: string, entityId: string | null, projectId: string | null): string | null {
-  const project = (tab?: string) => (projectId ? `/inspect/projects/${projectId}${tab ? `?tab=${tab}` : ""}` : null);
-  switch (entityType) {
-    case "ncr":
-      return entityId ? `/inspect/ncrs/${entityId}` : project("ncrs");
-    case "itp":
-      return entityId ? `/inspect/itps?itp=${entityId}` : project("itps");
-    case "itp_item":
-    case "itp_item_measurement":
-    case "itp_item_evidence_document":
-    case "activity_party_intervention":
-    case "signoff":
-    case "expected_record":
-      return project("itps");
-    case "inspection_record":
-      return entityId ? `/inspect/inspections/${entityId}` : project();
-    case "punch_list_item":
-      return projectId ? `/inspect/projects/${projectId}?tab=punch-list${entityId ? `&item=${entityId}` : ""}` : null;
-    case "standalone_assignment":
-      return entityId ? `/inspect/standalone/${entityId}` : "/inspect/standalone";
-    case "handover_certificate":
-    case "data_book":
-      return project("data-book");
-    case "calibration_entry":
-    case "welder_qualification_entry":
-    case "material_register_entry":
-      return project("registers");
-    case "vault_document":
-      return "/inspect/vault";
-    case "itp_master_proposal":
-      return "/inspect/itp-master/proposals";
-    case "organization_branding":
-      return "/inspect/settings?section=branding";
-    case "staff_access_grant":
-      return "/inspect/settings?section=staff-access";
-    default:
-      return project();
-  }
-}
-
 export default async function InspectDashboardPage() {
   const tl = await getTranslator();
   const session = await requireSession();
@@ -416,7 +377,8 @@ export default async function InspectDashboardPage() {
       .from("ncrs" as never)
       .select("id, ncr_number, severity, description, due_date, projects(name)", { count: "exact" })
       .eq("assigned_to", session.userId)
-      .neq("status", "closed")
+      // Sent for verification: JAGS acts next, not this person.
+      .not("status", "in", "(pending_verification,closed)")
       .order("due_date", { ascending: true, nullsFirst: false })
       .limit(5)
       .returns<AssignedNcrRow[]>(), "the NCRs");
@@ -442,7 +404,7 @@ export default async function InspectDashboardPage() {
         "responsible_party_id",
         ownParties.map((p) => p.id)
       )
-      .neq("status", "closed")
+      .not("status", "in", "(resolved,closed)")
       .order("due_date", { ascending: true, nullsFirst: false })
       .limit(5)
       .returns<AssignedPunchRow[]>(), "the punch items");
@@ -865,6 +827,16 @@ export default async function InspectDashboardPage() {
   // party queries near the top of this function (see the Promise.all there) — nothing left to
   // await for them here.
 
+  // Above the role's own dashboard, the same for everybody: the guide switch and what to do next.
+  const topCards = (
+    <>
+      <GuideSwitch initialOn={isGuideOn((await cookies()).get(GUIDE_PREF_KEY)?.value)} />
+      <Suspense fallback={null}>
+        <WhatNextCard />
+      </Suspense>
+    </>
+  );
+
   if (!session.isJagsStaff) {
     const toSignoffQueueRow = (row: PendingSignoffRow): SignoffQueueRow => {
       const itp = row.itp_items?.itp_sections?.itps;
@@ -882,6 +854,7 @@ export default async function InspectDashboardPage() {
 
     return (
       <ExternalPartyDashboard
+        topCards={topCards}
         nextSteps={await (async () => {
           const steps = await loadNextSteps(supabase, { partyIds: (ownParties ?? []).map((p) => p.id), staff: false });
           const key = isClientRole ? "client" : isMainContractorRole ? "main_contractor" : (ownParties?.[0]?.party_type ?? "subcontractor");
@@ -957,6 +930,7 @@ export default async function InspectDashboardPage() {
   if (isInspector) {
     return (
       <InspectorDashboard
+        topCards={topCards}
         nextSteps={await (async () => {
           const steps = await loadNextSteps(supabase, { partyIds: [], staff: true });
           return <NextStepsCard items={steps.items} total={steps.total} notify={steps.notify} roleKey="staff" isStaff />;
@@ -995,6 +969,7 @@ export default async function InspectDashboardPage() {
   // dedicated dashboard component above.
   return (
     <AdminDashboard
+        topCards={topCards}
         nextSteps={await (async () => {
           const steps = await loadNextSteps(supabase, { partyIds: [], staff: true });
           return <NextStepsCard items={steps.items} total={steps.total} notify={steps.notify} roleKey="staff" isStaff />;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { setAllowContractorItpCreationAction, type SetAllowContractorItpCreationState } from "@/lib/projects/actions";
 import { Tx } from "@/components/domain/tx";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";

@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/ui/disclosure";
 import { TabStrip, useUrlTab } from "@/components/ui/tabs";
 import { AddCalibrationForm } from "./add-calibration-form";
 import { AddWelderQualificationForm } from "./add-welder-qualification-form";
@@ -81,11 +82,13 @@ export function RegistersTabs({
         {activeTab === "calibration" && (
           <section>
             {canAdd && (
-              <div className="mt-3">
+              <Disclosure variant="card" summary={<Tx>+ Add an entry</Tx>} className="mt-3">
                 <AddCalibrationForm projectId={projectId} />
-              </div>
+              </Disclosure>
             )}
-            {canAdd && <ExtractRegisterPanel
+            {canAdd && (
+              <Disclosure variant="card" summary={<Tx>Read entries from a certificate with AI</Tx>} className="mt-3">
+                <ExtractRegisterPanel
               projectId={projectId}
               title={tl("Calibration Register")}
               description="Reads calibration certificate text."
@@ -98,7 +101,9 @@ export function RegistersTabs({
               ]}
               extractAction={extractCalibrationRowsAction}
               addAction={addExtractedCalibrationRowsAction}
-            />}
+            />
+              </Disclosure>
+            )}
             <div className="mt-3">
               <RegisterCsvTools projectId={projectId} kind="calibration" canAdd={canAdd} />
               <CalibrationTable editableIds={editableIds} rows={calibrationRows} projectId={projectId} canManage={canManage} />
@@ -109,11 +114,13 @@ export function RegistersTabs({
         {activeTab === "welder" && (
           <section>
             {canAdd && (
-              <div className="mt-3">
+              <Disclosure variant="card" summary={<Tx>+ Add an entry</Tx>} className="mt-3">
                 <AddWelderQualificationForm projectId={projectId} />
-              </div>
+              </Disclosure>
             )}
-            {canAdd && <ExtractRegisterPanel
+            {canAdd && (
+              <Disclosure variant="card" summary={<Tx>Read entries from a certificate with AI</Tx>} className="mt-3">
+                <ExtractRegisterPanel
               projectId={projectId}
               title={tl("Welder Qualification Register")}
               description="Reads welder qualification (WPQ) text."
@@ -126,7 +133,9 @@ export function RegistersTabs({
               ]}
               extractAction={extractWelderRowsAction}
               addAction={addExtractedWelderRowsAction}
-            />}
+            />
+              </Disclosure>
+            )}
             <div className="mt-3">
               <RegisterCsvTools projectId={projectId} kind="welder" canAdd={canAdd} />
               <WelderQualificationTable editableIds={editableIds} rows={welderRows} projectId={projectId} canManage={canManage} />
@@ -137,11 +146,13 @@ export function RegistersTabs({
         {activeTab === "material" && (
           <section>
             {canAdd && (
-              <div className="mt-3">
+              <Disclosure variant="card" summary={<Tx>+ Add an entry</Tx>} className="mt-3">
                 <AddMaterialForm projectId={projectId} isStaff={canManage} />
-              </div>
+              </Disclosure>
             )}
-            {canAdd && <ExtractRegisterPanel
+            {canAdd && (
+              <Disclosure variant="card" summary={<Tx>Read entries from a certificate with AI</Tx>} className="mt-3">
+                <ExtractRegisterPanel
               projectId={projectId}
               title={tl("Material Register")}
               description="Reads a submittal or certificate. Rows are added pending a person's decision."
@@ -156,7 +167,9 @@ export function RegistersTabs({
               ]}
               extractAction={extractMaterialRowsAction}
               addAction={addExtractedMaterialRowsAction}
-            />}
+            />
+              </Disclosure>
+            )}
             <div className="mt-3">
               <RegisterCsvTools projectId={projectId} kind="material" canAdd={canAdd} />
               <MaterialTable editableIds={editableIds} rows={materialRows} projectId={projectId} canManage={canManage} />
@@ -167,9 +180,9 @@ export function RegistersTabs({
         {activeTab === "personnel" && (
           <section>
             {canAdd && (
-              <div className="mt-3">
+              <Disclosure variant="card" summary={<Tx>+ Add an entry</Tx>} className="mt-3">
                 <AddPersonnelCertificationForm projectId={projectId} projectParties={projectParties} partyMembers={partyMembers} />
-              </div>
+              </Disclosure>
             )}
             <div className="mt-3">
               <RegisterCsvTools projectId={projectId} kind="personnel" canAdd={canAdd} />

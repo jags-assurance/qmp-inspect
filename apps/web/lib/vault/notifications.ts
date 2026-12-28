@@ -41,8 +41,8 @@ async function loadDoc(supabase: Supabase, documentId: string): Promise<DocConte
   };
 }
 
-async function send(supabase: Supabase, ctx: DocContext, recipients: Set<string>, actorId: string | null, title: string, body: string) {
-  const link = `/inspect/vault/${ctx.projectId}/${ctx.folderId}`;
+async function send(supabase: Supabase, ctx: DocContext, recipients: Set<string>, actorId: string | null, title: string, body: string, documentId: string, inAppOnly = false) {
+  const link = `/inspect/vault/${ctx.projectId}/${ctx.folderId}?doc=${documentId}`;
   await Promise.all(
     [...recipients]
       .filter((uid) => uid !== actorId)
@@ -54,6 +54,7 @@ async function send(supabase: Supabase, ctx: DocContext, recipients: Set<string>
           title,
           body,
           link,
+          inAppOnly,
         }).catch(() => undefined)
       )
   );
@@ -77,7 +78,8 @@ export async function notifyDocumentSubmitted(supabase: Supabase, documentId: st
       recipients,
       actorId,
       "Document awaiting your approval",
-      `${ctx.documentNumber ? `${ctx.documentNumber} — ` : ""}${ctx.title} was submitted for approval.`
+      `${ctx.documentNumber ? `${ctx.documentNumber} — ` : ""}${ctx.title} was submitted for approval.`,
+      documentId
     );
   } catch {
     // Best-effort.
@@ -101,7 +103,9 @@ export async function notifyDocumentDecision(
       new Set([ctx.uploadedBy]),
       actorId,
       decision === "approved" ? "Document approved" : "Document rejected",
-      `${ctx.documentNumber ? `${ctx.documentNumber} — ` : ""}${ctx.title} was ${decision}.${reason ? ` ${decision === "approved" ? "Comment" : "Reason"}: ${reason}` : ""}`
+      `${ctx.documentNumber ? `${ctx.documentNumber} — ` : ""}${ctx.title} was ${decision}.${reason ? ` ${decision === "approved" ? "Comment" : "Reason"}: ${reason}` : ""}`,
+      documentId,
+      decision === "approved"
     );
   } catch {
     // Best-effort.

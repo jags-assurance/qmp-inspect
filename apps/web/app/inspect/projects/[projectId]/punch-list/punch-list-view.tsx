@@ -1,3 +1,5 @@
+import { GuideMarker } from "@/components/domain/guide-marker";
+import { guideRole, punchGuideStep } from "@/lib/guide/processes";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -157,6 +159,7 @@ export async function PunchListView({
   const Heading = embedded ? "h2" : "h1";
   return (
     <div>
+      <GuideMarker process="punch" step={rows.length === 0 ? null : punchGuideStep({ open: reallyOpenCount, resolved: resolvedCount }, guideRole(session, isAdminStaff(session)))} />
       <RealtimeRefresh table="punch_list_items" filter={`project_id=eq.${projectId}`} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -167,7 +170,7 @@ export async function PunchListView({
               points={[
                 "Outstanding items across every source (NCRs, observations, walkdowns, manually added) — open, resolved and closed, all in one list.",
                 "Two-step close, not a bare status flip: anyone with project access can mark an item Resolved (evidence of the fix required) — then a JAGS Admin, or someone specifically granted permission, independently verifies and closes it.",
-                "The project's Data Book can't compile while any item here is open OR resolved-but-not-yet-verified, unless a JAGS staff member explicitly overrides it with a documented reason on the Data Book page.",
+                "The project's Data Book can't compile while any item here is open OR resolved-but-not-yet-verified, unless a JAGS Admin overrides it with a documented reason on the Data Book page.",
                 "\"Record walkdown\" adds several items at once from a single site walkdown, rather than one at a time through the add form.",
               ]}
             />
@@ -198,7 +201,9 @@ export async function PunchListView({
       )}
 
       <div className="mt-6 flex flex-wrap items-start gap-3">
-        <AddPunchItemForm projectId={projectId} projectParties={projectParties ?? []} />
+        <Disclosure variant="card" summary={<T>+ Add a punch item</T>} defaultOpen={rows.length === 0} className="w-full">
+          <AddPunchItemForm projectId={projectId} projectParties={projectParties ?? []} />
+        </Disclosure>
         <RecordWalkdownForm projectId={projectId} projectParties={projectParties ?? []} />
       </div>
 

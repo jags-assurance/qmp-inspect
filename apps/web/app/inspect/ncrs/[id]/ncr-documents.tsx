@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { linkNcrDocumentAction, unlinkNcrDocumentAction, type NcrDocumentState } from "@/lib/ncrs/actions";
 import { VaultFilePicker, type VaultPickerDocument } from "@/components/domain/vault-file-picker";
 import { Tx } from "@/components/domain/tx";

@@ -204,9 +204,9 @@ export function DataBookIndex({ parts }: { parts: Part[] }) {
 
 const NAV: { href: string; label: string }[] = [
   { href: "#status", label: "Status" },
-  { href: "#index", label: "Index" },
   { href: "#gates", label: "Ready to generate?" },
   { href: "#generate", label: "Generate" },
+  { href: "#index", label: "Index" },
   { href: "#books", label: "Books and revisions" },
   { href: "#project-summary", label: "Project summary" },
   { href: "#done", label: "What was done" },

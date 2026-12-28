@@ -1,7 +1,8 @@
 "use client";
 
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
-import { useActionState, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { checkClientCodeAction, upsertNumberingConfigAction, type ClientCodeCheckState, type NumberingSettingsState } from "@/lib/numbering/actions";
 import type { NumberingDocType } from "@/lib/numbering/types";
 import { formatDocumentNumber } from "@/lib/numbering/format";

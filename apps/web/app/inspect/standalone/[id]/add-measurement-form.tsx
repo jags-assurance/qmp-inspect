@@ -1,7 +1,8 @@
 "use client";
 
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
-import { useActionState, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { enqueueOutboxItem } from "@/lib/offline/db";
 import { notifyOutboxChanged } from "@/lib/offline/sync-client";
 import { addMeasurementAction, type AddMeasurementState } from "@/lib/standalone/actions";

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { addChecklistItemAction, type AddChecklistItemState } from "@/lib/checklists/actions";
 import { FormField } from "@/components/ui/form-field";
 import { Tx } from "@/components/domain/tx";

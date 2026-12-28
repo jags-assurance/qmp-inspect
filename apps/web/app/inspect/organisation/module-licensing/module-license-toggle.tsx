@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { setModuleLicenseAction, type ModuleLicenseState } from "@/lib/module-licensing/actions";
 import type { ModuleKey } from "@/lib/module-licensing/types";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";

@@ -323,7 +323,7 @@ export async function approveReviewStepAction(_prev: ApproveReviewStepState, for
     return { error: "There's no pending review step on this ITP." };
   }
   if (!isAdminStaff(session) && currentStep.reviewer_user_id !== session.userId) {
-    return { error: "It isn't your turn to review this ITP yet, or you're not on its review chain." };
+    return { error: "It isn't your turn to review this ITP. The current reviewer, shown on the ITP, must approve it first." };
   }
 
   // Real gap found in audit: the chain is snapshotted at submission time (startReviewChainForItp)
@@ -355,7 +355,7 @@ export async function approveReviewStepAction(_prev: ApproveReviewStepState, for
       .maybeSingle<{ prepared_by: string | null; reviewed_by: string | null }>();
     if (authorship && (authorship.prepared_by === session.userId || authorship.reviewed_by === session.userId)) {
       if (!isAdminStaff(session)) {
-        return { error: "You prepared or submitted this ITP, so someone else has to review it (segregation of duties)." };
+        return { error: "You prepared or submitted this ITP, so someone else has to review it. Ask a JAGS Admin to give this step to another person." };
       }
       selfReview = true;
     }

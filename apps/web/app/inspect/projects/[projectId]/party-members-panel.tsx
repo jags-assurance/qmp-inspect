@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   addPartyMemberAction,
   removePartyMemberAction,
@@ -57,7 +58,7 @@ export function PartyMembersPanel({
   const tl = useTranslate();
   const [open, setOpen] = useState(false);
   const [modeState, modeAction, modePending] = useActionState(setPartyAccessModeAction, INITIAL_STATE);
-  const keepValuesSubmit1 = useKeepFormValues(modeState, modeAction);
+  const keepValuesSubmit1 = useKeepFormValues(modeState, modeAction, { edit: true });
   const [addState, addAction, addPending] = useActionState(addPartyMemberAction, INITIAL_STATE);
   const keepAddSubmit = useKeepFormValues(addState, addAction);
   const [permissionMode, setPermissionMode] = useState<"standard" | "custom">("standard");

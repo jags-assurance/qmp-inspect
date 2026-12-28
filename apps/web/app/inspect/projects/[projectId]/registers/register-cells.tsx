@@ -1,7 +1,8 @@
 "use client";
 
 import { useEscapeLayer } from "@/lib/hooks/use-escape-layer";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   deleteRegisterEntryAction,
   replaceRegisterCertificateAction,
@@ -116,6 +117,7 @@ const INPUT = "mt-1 w-full rounded-md border border-border bg-surface px-2 py-1.
 
 function EditDialog({ kind, projectId, row, onClose }: { kind: RegisterKind; projectId: string; row: Record<string, string | null>; onClose: () => void }) {
   const [state, formAction, pending] = useActionState(updateRegisterEntryAction, initialState);
+  const keepValuesSubmit = useKeepFormValues(state, formAction);
   const submitted = useRef(false);
 
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -158,8 +160,10 @@ function EditDialog({ kind, projectId, row, onClose }: { kind: RegisterKind; pro
   return (
     <div ref={dialogRef} className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={KIND_TITLE[kind]}>
       <form
-        action={formAction}
-        onSubmit={() => (submitted.current = true)}
+        onSubmit={(e) => {
+          submitted.current = true;
+          keepValuesSubmit(e);
+        }}
         className="mt-10 w-full max-w-2xl space-y-3 rounded-lg border border-border bg-surface p-5 shadow-xl"
       >
         <h3 className="text-base font-semibold text-ink">{KIND_TITLE[kind]}</h3>
@@ -217,6 +221,7 @@ function EditDialog({ kind, projectId, row, onClose }: { kind: RegisterKind; pro
 function ReplaceCertificate({ kind, projectId, id, hasFile }: { kind: RegisterKind; projectId: string; id: string; hasFile: boolean }) {
   const tl = useTranslate();
   const [state, formAction, pending] = useActionState(replaceRegisterCertificateAction, initialState);
+  const keepValuesSubmit = useKeepFormValues(state, formAction);
   const [open, setOpen] = useState(false);
   const submitted = useRef(false);
   useEffect(() => {
@@ -232,8 +237,10 @@ function ReplaceCertificate({ kind, projectId, id, hasFile }: { kind: RegisterKi
       </Button>
       {open && (
         <form
-          action={formAction}
-          onSubmit={() => (submitted.current = true)}
+          onSubmit={(e) => {
+            submitted.current = true;
+            keepValuesSubmit(e);
+          }}
           className="absolute end-0 z-20 mt-1 w-72 space-y-2 whitespace-normal rounded-md border border-border bg-surface p-3 shadow-lg"
         >
           <input type="hidden" name="kind" value={kind} />

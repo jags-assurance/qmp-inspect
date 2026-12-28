@@ -154,7 +154,7 @@ export function PhotoUpload({
             id="photo-input-camera"
           />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Button type="button" disabled={uploading} onClick={() => cameraRef.current?.click()} className="min-h-12">
+            <Button type="button" data-guide="inspection-photo" disabled={uploading} onClick={() => cameraRef.current?.click()} className="min-h-12">
               {uploading ? "Uploading…" : "Take photo"}
             </Button>
             <Button type="button" variant="outline" disabled={uploading} onClick={() => inputRef.current?.click()} className="min-h-12">

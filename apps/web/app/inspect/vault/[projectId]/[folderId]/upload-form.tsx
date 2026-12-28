@@ -1,5 +1,6 @@
 "use client";
 
+import { announceFormSettled } from "@/lib/hooks/use-keep-form-values";
 import { nextRevision } from "@/lib/vault/revision";
 import { useRef, useState, type DragEvent, type FormEvent } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -215,7 +216,7 @@ export function VaultUploadForm({
         document_date: f.document_date,
         notes: f.notes,
         revises: prefill && !isBatch ? prefill.revisesDocumentId : "",
-      }, (fraction) => patchRow(i, { progress: fraction }));
+      }, (fraction) => patchRow(i, { progress: fraction })).catch(() => ({ ok: false as const, error: "The connection dropped. Check your internet and try again." }));
       if (result.ok) {
         patchRow(i, { state: "done" });
         okCount += 1;
@@ -227,6 +228,7 @@ export function VaultUploadForm({
       }
     }
 
+    if (formRef.current) announceFormSettled(formRef.current, failures === 0);
     if (failures === 0) {
       formRef.current?.reset();
       setRows([]);

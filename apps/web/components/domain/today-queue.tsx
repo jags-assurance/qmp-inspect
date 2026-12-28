@@ -9,7 +9,7 @@ import { Tx } from "@/components/domain/tx";
 import { useTranslate } from "@/lib/i18n/locale-context";
 import { Button } from "@/components/ui/button";
 
-export type TodayKind = "inspection" | "hold" | "signoff" | "ncr" | "acceptance" | "review" | "proposal" | "assignment";
+export type TodayKind = "inspection" | "hold" | "signoff" | "ncr" | "acceptance" | "review" | "proposal" | "assignment" | "punch";
 
 export interface TodayItem {
   id: string;
@@ -36,6 +36,7 @@ const KIND_LABEL: Record<TodayKind, string> = {
   review: "Review",
   proposal: "Proposal",
   assignment: "Assignment",
+  punch: "Punch item",
 };
 
 const KIND_TONE: Record<TodayKind, "neutral" | "danger" | "warning" | "info" | "gold" | "success"> = {
@@ -47,6 +48,7 @@ const KIND_TONE: Record<TodayKind, "neutral" | "danger" | "warning" | "info" | "
   review: "warning",
   proposal: "gold",
   assignment: "info",
+  punch: "warning",
 };
 
 const GROUPS: { urgency: 0 | 1 | 2; label: string; hint: string }[] = [

@@ -67,7 +67,7 @@ export async function runOrphanPhotoSweep(now: number = Date.now()): Promise<num
       const admins = await getOrgAdminUserIds(orgId);
       const title = `${n} orphaned photo${n === 1 ? "" : "s"} found in storage`;
       const body = `${n} uploaded file${n === 1 ? " has" : "s have"} no matching inspection photo record. Nothing has been deleted; an Admin can review them.`;
-      for (const id of admins) await notify(orgId, null, id, title, body, "/inspect");
+      for (const id of admins) await notify(orgId, null, id, title, body, "/inspect/settings?section=orphan-photos", true);
     } catch (err) {
       console.error(`[worker] orphan photo notice failed for organisation ${orgId}:`, err instanceof Error ? err.message : err);
     }

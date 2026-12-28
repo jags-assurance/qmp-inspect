@@ -30,10 +30,10 @@ export interface ReviewEligibilityInput {
  */
 export function reviewBlocker(input: ReviewEligibilityInput): string | null {
   if (!input.reviewerIsJagsStaff) return "Only JAGS staff can review a completed inspection.";
-  if (!input.overallResult) return "Only a completed inspection can be reviewed.";
-  if (input.reviewStatus === "approved") return "This inspection has already been approved. Re-open it to change the outcome.";
+  if (!input.overallResult) return "Only a completed inspection can be reviewed. The inspector must complete and sign it first.";
+  if (input.reviewStatus === "approved") return "This inspection has already been approved. To change the outcome, ask an admin or team lead to re-open it.";
   if (input.reviewerId === input.inspectorId || input.reviewerId === input.signedByUserId) {
-    return "You carried out or signed this inspection, so someone else must review it.";
+    return "You carried out or signed this inspection, so someone else must review it. Ask another JAGS staff member.";
   }
   return null;
 }

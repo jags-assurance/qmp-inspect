@@ -99,7 +99,7 @@ export function ReadinessPanel({ readiness }: { readiness: DataBookReadiness }) 
       <MoreDetails label="How this is calculated">
         <p><T>Overall % = items provided ÷ items required across every category (handover certificate excluded).</T></p>
         {!readiness.isReady && (
-          <p><T>Every category must reach 100% with zero open punch items to compile. Staff can compile anyway with a documented override reason.</T></p>
+          <p><T>Every category must reach 100% with zero open punch items to compile. A JAGS Admin can compile anyway with a documented override reason.</T></p>
         )}
       </MoreDetails>
     </div>

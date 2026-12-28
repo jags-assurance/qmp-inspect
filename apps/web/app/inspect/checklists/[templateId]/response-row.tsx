@@ -1,7 +1,7 @@
 "use client";
 
 import { RaiseNcrDrawer } from "./raise-ncr-drawer";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { saveChecklistResponseAction } from "@/lib/checklists/actions";
 import type { ChecklistResponseResult } from "@/lib/checklists/db-types";
@@ -90,6 +90,7 @@ export function ResponseRow({
   welderOptions,
   onResultChange,
   onSavingChange,
+  onUnsavedChange,
   projectId,
   itpItemId,
   photos,
@@ -142,6 +143,8 @@ export function ResponseRow({
   /** Feeds the persistent sync-status indicator in the panel header — one row saving is enough to
    *  show "Saving…" for the whole checklist, so the parent just needs true/false per row. */
   onSavingChange?: (saving: boolean) => void;
+  /** True while this row holds something that is not saved: a refused save, or an answer or comment missing its other half. */
+  onUnsavedChange?: (unsaved: boolean) => void;
   /** Needed to build the item-linked photo's storage path (project_id/inspection_record_id/item-…). */
   projectId: string;
   /** This item's own evidence photos (checklist_item_id === checklistItemId), for the compact
@@ -322,6 +325,12 @@ export function ResponseRow({
     if (!p) return;
     save(p.nextResult, p.nextComment, p.nextOverrideReason, p.nextCalibrationAssetId, p.nextMaterialId, p.nextWelderId);
   }
+
+  const unsaved =
+    !readOnly &&
+    (saveError !== null || (result === "no" && !comment.trim()) || (result !== null && !overrideSatisfied) || (result === null && comment.trim() !== ""));
+  const reportUnsaved = useEffectEvent((value: boolean) => onUnsavedChange?.(value));
+  useEffect(() => reportUnsaved(unsaved), [unsaved]);
 
   const evidenceHint = evidenceRequirementHint(isMandatory, result, photos.length > 0 || (itemDocuments?.length ?? 0) > 0);
   // One short reason an item needs the inspector's eyes (never colour alone: icon + words).
@@ -535,7 +544,7 @@ export function ResponseRow({
           </div>
         )}
 
-        <div className={cn("grid gap-2", numeric ? "grid-cols-1" : "grid-cols-3")} role="radiogroup" aria-label={`Result for item ${itemNumber}`}>
+        <div className={cn("grid gap-2", numeric ? "grid-cols-1" : "grid-cols-3")} role="radiogroup" data-guide={result ? undefined : "inspection-answer"} aria-label={`Result for item ${itemNumber}`}>
           {(() => {
             const visiblePills = numeric ? PILLS.filter((p) => p.value === "na") : PILLS;
             const disabled = readOnly || !overrideSatisfied;

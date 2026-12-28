@@ -397,7 +397,7 @@ function InlineUpload({
   const [info, setInfo] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  async function upload() {
+  async function runUpload() {
     const files = Array.from(inputRef.current?.files ?? []);
     if (files.length === 0) return setError("Choose one or more files first.");
     const folder = folders.find((f) => f.id === folderId) ?? defaultFolder;
@@ -459,6 +459,17 @@ function InlineUpload({
     }
     if (errors.length > 0) setError(errors.join("\n"));
     setBusy(false);
+  }
+
+  /** A dropped connection must end in a message, never in a button that stays busy. */
+  async function upload() {
+    try {
+      await runUpload();
+    } catch {
+      setError("The connection dropped, so the upload did not finish. Check your internet and try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

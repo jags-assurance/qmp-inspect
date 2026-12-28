@@ -75,7 +75,7 @@ export async function assignChecklistFixAction(_prev: AssignFixState, formData: 
           recipientUserId: assigneeId,
           title: msg.title,
           body: msg.body,
-          link: templateId ? `/inspect/checklists/${templateId}` : "/inspect/start-work?assigned=me",
+          link: templateId ? `/inspect/checklists/${templateId}#item-${itemId}` : `/inspect/inspections/${recordId}`,
         });
       }
       await recordAuditEvent(supabase, {

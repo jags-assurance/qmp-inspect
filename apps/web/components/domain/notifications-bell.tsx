@@ -113,7 +113,8 @@ export function NotificationsBell({
     if (!n.is_read) {
       setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
       setUnreadCount((c) => Math.max(0, c - 1));
-      await markNotificationReadAction(n.id);
+      // In the background: opening the page must not wait for it, or fail with it.
+      void markNotificationReadAction(n.id).catch(() => undefined);
     }
     setOpen(false);
     // Same-site paths only: a stored link such as "https://evil.example" or "//evil.example" is ignored.
@@ -123,7 +124,7 @@ export function NotificationsBell({
   async function handleMarkAllRead() {
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     setUnreadCount(0);
-    await markAllNotificationsReadAction();
+    await markAllNotificationsReadAction().catch(() => undefined);
   }
 
   return (

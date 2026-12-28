@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   saveCloudFolderSyncConfigAction,
   clearCloudFolderSyncConfigAction,
@@ -26,9 +26,9 @@ export function CloudFolderSyncForm({
 }) {
   const tl = useTranslate();
   const [saveState, saveAction, savePending] = useActionState(saveCloudFolderSyncConfigAction, initialState);
-  const keepValuesSubmit1 = useKeepFormValues(saveState, saveAction);
+  const keepValuesSubmit1 = useKeepFormValues(saveState, saveAction, { edit: true });
   const [clearState, clearAction, clearPending] = useActionState(clearCloudFolderSyncConfigAction, initialState);
-  const keepValuesSubmit_clearAction = useKeepFormValues(clearState, clearAction);
+  const keepValuesSubmit_clearAction = useKeepFormValues(clearState, clearAction, { edit: true });
 
   return (
     <div className="space-y-4">
@@ -67,19 +67,18 @@ export function CloudFolderSyncForm({
           <Button type="submit" disabled={savePending}>
             {savePending ? "Saving…" : folderReference ? "Update saved folder" : "Save folder"}
           </Button>
-
-          {folderReference && (
-            <form onSubmit={keepValuesSubmit_clearAction}>
-              <input type="hidden" name="organization_id" value={organizationId} />
-              <Button type="submit" variant="outline" disabled={clearPending}>
-                {clearPending ? "Clearing…" : "Clear"}
-              </Button>
-            </form>
-          )}
         </div>
 
-        {clearState.error && <p role="alert" className="text-sm text-danger">{clearState.error}</p>}
       </form>
+      {folderReference && (
+        <form onSubmit={keepValuesSubmit_clearAction}>
+          <input type="hidden" name="organization_id" value={organizationId} />
+          <Button type="submit" variant="outline" disabled={clearPending}>
+            {clearPending ? "Clearing…" : "Clear"}
+          </Button>
+        </form>
+      )}
+      {clearState.error && <p role="alert" className="text-sm text-danger">{clearState.error}</p>}
     </div>
   );
 }

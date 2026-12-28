@@ -1,7 +1,7 @@
 // Pure logic for email transmittals (S7-26): recipient parsing, what may be sent, the email content.
 // No server-only imports, so it unit-tests cleanly (see __tests__/logic.test.ts).
 
-import { escapeHtml, safeSitePath } from "@/lib/notifications/render";
+import { escapeHtml, renderBrandedEmailHtml } from "@/lib/notifications/render";
 
 export const MAX_TRANSMITTAL_RECIPIENTS = 10;
 export const MAX_TRANSMITTAL_MESSAGE_LENGTH = 2000;
@@ -170,17 +170,19 @@ export function renderTransmittalEmailHtml(params: {
   linkPath: string;
   appUrl: string;
 }): string {
-  const base = params.appUrl.replace(/\/+$/, "");
-  const path = safeSitePath(params.linkPath);
-  const link = path && base ? `<p><a href="${escapeHtml(base + path)}">Open ${escapeHtml(params.entityKind)} in JAGS Assurance &rarr;</a></p>` : "";
   const note = params.message ? `<blockquote style="margin:12px 0;padding:8px 12px;border-left:3px solid #b3a993;white-space:pre-wrap">${escapeHtml(params.message)}</blockquote>` : "";
-  return (
-    `<p>${escapeHtml(params.senderName)} has sent you the ${escapeHtml(params.entityKind)} <strong>${escapeHtml(params.entityLabel)}</strong>.</p>` +
-    note +
-    TRANSMITTAL_DOWNLOAD_PLACEHOLDER +
-    link +
-    `<p style="color:#5c5648;font-size:12px">The sign-in link above needs a JAGS Assurance account. If you were not expecting this email you can ignore it.</p>`
-  );
+  return renderBrandedEmailHtml({
+    title: `${params.senderName} sent you a document`,
+    preheader: `${params.entityKind} ${params.entityLabel}`,
+    bodyHtml:
+      `<p>The ${escapeHtml(params.entityKind)} <strong>${escapeHtml(params.entityLabel)}</strong> is ready for you.</p>` +
+      note +
+      TRANSMITTAL_DOWNLOAD_PLACEHOLDER +
+      `<p style="color:#5c5648;font-size:12px">The button below needs a JAGS Assurance account. If you were not expecting this email you can ignore it.</p>`,
+    link: params.linkPath,
+    buttonLabel: `Open the ${params.entityKind}`,
+    appUrl: params.appUrl,
+  });
 }
 
 /** Label shown in the transmittal log. */

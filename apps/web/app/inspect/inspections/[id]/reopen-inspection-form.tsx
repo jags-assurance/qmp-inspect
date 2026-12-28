@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { reopenInspectionAction, type ReopenInspectionState } from "@/lib/checklists/lifecycle-actions";
 import { Button } from "@/components/ui/button";
 import { Tx } from "@/components/domain/tx";

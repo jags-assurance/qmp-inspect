@@ -85,7 +85,7 @@ export function selfVerificationCheck(input: {
   const conflict = input.closerId === input.assignedTo || (!!input.capaUpdatedBy && input.closerId === input.capaUpdatedBy);
   if (!conflict) return { ok: true, override: null };
   if (!input.isAdmin) {
-    return { ok: false, error: "You are assigned to this NCR or wrote its corrective action — a different person must verify and close it." };
+    return { ok: false, error: "You are assigned to this NCR or wrote its corrective action — a different person must verify and close it. Ask a JAGS Admin, or someone allowed to close NCRs." };
   }
   const reason = input.overrideReason.trim();
   if (reason.length < SOD_OVERRIDE_REASON_MIN) {

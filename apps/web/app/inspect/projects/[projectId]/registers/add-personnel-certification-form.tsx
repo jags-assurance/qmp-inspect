@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   addPersonnelCertificationEntryAction,
   type AddPersonnelCertificationEntryState,
@@ -101,13 +102,13 @@ export function AddPersonnelCertificationForm({
         </FormField>
       </div>
 
-      <div className="w-32">
+      <div className="w-full sm:w-32">
         <FormField label="Cert No.">
           <input name="cert_number" className={inputClass} />
         </FormField>
       </div>
 
-      <div className="w-36">
+      <div className="w-full sm:w-36">
         <FormField label="Issued date">
           <input
           name="issued_date"
@@ -119,7 +120,7 @@ export function AddPersonnelCertificationForm({
         </FormField>
       </div>
 
-      <div className="w-36">
+      <div className="w-full sm:w-36">
         <FormField label="Expiry date">
           <input name="expiry_date" type="date" max="9999-12-31" required min={issuedDate || undefined} className={inputClass} />
         </FormField>

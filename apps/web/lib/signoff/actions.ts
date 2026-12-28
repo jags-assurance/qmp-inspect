@@ -148,7 +148,7 @@ export async function notifyPartyAction(progressId: string): Promise<SignoffActi
     return { error: "Only JAGS staff or a party assigned to execute this activity can notify for it." };
   }
   if (!(await isItpApprovedForItem(supabase, progress.itp_item_id))) {
-    return { error: "This ITP hasn't been approved yet, so sign-offs can't be notified." };
+    return { error: "This ITP hasn't been approved yet, so parties can't be notified. JAGS must approve it first; then press Notify again." };
   }
 
   const result = await notifySignoffRow(supabase, progress);
@@ -168,18 +168,20 @@ export async function notifyPartyAction(progressId: string): Promise<SignoffActi
  * notifySignoffRow used by the single-row action above for every row, so notification-sending logic
  * lives in exactly one place.
  */
-export async function notifyAllPendingForItpAction(formData: FormData): Promise<void> {
+export async function notifyAllPendingForItpAction(formData: FormData): Promise<{ error: string | null; message?: string }> {
   const itpId = String(formData.get("itp_id") ?? "").trim();
-  if (!itpId) return;
+  if (!itpId) return { error: "Something is missing. Refresh the page and try again." };
 
   const session = await requireSession();
-  if (!session.isJagsStaff) return;
+  if (!session.isJagsStaff) return { error: "Only JAGS staff can notify every party at once." };
 
   const supabase = await createSupabaseServerClient();
 
   {
     const { data: itpRow } = await supabase.from("itps").select("status").eq("id", itpId).maybeSingle<{ status: string }>();
-    if (!itpRow || (itpRow.status !== "approved" && itpRow.status !== "client_accepted")) return;
+    if (!itpRow || (itpRow.status !== "approved" && itpRow.status !== "client_accepted")) {
+      return { error: "This ITP is not approved yet, so parties can't be notified. JAGS must approve it first; then press Notify again." };
+    }
   }
 
   const { data: sections } = await supabase
@@ -190,6 +192,7 @@ export async function notifyAllPendingForItpAction(formData: FormData): Promise<
 
   const itemIds = (sections ?? []).flatMap((s) => (s.itp_items ?? []).map((i) => i.id));
 
+  let count = 0;
   if (itemIds.length > 0) {
     const { data: pending } = await supabase
       .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
@@ -203,11 +206,13 @@ export async function notifyAllPendingForItpAction(formData: FormData): Promise<
     // Batched rather than looped (see notifyPendingRowsBulk in ./notify-row.ts for why).
     if (pending && pending.length > 0) {
       await notifyPendingRowsBulk(supabase, pending);
+      count = pending.length;
     }
   }
 
   revalidatePath(`/inspect/itps/${itpId}`);
   revalidatePath("/inspect");
+  return { error: null, message: count === 0 ? "Everyone has already been notified." : `Notice sent for ${count} sign-off${count === 1 ? "" : "s"}.` };
 }
 
 /**
@@ -309,14 +314,14 @@ export async function signOffAction(progressId: string, onBehalfReason?: string,
     if (signoffItpId) {
       const { data: signoffItp } = await supabase.from("itps").select("status").eq("id", signoffItpId).maybeSingle<{ status: string }>();
       if (signoffItp && signoffItp.status !== "approved" && signoffItp.status !== "client_accepted") {
-        return { error: "This ITP hasn't been approved yet, so activities can't be signed off. Sign-off opens once it is approved." };
+        return { error: "This ITP hasn't been approved yet, so you can't sign off. JAGS must approve it first; then come back and sign." };
       }
     }
   }
 
   const blockedByLevel = await findUnclearedLowerBlockingLevel(supabase, progress.itp_item_id, progress.intervention);
   if (blockedByLevel) {
-    return { error: `${blockedByLevel} must be signed off (or proceeded without response) before this level can be.` };
+    return { error: `${blockedByLevel} comes first and is still open. The party holding it must sign off; then you can sign.` };
   }
 
   const signBase = {
@@ -411,8 +416,9 @@ export async function signOffAction(progressId: string, onBehalfReason?: string,
           projectId: itp.project_id,
           recipientUserId: signParty.user_id,
           title: `${levelLabel ?? progress.intervention} signed on your behalf`,
+          inAppOnly: true,
           body: `${itp.itp_number} — ${context?.activity ?? "an activity"}. Reason: ${authority.reason}`,
-          link: itpId ? `/inspect/itps/${itpId}` : `/inspect/projects/${itp.project_id}`,
+          link: itpId ? `/inspect/itps/${itpId}?activity=${progress.itp_item_id}` : `/inspect/projects/${itp.project_id}`,
         });
       }
     }
@@ -524,7 +530,7 @@ export async function rejectSignoffAction(progressId: string, reason: string): P
           recipientUserId,
           title: `${party?.name ?? "A party"} rejected a release`,
           body: `${itp.itp_number} — ${context?.activity ?? "an activity"}. Reason: ${reasonResult.value}`,
-          link: `/inspect/itps/${itp.id}`,
+          link: `/inspect/itps/${itp.id}?activity=${progress.itp_item_id}`,
         });
       }
     }
@@ -574,10 +580,10 @@ export async function proceedWithoutResponseAction(progressId: string, reason?: 
 
   const levelType = await getLevelTypeForItem(supabase, progress.itp_item_id, progress.intervention);
   if (!levelType || levelType.is_blocking) {
-    return { error: "Only a non-blocking level (e.g. Witness) can proceed without a response." };
+    return { error: "A Hold can't be skipped. The party holding it must sign off, or an admin or team lead can sign for them with a reason." };
   }
   if (progress.status !== "notified" || !progress.notified_at) {
-    return { error: "The party must be notified before proceeding without a response." };
+    return { error: "This party has not been notified yet. Press Notify, then wait for the notice period to end." };
   }
 
   const projectId = await findProjectIdForItpItem(supabase, progress.itp_item_id);
@@ -585,7 +591,7 @@ export async function proceedWithoutResponseAction(progressId: string, reason?: 
   const noticeExpiresAt = new Date(progress.notified_at).getTime() + noticeHours * 60 * 60 * 1000;
 
   if (Date.now() < noticeExpiresAt) {
-    return { error: "The notice period has not elapsed yet." };
+    return { error: "The party still has time to respond. Wait for the notice period to end, or ask them to sign now." };
   }
 
   const { data: proceededRows, error } = await supabase
@@ -894,6 +900,7 @@ export async function reassignSignoffPartyAction(
           projectId: party.project_id,
           recipientUserId: previousUserId,
           title: "You've been replaced on a project party",
+          inAppOnly: true,
           body: `${previousLink?.name ?? "A party"} on this project is now linked to someone else.`,
           link: `/inspect/projects/${party.project_id}`,
         });
@@ -903,6 +910,7 @@ export async function reassignSignoffPartyAction(
         projectId: party.project_id,
         recipientUserId: newUserId,
         title: "You've been linked to a project party",
+        inAppOnly: true,
         body: `You now act for ${previousLink?.name ?? "a party"} on this project.`,
         link: `/inspect/projects/${party.project_id}`,
       });
@@ -994,7 +1002,7 @@ export async function withdrawSignoffAction(progressId: string, reason: string):
       .limit(1)
       .returns<{ id: string }[]>();
     if ((liveIrn ?? []).length > 0) {
-      return { error: "An IRN has been issued for this activity. Void the IRN (re-open the inspection) before withdrawing a sign-off." };
+      return { error: "An IRN has been issued for this activity. An admin or team lead must re-open the inspection (this voids the IRN); then withdraw the sign-off." };
     }
   }
 

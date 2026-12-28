@@ -1,8 +1,10 @@
 "use client";
 
+import { Disclosure } from "@/components/ui/disclosure";
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
-import { useActionState, useEffect, useRef, useState, startTransition } from "react";
-import { compressFormPhotos } from "@/lib/media/compress-form-photos";
+import { useEffect, useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
+import { usePhotoSubmit } from "@/lib/hooks/use-photo-submit";
 import { useRouter } from "next/navigation";
 import {
   createNcrAction,
@@ -91,16 +93,7 @@ export function NewNcrForm({
   const tl = useTranslate();
   const [state, formAction, pending] = useActionState(createNcrAction, initialState);
   const captureForm = useRestoreOnError(state);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-  // Photos are compressed in the browser first: the Server Action body is capped (~4 MB), and phone
-  // originals are several MB each.
-  async function submitWithCompressedPhotos(formData: FormData) {
-    const tooBig = await compressFormPhotos(formData, ["photos"]);
-    setPhotoError(tooBig);
-    if (tooBig) return;
-    // useActionState actions must run inside a transition so the pending state updates (this runs after an await).
-    startTransition(() => formAction(formData));
-  }
+  const { onSubmit, preparing, photoError } = usePhotoSubmit({ fields: () => ["photos"], formAction, capture: captureForm });
   // Idempotency key for this raise attempt; a fresh one is issued after each successful create.
   const [requestId, setRequestId] = useState("");
   useEffect(() => {
@@ -167,7 +160,7 @@ export function NewNcrForm({
   }
 
   return (
-    <form action={submitWithCompressedPhotos} className="space-y-5" onSubmit={(e) => captureForm(e.currentTarget)}>
+    <form className="space-y-5" onSubmit={onSubmit}>
       <p className="text-xs text-muted"><span aria-hidden="true" className="text-danger">*</span> <Tx>required</Tx></p>
       {onCreated && <input type="hidden" name="stay_on_page" value="true" />}
       <input type="hidden" name="request_id" value={requestId} />
@@ -236,6 +229,49 @@ export function NewNcrForm({
       <section className="space-y-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
         <h2 className="text-base font-semibold text-ink"><Tx>Description</Tx></h2>
 
+
+        <div>
+          <FormField label="Description" id="description" required error={state.fieldErrors?.description}>
+          <textarea
+            name="description"
+            required
+            rows={4}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder={tl("What was observed / not conforming…")}
+            className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm"
+          />
+          </FormField>
+        </div>
+
+        <div>
+          <FormField label="Requirement not met">
+            <textarea
+            name="requirement_not_met"
+            rows={2}
+            value={requirementNotMet}
+            onChange={(e) => setRequirementNotMet(e.target.value)}
+            placeholder={tl("Spec clause, drawing note, or ITP acceptance criteria not met…")}
+            className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm"
+          />
+          </FormField>
+        </div>
+
+        <div>
+          <label htmlFor="ncr_photos" className="block text-sm font-medium text-ink">
+            <Tx>Photos</Tx> <span className="font-normal text-muted"><Tx>(optional, compressed automatically)</Tx></span>
+          </label>
+          <input
+            id="ncr_photos"
+            name="photos"
+            type="file"
+            accept="image/*"
+            multiple
+            className="mt-1 block w-full text-sm text-ink file:me-3 file:rounded-md file:border file:border-control-border file:bg-surface file:px-3 file:py-2 file:text-sm file:font-medium file:text-ink"
+          />
+        </div>
+
+        <Disclosure variant="pill" summary={<Tx>Write it for me with AI</Tx>} defaultOpen={aiOriginalDescription !== null}>
         <div className="rounded-md border border-border bg-off-white p-3">
           <label htmlFor="ai_notes" className="block text-sm font-medium text-ink">
             <Tx>Draft with AI (optional)</Tx>
@@ -277,33 +313,7 @@ export function NewNcrForm({
             </p>
           )}
         </div>
-
-        <div>
-          <FormField label="Description" id="description" required error={state.fieldErrors?.description}>
-          <textarea
-            name="description"
-            required
-            rows={4}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder={tl("What was observed / not conforming…")}
-            className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm"
-          />
-          </FormField>
-        </div>
-
-        <div>
-          <FormField label="Requirement not met">
-            <textarea
-            name="requirement_not_met"
-            rows={2}
-            value={requirementNotMet}
-            onChange={(e) => setRequirementNotMet(e.target.value)}
-            placeholder={tl("Spec clause, drawing note, or ITP acceptance criteria not met…")}
-            className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm"
-          />
-          </FormField>
-        </div>
+        </Disclosure>
       </section>
 
       <section className="space-y-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
@@ -369,7 +379,9 @@ export function NewNcrForm({
         </div>
       </section>
 
-      <section className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:grid-cols-3 sm:p-5">
+
+
+      <Disclosure variant="pill" summary={<Tx>Show more (location, equipment tag, spec clause)</Tx>} bodyClassName="mt-3 grid grid-cols-1 gap-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:grid-cols-3 sm:p-5">
         <div>
           <label htmlFor="location" className="block text-sm font-medium text-ink">
             <Tx>Location / area</Tx> <span className="font-normal text-muted"><Tx>(optional)</Tx></span>
@@ -388,21 +400,7 @@ export function NewNcrForm({
           </label>
           <input id="spec_reference" name="spec_reference" maxLength={200} className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm" />
         </div>
-      </section>
-
-      <div>
-        <label htmlFor="ncr_photos" className="block text-sm font-medium text-ink">
-          <Tx>Photos</Tx> <span className="font-normal text-muted"><Tx>(optional, compressed automatically)</Tx></span>
-        </label>
-        <input
-          id="ncr_photos"
-          name="photos"
-          type="file"
-          accept="image/*"
-          multiple
-          className="mt-1 block w-full text-sm text-ink"
-        />
-      </div>
+      </Disclosure>
 
       {duplicates.length > 0 && (
         <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-ink">
@@ -424,8 +422,8 @@ export function NewNcrForm({
       <FormMessage error={photoError || state.error} />
 
       <StickyActionBar>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Raising…" : severity === "observation" ? "Raise observation" : "Raise NCR"}
+        <Button type="submit" disabled={pending || preparing}>
+          {preparing ? "Preparing photos…" : pending ? "Raising…" : severity === "observation" ? "Raise observation" : "Raise NCR"}
         </Button>
       </StickyActionBar>
     </form>

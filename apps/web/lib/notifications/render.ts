@@ -62,11 +62,12 @@ export function renderBrandedEmailHtml(params: BrandedEmailParams): string {
   const bodyHtml =
     params.bodyHtml ??
     `<p style="margin:0 0 16px;">${escapeHtml(params.bodyText?.trim() ? params.bodyText : params.title).replace(/\n/g, "<br>")}</p>`;
-  const logo = safeHttpUrl(base ? `${base}/icon-192.png` : null);
-  const wordmark = `<span style="font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:bold;color:#ffffff;letter-spacing:0.5px;">JAGS Assurance</span>`;
-  const logoCell = logo
-    ? `<td style="padding-right:12px;" width="40"><img src="${escapeHtml(logo)}" width="40" height="40" alt="" style="display:block;border:0;border-radius:6px;"></td>`
-    : "";
+  const logo = safeHttpUrl(base ? `${base}/jags-logo.png` : null);
+  // The alt text is styled like the name, so the header still reads well when an inbox blocks pictures.
+  const brandStyle = `font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:bold;color:${EMAIL_BURGUNDY};`;
+  const header = logo
+    ? `<img src="${escapeHtml(logo)}" width="145" height="50" alt="JAGS Assurance" style="display:block;border:0;${brandStyle}">`
+    : `<span style="${brandStyle}">JAGS Assurance</span>`;
   const orgName = params.brand?.orgName?.trim();
   const orgLogo = safeHttpUrl(params.brand?.orgLogoUrl);
   const coBrand = orgName
@@ -83,8 +84,31 @@ export function renderBrandedEmailHtml(params: BrandedEmailParams): string {
   const pre = params.preheader
     ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(params.preheader)}</div>`
     : "";
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escapeHtml(params.title)}</title></head><body style="margin:0;padding:0;background-color:#f4f1f1;">${pre}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f1f1" style="background-color:#f4f1f1;"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;"><tr><td bgcolor="${EMAIL_BURGUNDY}" style="background-color:${EMAIL_BURGUNDY};padding:20px 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${logoCell}<td>${wordmark}</td></tr></table></td></tr>${coBrand}<tr><td style="padding:28px 24px 16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#222222;background-color:#ffffff;"><h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:#222222;">${escapeHtml(params.title)}</h1>${bodyHtml}${button}</td></tr><tr><td style="padding:16px 24px 24px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b6b6b;border-top:1px solid #e6e0e0;background-color:#ffffff;">${links}This is an automated message from JAGS Assurance. Please do not reply to this email.</td></tr></table></td></tr></table></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escapeHtml(params.title)}</title></head><body style="margin:0;padding:0;background-color:#f4f1f1;">${pre}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f1f1" style="background-color:#f4f1f1;"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;"><tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:18px 24px;border-bottom:4px solid ${EMAIL_BURGUNDY};">${header}</td></tr>${coBrand}<tr><td style="padding:28px 24px 16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#222222;background-color:#ffffff;"><h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:#222222;">${escapeHtml(params.title)}</h1>${bodyHtml}${button}</td></tr><tr><td style="padding:16px 24px 24px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b6b6b;border-top:1px solid #e6e0e0;background-color:#ffffff;">${links}This is an automated message from JAGS Assurance. Please do not reply to this email.</td></tr></table></td></tr></table></body></html>`;
 }
+
+const DOC_NUMBER = /\b[A-Z][A-Z0-9]+(?:[-/][A-Z0-9]+)*[-/]\d{2,}[A-Z0-9-]*\b/;
+
+/** Subject line: the title, plus the record number from the text when the title does not name it ("NCR closed: NCR-0007"). */
+export function emailSubject(title: string, body?: string | null): string {
+  const number = DOC_NUMBER.exec(body ?? "")?.[0];
+  return number && !DOC_NUMBER.test(title) ? `${title}: ${number}` : title;
+}
+
+const BUTTONS: [RegExp, string][] = [
+  [/^\/inspect\/ncrs\/./, "Open the NCR"],
+  [/^\/inspect\/itps\/./, "Open the ITP"],
+  [/^\/inspect\/inspections\/./, "Open the inspection"],
+  [/^\/inspect\/checklists\/./, "Open the checklist"],
+  [/^\/inspect\/standalone\/./, "Open the assignment"],
+  [/\/punch-list\?item=/, "Open the punch item"],
+  [/^\/inspect\/vault\//, "Open the document"],
+  [/^\/inspect\/handover/, "Open the handover"],
+  [/\/data-book/, "Open the Data Book"],
+];
+
+/** Says what the button opens. */
+export const emailButtonLabel = (link: string | null | undefined) => BUTTONS.find(([re]) => re.test(link ?? ""))?.[1] ?? "Open in JAGS Assurance";
 
 /** Builds the HTML body of a notification email; every user-influenced value is escaped. */
 export function renderNotificationEmailHtml(params: {
@@ -94,5 +118,13 @@ export function renderNotificationEmailHtml(params: {
   appUrl: string;
   brand?: EmailBrandOptions;
 }): string {
-  return renderBrandedEmailHtml({ title: params.title, bodyText: params.body, link: params.link, appUrl: params.appUrl, brand: params.brand });
+  return renderBrandedEmailHtml({
+    title: params.title,
+    bodyText: params.body,
+    link: params.link,
+    buttonLabel: emailButtonLabel(params.link),
+    preheader: params.body ?? undefined,
+    appUrl: params.appUrl,
+    brand: params.brand,
+  });
 }

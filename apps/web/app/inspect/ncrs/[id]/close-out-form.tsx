@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { Disclosure } from "@/components/ui/disclosure";
+import { useEffect, useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { updateNcrAction, reopenNcrAction, suggestNcrRootCauseAction, type ReopenNcrState, type UpdateNcrState, type SuggestRootCauseState } from "@/lib/ncrs/actions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -81,7 +83,7 @@ export function CloseOutForm({
 }) {
   const tl = useTranslate();
   const [state, formAction, pending] = useActionState(updateNcrAction, initialState);
-  const keepValuesSubmit = useKeepFormValues(state, formAction);
+  const keepValuesSubmit = useKeepFormValues(state, formAction, { edit: true });
   const onSavedRef = useRef(onSaved);
   useEffect(() => {
     onSavedRef.current = onSaved;
@@ -111,7 +113,7 @@ export function CloseOutForm({
 
   const [fields2, setFields2] = useState({ preventive: preventiveAction ?? "" });
   const [reopenState, reopenAction, reopenPending] = useActionState(reopenNcrAction, { error: null } as ReopenNcrState);
-  const keepValuesSubmit1 = useKeepFormValues(reopenState, reopenAction);
+  const keepValuesSubmit1 = useKeepFormValues(reopenState, reopenAction, { edit: true });
   const capaComplete = Boolean(fields.rootCause.trim() && fields.correctiveAction.trim() && fields2.preventive.trim() && fields.verificationNotes.trim());
   const canCloseNow = capaComplete && photoCount > 0 && status === "pending_verification" && canClose;
 
@@ -127,6 +129,7 @@ export function CloseOutForm({
           <FormField label="Assigned to">
             <select
             name="assigned_to"
+            data-guide={assignedTo || !canAssign ? undefined : "ncr-assign"}
             defaultValue={assignedTo ?? ""}
             disabled={isClosed || !canAssign}
             className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-burgundy disabled:opacity-60"
@@ -175,7 +178,7 @@ export function CloseOutForm({
         </select>
       </div>
 
-      <div>
+      <div data-guide={capaLocked ? undefined : "ncr-cause"}>
         <div className="flex items-center justify-between">
           <label htmlFor="root_cause" className="block text-sm font-medium text-ink">
             <Tx>Root cause</Tx>
@@ -238,7 +241,7 @@ export function CloseOutForm({
         </FormField>
       </div>
 
-      <div>
+      <div data-guide="ncr-verification">
         <FormField label="Verification of effectiveness">
           <textarea
           name="verification_notes"
@@ -275,6 +278,9 @@ export function CloseOutForm({
               </select>
               </FormField>
             </div>
+          </div>
+          <Disclosure variant="inline" summary={<Tx>Show more (cost, schedule, contractor response)</Tx>} defaultOpen={costImpact != null || scheduleImpactDays != null || Boolean(contractorResponse)} bodyClassName="mt-3 space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="cost_impact" className="block text-sm font-medium text-ink"><Tx>Cost impact</Tx> <span className="font-normal text-muted"><Tx>(optional)</Tx></span></label>
               <input id="cost_impact" name="cost_impact" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={costImpact ?? ""} className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-burgundy disabled:opacity-60" />
@@ -288,6 +294,7 @@ export function CloseOutForm({
             <label htmlFor="contractor_response" className="block text-sm font-medium text-ink"><Tx>Contractor response</Tx> <span className="font-normal text-muted"><Tx>(optional)</Tx></span></label>
             <textarea id="contractor_response" name="contractor_response" rows={2} maxLength={2000} defaultValue={contractorResponse ?? ""} className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-burgundy disabled:opacity-60" />
           </div>
+          </Disclosure>
         </fieldset>
       )}
 
@@ -308,7 +315,7 @@ export function CloseOutForm({
             {pending ? "Saving…" : "Save progress"}
           </Button>
           {canClose && (
-            <Button type="submit" name="close_now" value="true" disabled={pending || !canCloseNow}>
+            <Button type="submit" name="close_now" value="true" data-guide="ncr-close" disabled={pending || !canCloseNow}>
               {pending ? "Closing…" : "Verify and close NCR"}
             </Button>
           )}

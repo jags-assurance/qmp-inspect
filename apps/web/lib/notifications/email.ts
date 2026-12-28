@@ -9,7 +9,7 @@
 // Uses Resend's plain HTTP API via fetch rather than adding the `resend` npm package — one POST
 // request, no SDK needed, keeps this dependency-free until there's a second reason to add the SDK.
 
-import { renderNotificationEmailHtml, type EmailBrandOptions } from "./render";
+import { emailSubject, renderNotificationEmailHtml, type EmailBrandOptions } from "./render";
 
 const RESEND_API_URL = "https://api.resend.com/emails";
 
@@ -42,7 +42,7 @@ export async function sendNotificationEmail(params: NotificationEmailParams): Pr
   // Title, body and link are user-influenced (party names, NCR text, reasons): escaped, and the link
   // is only ever a same-site path — see ./render.ts.
   const html = renderNotificationEmailHtml({ title: params.title, body: params.body, link: params.link, appUrl, brand: params.brand });
-  await sendEmail({ toEmail: params.toEmail, subject: params.title, html });
+  await sendEmail({ toEmail: params.toEmail, subject: emailSubject(params.title, params.body), html });
 }
 
 /**

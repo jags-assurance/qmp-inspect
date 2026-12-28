@@ -101,7 +101,7 @@ describe("issueIrnAction", () => {
 
   it.each([["fail"], [null], ["incomplete"]])("refuses to issue from an inspection whose result is %s", async (result) => {
     seed({ record: record({ overall_result: result }) });
-    expect((await issue()).error).toMatch(/only be issued from a passed \(or conditionally passed\) inspection/);
+    expect((await issue()).error).toMatch(/has not passed, so no IRN can be issued/);
     expect(mock.rpcCalls).toHaveLength(0);
   });
 

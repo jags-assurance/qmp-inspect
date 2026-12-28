@@ -51,6 +51,7 @@ export function ActivityPanelItem({
         type="button"
         onClick={() => open(id)}
         aria-haspopup="dialog"
+        data-guide="itp-activities"
         aria-label={`${tl("Open activity")} ${label}`}
         className="flex w-full items-start gap-3 px-3 py-3 text-start hover:bg-surface-subtle focus-visible:bg-surface-subtle sm:px-4 [@media(pointer:coarse)]:min-h-14"
       >

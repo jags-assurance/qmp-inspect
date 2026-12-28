@@ -27,13 +27,14 @@ export function IdleTimeout() {
     const signOutForIdle = () => {
       if (cancelled) return;
       cancelled = true;
+      const back = encodeURIComponent(window.location.pathname + window.location.search);
       // idleSignOutAction signs out server-side and redirects to /login with the "signed out after
       // inactivity" notice (the redirect arrives as a thrown Next.js signal). Wait for it so the hard
       // redirect below cannot cancel the request, and fall back to the same URL if it fails.
       void idleSignOutAction()
         .catch(() => {})
         .finally(() => {
-          window.location.href = IDLE_LOGIN_PATH;
+          window.location.href = `${IDLE_LOGIN_PATH}&next=${back}`;
         });
     };
 

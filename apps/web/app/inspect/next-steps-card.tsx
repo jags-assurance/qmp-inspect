@@ -62,16 +62,16 @@ export function NextStepsCard({ items, total, notify = null, roleKey, isStaff }:
   const how = HOW_IT_WORKS[isStaff ? "staff" : (roleKey ?? "")] ?? HOW_IT_WORKS.subcontractor;
   const more = total - items.length;
   return (
-    <section aria-label="Your next steps" className="mb-6 mt-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
+    <section aria-label="Your sign-offs" className="mb-6 mt-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold text-ink"><T>Your next steps</T></h2>
+        <h2 className="text-base font-semibold text-ink"><T>Your sign-offs</T></h2>
         {(items.length > 0 || notify) && <p className="text-xs text-muted"><T>Do these first.</T></p>}
       </div>
 
       {items.length === 0 && !notify ? (
         <p className="mt-3 flex items-center gap-2 text-sm text-ink">
           <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-success text-xs font-bold text-white">✓</span>
-          <T>You are all caught up. Nothing needs you right now.</T>
+          <T>No sign-off is waiting for you.</T>
         </p>
       ) : (
         <ul className="mt-3 divide-y divide-border">

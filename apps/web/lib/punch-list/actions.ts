@@ -131,7 +131,8 @@ async function notifyUsers(
   userIds: (string | null | undefined)[],
   itemId: string,
   title: string,
-  body: string
+  body: string,
+  inAppOnly = false
 ) {
   try {
     const orgId = await findOrgForProject(supabase, projectId);
@@ -144,6 +145,7 @@ async function notifyUsers(
         title,
         body,
         link: punchLink(projectId, itemId),
+        inAppOnly,
       });
     }
   } catch {
@@ -420,7 +422,7 @@ export async function resolvePunchItemAction(
   }
   if (!data || data.length === 0) {
     await removePunchPhotos(supabase, photos.paths);
-    return { error: "This item isn't open (already resolved or closed)." };
+    return { error: "This item is already resolved or closed. If more work is needed, ask a JAGS Admin or punch verifier to reopen it." };
   }
 
   let organizationId: string | null = null;
@@ -446,7 +448,7 @@ export async function resolvePunchItemAction(
     supabase,
     projectId,
     user.id,
-    [...(await verifierUserIds(supabase, projectId, organizationId)), data[0].created_by],
+    await verifierUserIds(supabase, projectId, organizationId),
     punchItemId,
     "Punch item awaiting your verification",
     `${data[0].description} - closing evidence: ${closingEvidence}`.slice(0, 300)
@@ -499,7 +501,7 @@ export async function closePunchItemAction(
   const session = await requireSession();
   const allowed = isAdminStaff(session) || (await hasPermission(session.userId, "close_punch_item", projectId));
   if (!allowed) {
-    return { error: "Only a JAGS Admin, or someone granted this permission, can verify and close a punch item." };
+    return { error: "Only a JAGS Admin, or someone allowed to close punch items, can verify and close a punch item." };
   }
 
   if (isOverride && !isAdminStaff(session)) {
@@ -540,12 +542,12 @@ export async function closePunchItemAction(
       .eq("project_id", projectId)
       .maybeSingle<{ status: string; resolved_by: string | null }>();
     if (cur?.status === "resolved" && cur.resolved_by === session.userId) {
-      return { error: "You marked this item resolved — a different person must independently verify and close it." };
+      return { error: "You marked this item resolved — a different person must independently verify and close it. Ask a JAGS Admin or a punch verifier." };
     }
     if (cur?.status === "resolved" && !cur.resolved_by) {
       return { error: "This item has no recorded resolver, so it cannot be independently verified. Send it back to open and have it resolved again." };
     }
-    return { error: "This item isn't awaiting verification yet — it must be marked resolved first." };
+    return { error: "This item is not marked resolved yet. The responsible party must mark it resolved with a photo; then verify it." };
   }
 
   try {
@@ -575,7 +577,8 @@ export async function closePunchItemAction(
     [data[0].resolved_by, data[0].created_by],
     punchItemId,
     "Punch item verified and closed",
-    data[0].description
+    data[0].description,
+    true
   );
 
   revalidatePath(`/inspect/projects/${projectId}/punch-list`);
@@ -605,7 +608,7 @@ export async function reopenPunchItemAction(
 
   const session = await requireSession();
   const allowed = isAdminStaff(session) || (await hasPermission(session.userId, "close_punch_item", projectId));
-  if (!allowed) return { error: "Only a JAGS Admin, or someone granted this permission, can reopen a punch item." };
+  if (!allowed) return { error: "Only a JAGS Admin, or someone allowed to close punch items, can reopen a punch item." };
 
   const supabase = await createSupabaseServerClient();
   const { data: current } = await supabase
@@ -1065,7 +1068,8 @@ export async function createPunchItemFromSource(params: {
   const priority: PunchListPriority = (PUNCH_LIST_PRIORITIES as readonly string[]).includes(params.priority ?? "")
     ? (params.priority as PunchListPriority)
     : "B";
-  const createdBy = params.createdBy ?? user?.id ?? null;
+  // The signed-in person, always: this file's exports can be called from a browser, so a passed id is only a fallback.
+  const createdBy = user?.id ?? params.createdBy ?? null;
 
   if (params.dedupe) {
     // One defect = one open item: a re-completed failing inspection (or a retry) reuses the open one.
@@ -1131,7 +1135,9 @@ export async function createPunchItemFromSource(params: {
       [await partyUserId(supabase, params.responsiblePartyId)],
       item.id,
       "Punch item assigned to you",
-      params.description
+      params.description,
+      // The NCR or the failed inspection behind it already sends its own email.
+      Boolean(params.sourceNcrId || params.sourceInspectionRecordId)
     );
   }
 

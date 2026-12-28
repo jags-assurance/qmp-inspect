@@ -9,6 +9,7 @@ import {
   verifyStamp,
 } from "@/lib/auth/session-limits";
 import { decideProxyAccess } from "@/lib/auth/proxy-decision";
+import { safeNextPath } from "@/lib/auth/safe-redirect";
 import { isPublicPath } from "@/lib/auth/public-paths";
 import { isPrefetchRequest } from "@/lib/auth/prefetch";
 import { isMfaExemptPath, mfaChallengePath, mfaEnabled, needsMfaChallenge } from "@/lib/auth/mfa";
@@ -100,8 +101,11 @@ export async function proxy(request: NextRequest) {
   // (A signed-in user sent back with ?error=... is shown the message instead of being bounced home,
   // which would loop for an account whose session context can no longer be built.)
   if (signedIn && pathname === "/login" && !request.nextUrl.searchParams.has("error")) {
-    return NextResponse.redirect(new URL("/", request.url));
+    return NextResponse.redirect(new URL(safeNextPath(request.nextUrl.searchParams.get("next")), request.url));
   }
+
+  // Where the person was going, so an emailed link still opens its page after a sign-in or password change.
+  const back = `next=${encodeURIComponent(pathname + request.nextUrl.search)}`;
 
   if (user && !isPublic) {
     const now = Date.now();
@@ -140,7 +144,7 @@ export async function proxy(request: NextRequest) {
 
     if (decision.action === "sign_out") {
       await supabase.auth.signOut();
-      const redirect = redirectWithCookies(`/login?error=${decision.reason}`);
+      const redirect = redirectWithCookies(`/login?error=${decision.reason}&${back}`);
       redirect.cookies.delete(SEEN_COOKIE);
       redirect.cookies.delete(CHECK_COOKIE);
       return redirect;
@@ -178,7 +182,7 @@ export async function proxy(request: NextRequest) {
       }
     }
     if (mustChange) {
-      return redirectWithCookies("/reset-password?forced=1");
+      return redirectWithCookies(`/reset-password?forced=1&${back}`);
     }
 
     if (secret && !prefetch) {

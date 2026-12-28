@@ -78,6 +78,7 @@ export interface ExternalTodayInput {
   review: { id: string; activity: string; itpId: string; itpNumber: string; intervention: string }[];
   signoffs: { id: string; activity: string; itpId: string; itpNumber: string; intervention: string; status: string; when: string | null }[];
   ncrs: { id: string; ncrNumber: string; severity: "observation" | "minor_ncr" | "major_ncr"; description: string; dueDate: string | null; projectName: string }[];
+  punch?: { id: string; projectId: string; description: string; dueDate: string | null; projectName: string }[];
   now?: number;
 }
 
@@ -129,6 +130,19 @@ export function buildExternalToday(input: ExternalTodayInput): TodayItem[] {
       urgency: late ? 2 : n.severity === "observation" ? 0 : 1,
       href: `/inspect/ncrs/${n.id}`,
       actionLabel: "Close out",
+    });
+  }
+  for (const p of input.punch ?? []) {
+    const late = isPast(p.dueDate, now);
+    items.push({
+      id: p.id,
+      kind: "punch",
+      title: p.description,
+      meta: p.projectName,
+      badge: late ? "overdue" : p.dueDate ? `due ${p.dueDate}` : undefined,
+      urgency: late ? 2 : 1,
+      href: `/inspect/projects/${p.projectId}/punch-list?item=${p.id}`,
+      actionLabel: "Mark resolved",
     });
   }
   return items.sort(byUrgency);

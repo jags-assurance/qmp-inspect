@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ResetPasswordForm } from "./reset-password-form";
+import { safeNextPath } from "@/lib/auth/safe-redirect";
 import { AuthShell } from "@/components/domain/auth-shell";
 
 export const metadata: Metadata = { title: "Reset password" };
@@ -16,13 +17,13 @@ export const metadata: Metadata = { title: "Reset password" };
 export default async function ResetPasswordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ forced?: string }>;
+  searchParams: Promise<{ forced?: string; next?: string }>;
 }) {
-  const { forced } = await searchParams;
+  const { forced, next } = await searchParams;
 
   return (
     <AuthShell>
-      <ResetPasswordForm isForced={forced === "1"} />
+      <ResetPasswordForm isForced={forced === "1"} next={safeNextPath(next)} />
     </AuthShell>
   );
 }

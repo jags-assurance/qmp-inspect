@@ -31,7 +31,7 @@ export function LogoUploadForm({
   const [localPreview, setLocalPreview] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function runHandleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
     const fileInput = form.elements.namedItem("logo_file") as HTMLInputElement;
@@ -83,6 +83,17 @@ export function LogoUploadForm({
       formRef.current?.reset();
     }
     setUploading(false);
+  }
+
+  /** A dropped connection must end in a message, never in a button that stays busy. */
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    try {
+      await runHandleSubmit(e);
+    } catch {
+      setError("The connection dropped, so the upload did not finish. Check your internet and try again.");
+    } finally {
+      setUploading(false);
+    }
   }
 
   const previewSrc = localPreview ?? currentLogoUrl;

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { updatePunchItemAction, type UpdatePunchItemState } from "@/lib/punch-list/actions";
 import { Button } from "@/components/ui/button";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
@@ -22,7 +23,7 @@ export function EditPunchItemForm({
   current: { responsible_party_id: string | null; due_date: string | null; priority: string; location: string | null };
 }) {
   const [state, formAction, pending] = useActionState(updatePunchItemAction, initialState);
-  const keepValuesSubmit = useKeepFormValues(state, formAction);
+  const keepValuesSubmit = useKeepFormValues(state, formAction, { edit: true });
   const [expanded, setExpanded] = useState(false);
 
   if (!expanded) {

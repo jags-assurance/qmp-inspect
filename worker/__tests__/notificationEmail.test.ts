@@ -5,10 +5,14 @@ const now = Date.parse("2026-12-01T10:00:00Z");
 
 describe("worker notification emails", () => {
   it("renders like the web path: escaped text and a same-site link only", () => {
-    expect(renderNotificationEmailHtml({ title: "T", body: "<b>x</b>", link: "/inspect/a", appUrl: "https://app.test/" })).toBe(
-      '<p>&lt;b&gt;x&lt;/b&gt;</p><p><a href="https://app.test/inspect/a">Open in JAGS Assurance &rarr;</a></p>'
-    );
-    expect(renderNotificationEmailHtml({ title: "Title", body: " ", link: "//evil.com", appUrl: "https://app.test" })).toBe("<p>Title</p>");
+    const html = renderNotificationEmailHtml({ title: "T", body: "<b>x</b>", link: "/inspect/ncrs/1", appUrl: "https://app.test/" });
+    expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
+    expect(html).toContain('href="https://app.test/inspect/ncrs/1"');
+    expect(html).toContain(">Open the NCR</a>");
+    expect(html).toContain("https://app.test/jags-logo.png");
+    const unsafe = renderNotificationEmailHtml({ title: "Title", body: " ", link: "//evil.com", appUrl: "https://app.test" });
+    expect(unsafe).not.toContain("evil.com");
+    expect(unsafe).not.toContain("Open in JAGS Assurance</a>");
   });
 
   it("leaves rows inside the 2-minute head start to the web app", () => {

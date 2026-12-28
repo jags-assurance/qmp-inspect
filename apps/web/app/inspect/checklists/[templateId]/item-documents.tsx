@@ -1,7 +1,8 @@
 "use client";
 
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
-import { useActionState, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { linkInspectionEvidenceDocumentAction, type LinkInspectionEvidenceDocumentState } from "@/lib/checklists/actions";
 import { uploadItemDocumentAction, unlinkItemDocumentAction } from "@/lib/checklists/item-document-actions";
@@ -238,7 +239,7 @@ function UploadForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit() {
+  async function runSubmit() {
     const file = inputRef.current?.files?.[0];
     if (!file) return setError("Choose a file first.");
     if (BLOCKED.test(file.name) || !ALLOWED.test(file.name)) return setError("This file type isn't allowed. Use PDF, Word, Excel, CSV, TXT or an image.");
@@ -261,6 +262,17 @@ function UploadForm({
     }
     setBusy(false);
     onDone();
+  }
+
+  /** A dropped connection must end in a message, never in a button that stays busy. */
+  async function submit() {
+    try {
+      await runSubmit();
+    } catch {
+      setError("The connection dropped, so the upload did not finish. Check your internet and try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

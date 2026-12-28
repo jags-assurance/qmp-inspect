@@ -113,14 +113,14 @@ export async function notifySignoffRow(supabase: Client, progress: NotifiableRow
       levelLabel = levelType?.label ?? null;
     }
 
-    if (!renotifyOnly && party?.user_id && itp && organizationId) {
+    if (party?.user_id && itp && organizationId) {
       await createNotification(supabase, {
         organizationId,
         projectId: itp.project_id,
         recipientUserId: party.user_id,
-        title: `${levelLabel ?? progress.intervention} sign-off needed`,
+        title: `${renotifyOnly ? "Reminder: " : ""}${levelLabel ?? progress.intervention} sign-off needed`,
         body: `${itp.itp_number} — ${context?.activity ?? "an activity"}`,
-        link: itpId ? `/inspect/itps/${itpId}` : `/inspect/projects/${itp.project_id}`,
+        link: itpId ? `/inspect/itps/${itpId}?activity=${progress.itp_item_id}` : `/inspect/projects/${itp.project_id}`,
       });
     }
 
@@ -251,7 +251,7 @@ export async function notifyPendingRowsBulk(
             recipientUserId: party.user_id,
             title: `${levelLabel} sign-off needed`,
             body: `${itp.itp_number} — ${itemContext?.activity ?? "an activity"}`,
-            link: `/inspect/itps/${itp.id}`,
+            link: `/inspect/itps/${itp.id}?activity=${row.itp_item_id}`,
           });
         }
 

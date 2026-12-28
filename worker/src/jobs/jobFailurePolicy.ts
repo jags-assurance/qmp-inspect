@@ -51,7 +51,7 @@ export function jobLabel(jobType: string): string {
 
 /** Same-site notification link (the notifications table only accepts a leading single "/"). Carries the job id, which also serves as the dedupe key when failure_notified_at is not migrated yet. */
 export function failureAlertLink(jobId: string): string {
-  return `/inspect/reports-documents?failed_job=${encodeURIComponent(jobId)}`;
+  return `/inspect/settings?section=system-health&failed_job=${encodeURIComponent(jobId)}`;
 }
 
 export function buildFailureAlert(

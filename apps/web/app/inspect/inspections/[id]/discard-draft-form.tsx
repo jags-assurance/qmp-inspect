@@ -1,7 +1,7 @@
 "use client";
 
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { discardInspectionDraftAction, type DiscardDraftState } from "@/lib/checklists/lifecycle-actions";
 import { Button } from "@/components/ui/button";
 import { Tx } from "@/components/domain/tx";

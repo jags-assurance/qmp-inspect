@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { addWelderQualificationEntryAction, type AddWelderQualificationEntryState } from "@/lib/registers/actions";
 import { Button } from "@/components/ui/button";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
@@ -45,13 +46,13 @@ export function AddWelderQualificationForm({ projectId }: { projectId: string })
     <form ref={formRef} onSubmit={keepValuesSubmit} className="grid grid-cols-1 items-end gap-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5 md:grid-cols-2">
       <input type="hidden" name="project_id" value={projectId} />
 
-      <div className="w-40">
+      <div className="w-full sm:w-40">
         <FormField label="Welder ID">
           <input name="welder_identifier" required className={inputClass} />
         </FormField>
       </div>
 
-      <div className="w-40">
+      <div className="w-full sm:w-40">
         <FormField label="WPQ record no.">
           <input name="wpq_number" className={inputClass} />
         </FormField>
@@ -63,13 +64,13 @@ export function AddWelderQualificationForm({ projectId }: { projectId: string })
         </FormField>
       </div>
 
-      <div className="w-32">
+      <div className="w-full sm:w-32">
         <FormField label="Process">
           <input name="process" placeholder={tl("e.g. GTAW")} className={inputClass} />
         </FormField>
       </div>
 
-      <div className="w-32">
+      <div className="w-full sm:w-32">
         <FormField label="Position">
           <input name="position" placeholder="e.g. 6G" className={inputClass} />
         </FormField>
@@ -81,7 +82,7 @@ export function AddWelderQualificationForm({ projectId }: { projectId: string })
         </FormField>
       </div>
 
-      <div className="w-36">
+      <div className="w-full sm:w-36">
         <FormField label="Expiry date">
           <input name="expiry_date" type="date" max="9999-12-31" required className={inputClass} />
         </FormField>

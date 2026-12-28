@@ -66,6 +66,11 @@ export function NcrPanel() {
         setDetail(result);
       }
       setLoadedId(ncrId);
+    }).catch(() => {
+      if (cancelled) return;
+      setError("Could not load this NCR. Check your internet, close this panel and open it again.");
+      setDetail(null);
+      setLoadedId(ncrId);
     });
     return () => {
       cancelled = true;
@@ -220,6 +225,7 @@ export function NcrPanel() {
                   status={ncr.status}
                   canWork={detail.canWork}
                   capaSaved={Boolean(ncr.root_cause && ncr.corrective_action && ncr.preventive_action)}
+                  evidenceCount={detail.evidenceTotal}
                   onDone={refresh}
                 />
               </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   deleteCustomRoleAction,
   toggleRolePermissionAction,
@@ -17,6 +17,7 @@ import {
   type PermissionKey,
 } from "@/lib/rbac/types";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Tx } from "@/components/domain/tx";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
@@ -24,6 +25,13 @@ import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
 const deleteInitial: RbacActionState = { error: null };
 const toggleInitial: RbacActionState = { error: null };
 const assignInitial: AssignCustomRoleState = { error: null };
+
+const DELETE_ROLE = {
+  title: "Delete this role?",
+  message: "Everyone given this role loses its permissions straight away. This cannot be undone.",
+  confirmLabel: "Delete role",
+  destructive: true,
+};
 
 export interface RoleCardData {
   id: string;
@@ -63,6 +71,8 @@ export function RoleCard({
 }) {
   const [deleteState, deleteAction, deletePending] = useActionState(deleteCustomRoleAction, deleteInitial);
   const keepValuesSubmit1 = useKeepFormValues(deleteState, deleteAction);
+  const { gateSubmit, dialog: confirmDialog } = useConfirm();
+  const confirmDelete = gateSubmit(DELETE_ROLE);
   const [toggleState, toggleAction] = useActionState(toggleRolePermissionAction, toggleInitial);
   const keepValuesSubmit2 = useKeepFormValues(toggleState, toggleAction);
   const [assignState, assignAction, assignPending] = useActionState(assignCustomRoleAction, assignInitial);
@@ -83,7 +93,13 @@ export function RoleCard({
           </div>
           <p className="text-xs text-muted">{role.organizationName ?? "JAGS-global"}</p>
         </div>
-        <form onSubmit={keepValuesSubmit1}>
+        {confirmDialog}
+        <form
+          onSubmit={(e) => {
+            confirmDelete(e);
+            if (!e.defaultPrevented) keepValuesSubmit1(e);
+          }}
+        >
           <input type="hidden" name="role_id" value={role.id} />
           <Button type="submit" disabled={deletePending} variant="link-danger" size="sm">
             {deletePending ? "Deleting…" : "Delete role"}

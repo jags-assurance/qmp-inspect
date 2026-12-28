@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import Link from "next/link";
 import { acceptTermsAction, type AcceptTermsState } from "@/lib/terms/actions";
 import { Tx } from "@/components/domain/tx";

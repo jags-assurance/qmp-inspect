@@ -89,7 +89,7 @@ describe("email content", () => {
       appUrl: "https://app.example.com/",
     });
     expect(html).not.toContain("<script>");
-    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<img src=x");
     expect(html).toContain("&lt;img src=x onerror=&quot;a&quot;&gt; Plan");
     expect(html).toContain('href="https://app.example.com/inspect/vault/p1/document/d1"');
   });
@@ -98,7 +98,7 @@ describe("email content", () => {
     for (const linkPath of ["//evil.example.com/x", "https://evil.example.com", "/\\evil.example.com"]) {
       const html = renderTransmittalEmailHtml({ entityLabel: "A", entityKind: "document", senderName: "S", message: null, linkPath, appUrl: "https://app.example.com" });
       expect(html).not.toContain("evil.example.com");
-      expect(html).not.toContain("<a ");
+      expect(html).not.toContain("Open the document");
     }
   });
 });

@@ -21,6 +21,7 @@ import { BackNavigation } from "./back-navigation";
 import { SiteLinks } from "./site-links";
 import { NoticeStack } from "./notice-stack";
 import { SavedToast } from "./saved-toast";
+import { UnsavedGuard } from "./unsaved-guard";
 import { SpellcheckDefaults } from "./spellcheck-defaults";
 import { AccessDeniedNotice } from "./access-denied-notice";
 import { RelatedPages } from "./related-pages";
@@ -165,6 +166,7 @@ export async function AppShell({
           </main>
           <NoticeStack />
           <SavedToast />
+          <UnsavedGuard />
           <SpellcheckDefaults />
           <footer className="no-print border-t border-border bg-surface px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8">
             <SiteLinks signedIn />

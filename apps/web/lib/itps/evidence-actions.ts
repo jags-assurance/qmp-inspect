@@ -122,7 +122,7 @@ async function notifyAndPunchOnMeasurementFail(
           recipientUserId,
           title: "Measurement failed",
           body: `${context.activity} (${context.item_number}) — ${measurementDescription}`,
-          link: `/inspect/itps/${itpId}`,
+          link: `/inspect/itps/${itpId}?activity=${itpItemId}`,
         })
       )
     );
@@ -311,23 +311,23 @@ export async function updateItpItemMeasurementAction(_prev: EvidenceActionState,
  * with two executing parties (e.g. two subcontractors both linked via activity_party_intervention),
  * either could otherwise delete evidence the other one recorded.
  */
-export async function deleteItpItemMeasurementAction(formData: FormData): Promise<void> {
+export async function deleteItpItemMeasurementAction(formData: FormData): Promise<{ error: string | null }> {
   const measurementId = String(formData.get("measurement_id") ?? "").trim();
   const itpItemId = String(formData.get("itp_item_id") ?? "").trim();
-  if (!measurementId || !itpItemId) return;
+  if (!measurementId || !itpItemId) return { error: "Something is missing. Refresh the page and try again." };
 
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
 
   let descriptionForAudit = "Measurement";
   if (!session.isJagsStaff) {
-    if (!(await canExecuteItpItem(supabase, itpItemId))) return;
+    if (!(await canExecuteItpItem(supabase, itpItemId))) return { error: "Only JAGS staff or the person who added this can remove it." };
     const { data: row } = await supabase
       .from(ITP_ITEM_MEASUREMENTS_TABLE)
       .select("recorded_by, description")
       .eq("id", measurementId)
       .maybeSingle<{ recorded_by: string | null; description: string }>();
-    if (row?.recorded_by !== session.userId) return;
+    if (row?.recorded_by !== session.userId) return { error: "Only JAGS staff or the person who added this can remove it." };
     descriptionForAudit = row.description;
   } else {
     const { data: row } = await supabase
@@ -338,7 +338,8 @@ export async function deleteItpItemMeasurementAction(formData: FormData): Promis
     if (row) descriptionForAudit = row.description;
   }
 
-  await supabase.from(ITP_ITEM_MEASUREMENTS_TABLE).delete().eq("id", measurementId);
+  const { error } = await supabase.from(ITP_ITEM_MEASUREMENTS_TABLE).delete().eq("id", measurementId);
+  if (error) return { error: "Could not remove the measurement. Try again." };
 
   try {
     const context = await findOrgAndProjectForItpItem(supabase, itpItemId);
@@ -362,6 +363,7 @@ export async function deleteItpItemMeasurementAction(formData: FormData): Promis
     revalidatePath(`/inspect/itps/${itpId}`);
     revalidatePath(`/inspect/itps/${itpId}/status`);
   }
+  return { error: null };
 }
 
 /**
@@ -446,25 +448,26 @@ export async function linkItpItemEvidenceDocumentAction(_prev: EvidenceActionSta
  * deleteItpItemMeasurementAction above, for the same reason: canExecuteItpItem alone doesn't tell
  * one executing party's link apart from another's on a shared activity.
  */
-export async function unlinkItpItemEvidenceDocumentAction(formData: FormData): Promise<void> {
+export async function unlinkItpItemEvidenceDocumentAction(formData: FormData): Promise<{ error: string | null }> {
   const linkId = String(formData.get("link_id") ?? "").trim();
   const itpItemId = String(formData.get("itp_item_id") ?? "").trim();
-  if (!linkId || !itpItemId) return;
+  if (!linkId || !itpItemId) return { error: "Something is missing. Refresh the page and try again." };
 
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
 
   if (!session.isJagsStaff) {
-    if (!(await canExecuteItpItem(supabase, itpItemId))) return;
+    if (!(await canExecuteItpItem(supabase, itpItemId))) return { error: "Only JAGS staff or the person who added this can remove it." };
     const { data: row } = await supabase
       .from(ITP_ITEM_EVIDENCE_DOCUMENTS_TABLE)
       .select("linked_by")
       .eq("id", linkId)
       .maybeSingle<{ linked_by: string | null }>();
-    if (row?.linked_by !== session.userId) return;
+    if (row?.linked_by !== session.userId) return { error: "Only JAGS staff or the person who added this can remove it." };
   }
 
-  await supabase.from(ITP_ITEM_EVIDENCE_DOCUMENTS_TABLE).delete().eq("id", linkId);
+  const { error } = await supabase.from(ITP_ITEM_EVIDENCE_DOCUMENTS_TABLE).delete().eq("id", linkId);
+  if (error) return { error: "Could not unlink the document. Try again." };
 
   // Symmetry with linkItpItemEvidenceDocumentAction, which already audits the link — removing
   // evidence right before an activity is marked complete is just as much a "who did this" event as
@@ -491,4 +494,5 @@ export async function unlinkItpItemEvidenceDocumentAction(formData: FormData): P
     revalidatePath(`/inspect/itps/${itpId}`);
     revalidatePath(`/inspect/itps/${itpId}/status`);
   }
+  return { error: null };
 }

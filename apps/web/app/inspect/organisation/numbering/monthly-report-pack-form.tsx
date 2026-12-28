@@ -1,7 +1,8 @@
 "use client";
 
 import { ProjectScopeSelect } from "@/components/domain/project-scope-select";
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   generateMonthlyReportPackAction,
   generateReportPackSummaryAction,

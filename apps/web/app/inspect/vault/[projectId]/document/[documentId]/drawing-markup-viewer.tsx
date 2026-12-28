@@ -144,7 +144,7 @@ export function DrawingMarkupViewer({
     else setPendingPin({ x, y });
   }
 
-  async function handleSavePin() {
+  async function runHandleSavePin() {
     if (!pendingPin) return;
     if (!label.trim()) {
       setError("Enter a label for this pin.");
@@ -173,6 +173,17 @@ export function DrawingMarkupViewer({
     setLinkedNcrId("");
     // Re-read the markups so the new pin shows without a manual reload.
     router.refresh();
+  }
+
+  /** A dropped connection must end in a message, never in a button that stays busy. */
+  async function handleSavePin() {
+    try {
+      await runHandleSavePin();
+    } catch {
+      setError("Could not save: the connection dropped. Check your internet and try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   if (!isImage) {

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { startInspectionAction, type StartInspectionState } from "@/lib/checklists/actions";
 import { Button } from "@/components/ui/button";
 import { enqueueOutboxItem } from "@/lib/offline/db";
@@ -141,7 +142,7 @@ export function StartInspectionForm({
         <Tx>Use your live location, or pick one of this project&apos;s own locations. Choosing one replaces the other.</Tx>
       </p>
 
-      <div className="mt-2 flex max-w-xl flex-wrap items-center gap-2">
+      <div data-guide="inspection-location" className="mt-2 flex max-w-xl flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={useLiveLocation}
@@ -195,7 +196,7 @@ export function StartInspectionForm({
       )}
       {locationError && <p role="alert" className="mt-1 text-xs text-danger">{locationError}</p>}
 
-      <Button type="submit" disabled={pending || !value} className="mt-4">
+      <Button type="submit" data-guide="inspection-start" disabled={pending || !value} className="mt-4">
         {pending ? "Starting…" : "Start inspection"}
       </Button>
       {state.error && <p role="alert" className="mt-2 text-sm text-danger">{state.error}</p>}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { useRouter } from "next/navigation";
 import { cloneLastAnswersAction, type CloneAnswersState } from "@/lib/checklists/clone-actions";
 import { Button } from "@/components/ui/button";

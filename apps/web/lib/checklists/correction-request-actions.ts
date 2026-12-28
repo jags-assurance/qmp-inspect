@@ -224,6 +224,7 @@ export async function resolveCorrectionRequestAction(_prev: CorrectionRequestSta
       organizationId,
       projectId: request.project_id,
       recipientUserId: request.requested_by,
+      inAppOnly: decision !== "approve",
       title: decision === "approve" ? "Correction request approved" : "Correction request declined",
       body: (decision === "approve" ? "Your correction request was approved; the item is open again for correction." : `Your correction request was declined: ${note}`).slice(0, 300),
       link,

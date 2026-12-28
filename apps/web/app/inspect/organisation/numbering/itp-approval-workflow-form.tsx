@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { updateItpApprovalWorkflowAction, type ItpApprovalWorkflowState } from "@/lib/itp-approval-workflow/actions";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -27,7 +27,7 @@ export function ItpApprovalWorkflowForm({
   requiredApproverUserId: string | null;
 }) {
   const [state, formAction, pending] = useActionState(updateItpApprovalWorkflowAction, initialState);
-  const keepValuesSubmit = useKeepFormValues(state, formAction);
+  const keepValuesSubmit = useKeepFormValues(state, formAction, { edit: true });
 
   return (
     <form onSubmit={keepValuesSubmit} className="space-y-3">

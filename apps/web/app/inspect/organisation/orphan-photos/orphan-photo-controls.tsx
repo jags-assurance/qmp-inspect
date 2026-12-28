@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { removeOrphanFileAction, reviewOrphanPhotoAction, type OrphanReviewState } from "@/lib/orphan-photos/actions";
 import { isRemoveConfirmed, REMOVE_CONFIRMATION } from "@/lib/orphan-photos/logic";
 import { Tx } from "@/components/domain/tx";

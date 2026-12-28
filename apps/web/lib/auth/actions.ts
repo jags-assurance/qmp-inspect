@@ -201,7 +201,7 @@ export async function updatePasswordAction(
     summary: "Password changed",
   });
 
-  redirect("/login");
+  redirect(safeNextPath(String(formData.get("next") ?? "")));
 }
 
 export async function signOutAction() {

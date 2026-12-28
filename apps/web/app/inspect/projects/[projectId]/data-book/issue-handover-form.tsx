@@ -1,5 +1,6 @@
 "use client";
 
+import { announceFormSettled } from "@/lib/hooks/use-keep-form-values";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
 import { useRef, useState, type FormEvent } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -80,7 +81,7 @@ export function IssueHandoverForm({
     setConfirming({ file, formData: new FormData(form) });
   }
 
-  async function issue(file: File, formData: FormData) {
+  async function runIssue(file: File, formData: FormData) {
     setConfirming(null);
     setPending(true);
     setError(null);
@@ -126,6 +127,7 @@ export function IssueHandoverForm({
     formData.set("handover_notes", [typedNotes, `Package file: ${file.name} (${formatBytes(file.size)})`].filter(Boolean).join("\n"));
 
     const result = await issueHandoverAction({ error: null }, formData);
+    if (formRef.current) announceFormSettled(formRef.current, !result.error);
     if (result.error) {
       setError(result.error);
     } else {
@@ -134,6 +136,18 @@ export function IssueHandoverForm({
     }
     setPending(false);
     setStatus(null);
+  }
+
+  /** A dropped connection must end in a message, never in a button that stays busy. */
+  async function issue(file: File, formData: FormData) {
+    try {
+      await runIssue(file, formData);
+    } catch {
+      setError("The connection dropped. Refresh the page and check whether the certificate was issued before you try again.");
+    } finally {
+      setPending(false);
+      setStatus(null);
+    }
   }
 
   return (
@@ -147,6 +161,7 @@ export function IssueHandoverForm({
             id={`package_file_${dataBookId}`}
             name="package_file"
             type="file"
+            data-guide="databook-issue"
             required
             disabled={pending}
             className="mt-1 block text-sm text-ink file:me-2 file:rounded-md file:border file:border-border file:bg-surface file:px-2 file:py-1 file:text-xs file:font-medium file:text-ink hover:file:bg-surface-subtle disabled:opacity-50"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { completeInspectionAction, type CompleteInspectionState } from "@/lib/checklists/actions";
 import { SignaturePad } from "@/components/domain/signature-pad";
 import { Button } from "@/components/ui/button";
@@ -86,8 +87,11 @@ export function CompleteInspectionForm({
       const result = await completeInspectionAction(initialState, formData);
       if (result?.error) setState(result);
     } catch (err) {
-      if (err && typeof err === "object" && "digest" in err) throw err; // NEXT_REDIRECT
-      await queueCompletion(formData);
+      unstable_rethrow(err); // the redirect after a success
+      // The server answered with a fault: say so. No answer at all is a dropped connection: keep it for later.
+      if (err && typeof err === "object" && "digest" in err) {
+        setState({ error: "The inspection could not be completed. Refresh the page to check it, then try again." });
+      } else await queueCompletion(formData);
     } finally {
       setPending(false);
     }
@@ -121,7 +125,7 @@ export function CompleteInspectionForm({
       <p className="mt-1 text-xs text-muted">
         <Tx>The date and time are stamped automatically when you complete. The record is also stamped with your signed-in account, whatever name you type.</Tx>
       </p>
-      <div className="mt-3">
+      <div data-guide="inspection-signature" className="mt-3">
         <SignaturePad onChange={setSignature} />
       </div>
       {!signature && (
@@ -159,7 +163,10 @@ export function CompleteInspectionForm({
         className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy sm:text-sm [@media(pointer:coarse)]:min-h-11 disabled:opacity-60"
       />
 
-      <Button type="submit" disabled={pending || !signature || queued || (witnessOpen && !!witnessSignature && !witnessName.trim())} size="lg" className="mt-4 w-full">
+      {witnessOpen && !!witnessSignature && !witnessName.trim() && (
+        <p role="status" className="mt-3 text-sm text-warning"><Tx>Enter the witness name above, or untick the witness signature.</Tx></p>
+      )}
+      <Button type="submit" data-guide="inspection-complete" disabled={pending || !signature || queued || (witnessOpen && !!witnessSignature && !witnessName.trim())} size="lg" className="mt-4 w-full">
         {queued ? "Queued — will complete when back online" : pending ? "Completing…" : "Complete inspection"}
       </Button>
       {queued && (

@@ -2,8 +2,9 @@
 
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
 import { MarkupFileInput } from "@/components/domain/photo-markup";
-import { useActionState, useEffect, useRef, useState, startTransition } from "react";
-import { compressFormPhotos } from "@/lib/media/compress-form-photos";
+import { useEffect, useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
+import { usePhotoSubmit } from "@/lib/hooks/use-photo-submit";
 import { addPunchItemAction, type AddPunchItemState } from "@/lib/punch-list/actions";
 import { Button } from "@/components/ui/button";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
@@ -26,7 +27,7 @@ export function AddPunchItemForm({
   const formRef = useRef<HTMLFormElement>(null);
   // Idempotency key per attempt: a double tap or a refresh-resubmit cannot add the item twice.
   const [requestId, setRequestId] = useState("");
-  const [photoError, setPhotoError] = useState<string | null>(null);
+  const { onSubmit, preparing, photoError } = usePhotoSubmit({ fields: () => ["photos"], formAction, capture: captureForm });
   const [confirmed, setConfirmed] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- post-mount / external-event sync (hydration-safe default, then real value); not derivable during render
@@ -44,16 +45,8 @@ export function AddPunchItemForm({
     }
   }, [state]);
 
-  async function submit(formData: FormData) {
-    const tooBig = await compressFormPhotos(formData, ["photos"]);
-    setPhotoError(tooBig);
-    if (tooBig) return;
-    // useActionState actions must run inside a transition so the pending state updates (this runs after an await).
-    startTransition(() => formAction(formData));
-  }
-
   return (
-    <form ref={formRef} action={submit} encType="multipart/form-data" className="grid w-full grid-cols-1 items-end gap-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5 md:grid-cols-2" onSubmit={(e) => captureForm(e.currentTarget)}>
+    <form ref={formRef} encType="multipart/form-data" className="grid w-full grid-cols-1 items-end gap-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5 md:grid-cols-2" onSubmit={onSubmit}>
       <input type="hidden" name="project_id" value={projectId} />
       <input type="hidden" name="request_id" value={requestId} />
 

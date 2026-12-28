@@ -211,6 +211,7 @@ export async function recordClientAcceptanceAction(_prev: ClientAcceptanceState,
           projectId: cur.project_id,
           recipientUserId,
           title: `Client ${parsed.decision} the disposition`,
+          inAppOnly: parsed.decision !== "rejected",
           body: `${cur.ncr_number}${parsed.comment ? `: ${parsed.comment}` : ""}`,
           link: `/inspect/ncrs/${ncrId}`,
         });

@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import { pastHeadStart, renderNotificationEmailHtml, resolveRecipient } from "./notificationEmail";
+import { emailSubject, pastHeadStart, renderNotificationEmailHtml, resolveRecipient } from "./notificationEmail";
 import {
   MAX_TRANSMITTAL_ATTEMPTS,
   TRANSMITTAL_DOWNLOAD_TTL_SECONDS,
@@ -215,7 +215,7 @@ export async function sweepNotificationOutbox(): Promise<number> {
           id: row.id,
           transmittal_id: "",
           recipient_email: decision.email,
-          subject: n.title,
+          subject: emailSubject(n.title, n.body),
           body_html: renderNotificationEmailHtml({ title: n.title, body: n.body, link: n.link, appUrl }),
           status: row.status,
           attempts: row.attempts,

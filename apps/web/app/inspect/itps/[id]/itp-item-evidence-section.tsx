@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   addItpItemMeasurementAction,
   updateItpItemMeasurementAction,
@@ -11,6 +12,7 @@ import {
   type ItpItemEvidenceDocumentRow,
   type EvidenceActionState,
 } from "@/lib/itps/evidence-actions";
+import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { VaultFilePicker, type VaultPickerFolder } from "@/components/domain/vault-file-picker";
 import type { VaultDocumentOption } from "./expected-record-form";
@@ -80,6 +82,12 @@ function MeasurementRow({
   const [editing, setEditing] = useState(false);
   const [state, formAction, pending] = useActionState(updateItpItemMeasurementAction, initialState);
   const keepValuesSubmit1 = useKeepFormValues(state, formAction);
+  // Saved: close the form instead of leaving it open for a needless Cancel.
+  const [shown, setShown] = useState(state);
+  if (shown !== state) {
+    setShown(state);
+    if (!state.error) setEditing(false);
+  }
 
   if (editing) {
     return (
@@ -157,13 +165,13 @@ function MeasurementRow({
           <Button type="button" onClick={() => setEditing(true)} variant="link" size="sm">
             <Tx>Edit</Tx>
           </Button>
-          <form action={deleteItpItemMeasurementAction} className="inline">
+          <ActionForm action={deleteItpItemMeasurementAction} confirm={{ title: "Remove this measurement?", confirmLabel: "Remove", destructive: true }} className="inline">
             <input type="hidden" name="itp_item_id" value={itpItemId} />
             <input type="hidden" name="measurement_id" value={measurement.id} />
             <Button type="submit" variant="link-danger" size="sm" className="ms-2">
               <Tx>Remove</Tx>
             </Button>
-          </form>
+          </ActionForm>
         </td>
       )}
     </tr>
@@ -268,13 +276,13 @@ export function ItpItemEvidenceDocumentsSection({
                 {badge && <span className={`ms-2 rounded px-1.5 py-0.5 text-xs font-medium ${badge.className}`}>{badge.label}</span>}
               </span>
               {canLink && (
-                <form action={unlinkItpItemEvidenceDocumentAction}>
+                <ActionForm action={unlinkItpItemEvidenceDocumentAction}>
                   <input type="hidden" name="itp_item_id" value={itpItemId} />
                   <input type="hidden" name="link_id" value={doc.id} />
                   <Button type="submit" variant="link-danger">
                     <Tx>Unlink</Tx>
                   </Button>
-                </form>
+                </ActionForm>
               )}
             </li>
           );
@@ -310,6 +318,12 @@ function LinkDocumentForm({
   const [state, formAction, pending] = useActionState(linkItpItemEvidenceDocumentAction, initialState);
   const keepValuesSubmit3 = useKeepFormValues(state, formAction);
   const [open, setOpen] = useState(false);
+  // Saved: close the form instead of leaving it open for a needless Cancel.
+  const [shown, setShown] = useState(state);
+  if (shown !== state) {
+    setShown(state);
+    if (!state.error) setOpen(false);
+  }
 
   if (availableDocuments.length === 0 && !projectId) {
     return (

@@ -1,7 +1,8 @@
 "use client";
 import { generateButtonLabel, jobStatusText } from "@/lib/reports/pdf-job-labels";
 
-import { useActionState, useEffect, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { requestItpPdfAction, getLatestItpPdf, type RequestItpPdfState, type ItpPdfStatus } from "@/lib/reports/actions";
 import { usePdfPolling } from "@/lib/reports/use-pdf-polling";
 import { DropdownMenu, DropdownMenuItem } from "@/components/ui/dropdown-menu";

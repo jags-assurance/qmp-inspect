@@ -32,6 +32,7 @@ import { AssignmentEvidenceDocuments, type VaultDocumentOption } from "./assignm
 import type { StandaloneAssignmentEvidenceDocumentRow } from "@/lib/standalone/actions";
 import { Tx } from "@/components/domain/tx";
 import { MoreDetails } from "@/components/domain/more-details";
+import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { ResponsiveTable } from "@/components/ui/responsive-table";
 
@@ -280,7 +281,7 @@ export function AssignmentWorkspace({
                           cardLabel: null,
                           className: "text-end",
                           render: (m: (typeof measurements)[number]) => (
-                            <form
+                            <ActionForm
                               action={deleteMeasurementAction}
                               onSubmit={gateSubmit({ title: "Delete this measurement?", confirmLabel: "Delete", destructive: true })}
                             >
@@ -289,7 +290,7 @@ export function AssignmentWorkspace({
                               <Button type="submit" variant="link-danger" size="sm">
                                 <Tx>Delete</Tx>
                               </Button>
-                            </form>
+                            </ActionForm>
                           ),
                         },
                       ]
@@ -383,7 +384,7 @@ export function AssignmentWorkspace({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={sig.signature_data} alt={`Signature of ${sig.signatory_name}`} className="mt-2 h-24 w-full rounded bg-off-white object-contain" />
                   {canEdit && (
-                    <form
+                    <ActionForm
                       action={deleteSignatureAction}
                       onSubmit={gateSubmit({ title: "Delete this signature?", confirmLabel: "Delete", destructive: true })}
                     >
@@ -392,7 +393,7 @@ export function AssignmentWorkspace({
                       <Button type="submit" variant="link-danger" size="sm" className="mt-1">
                         <Tx>Delete</Tx>
                       </Button>
-                    </form>
+                    </ActionForm>
                   )}
                 </div>
               ))}
@@ -468,7 +469,7 @@ function PhotoTile({
       </div>
       {photo.caption && <p className="mt-1 truncate text-sm text-ink" title={photo.caption}>{photo.caption}</p>}
       {canDelete && (
-        <form
+        <ActionForm
           action={deletePhotoAction}
           onSubmit={gateSubmit({ title: "Delete this photo?", confirmLabel: "Delete", destructive: true })}
         >
@@ -477,7 +478,7 @@ function PhotoTile({
           <Button type="submit" variant="link-danger" size="sm" className="mt-1">
             <Tx>Delete</Tx>
           </Button>
-        </form>
+        </ActionForm>
       )}
     </div>
   );

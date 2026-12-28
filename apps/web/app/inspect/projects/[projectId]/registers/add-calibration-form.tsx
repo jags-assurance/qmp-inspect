@@ -1,7 +1,8 @@
 "use client";
 
 import { TodayButton } from "@/components/ui/today-button";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { addCalibrationEntryAction, type AddCalibrationEntryState } from "@/lib/registers/actions";
 import { Button } from "@/components/ui/button";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
@@ -52,13 +53,13 @@ export function AddCalibrationForm({ projectId }: { projectId: string }) {
         </FormField>
       </div>
 
-      <div className="w-36">
+      <div className="w-full sm:w-36">
         <FormField label="Instrument ID / tag">
           <input name="instrument_tag" className={inputClass} />
         </FormField>
       </div>
 
-      <div className="w-40">
+      <div className="w-full sm:w-40">
         <FormField label="Cert number">
           <input name="cert_number" required className={inputClass} />
         </FormField>
@@ -70,7 +71,7 @@ export function AddCalibrationForm({ projectId }: { projectId: string }) {
         </FormField>
       </div>
 
-      <div className="w-36">
+      <div className="w-full sm:w-36">
         <FormField label="Cal. date">
           <input
           name="cal_date"
@@ -83,7 +84,7 @@ export function AddCalibrationForm({ projectId }: { projectId: string }) {
         <TodayButton name="cal_date" />
       </div>
 
-      <div className="w-36">
+      <div className="w-full sm:w-36">
         <FormField label="Due date">
           <input name="due_date" type="date" max="9999-12-31" required min={calDate || undefined} className={inputClass} />
         </FormField>

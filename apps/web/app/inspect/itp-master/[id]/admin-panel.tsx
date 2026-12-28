@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { updateMasterTemplateMetaAction, setMasterTemplateActiveAction, type MasterAdminState } from "@/lib/itp-master/admin-actions";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -31,7 +32,7 @@ export function MasterAdminPanel({
   const tl = useTranslate();
   const [open, setOpen] = useState(false);
   const [metaState, metaAction, metaPending] = useActionState(updateMasterTemplateMetaAction, initial);
-  const keepValuesSubmit1 = useKeepFormValues(metaState, metaAction);
+  const keepValuesSubmit1 = useKeepFormValues(metaState, metaAction, { edit: true });
   const [activeState, activeAction, activePending] = useActionState(setMasterTemplateActiveAction, initial);
   const { gateSubmit, dialog } = useConfirm();
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { GuideMarker } from "@/components/domain/guide-marker";
+import { checklistGuideStep } from "@/lib/guide/processes";
 import { useEffect, useState, type ReactNode } from "react";
 import { ResponseRow } from "./response-row";
 import type { NumericSpec } from "@/lib/checklists/numeric-response";
@@ -107,6 +109,8 @@ export function ChecklistExecutionPanel({
   // currently in flight (not just the last one) plus real navigator.onLine, for one persistent
   // status pill instead of N flickering per-row messages.
   const [savingCount, setSavingCount] = useState(0);
+  /** Items holding something typed or chosen that is not saved yet. */
+  const [unsavedIds, setUnsavedIds] = useState<ReadonlySet<string>>(new Set());
   // Same hydration-safe pattern as offline-banner.tsx: default true (matches the server's render,
   // which has no `navigator`), then read the real value post-mount inside the effect.
   const [isOnline, setIsOnline] = useState(true);
@@ -149,7 +153,9 @@ export function ChecklistExecutionPanel({
     ? { label: "Offline — will sync when reconnected", className: "text-warning" }
     : savingCount > 0
       ? { label: "Saving…", className: "text-muted" }
-      : { label: "All changes saved", className: "text-success" };
+      : unsavedIds.size > 0
+        ? { label: `${unsavedIds.size} ${unsavedIds.size === 1 ? "item" : "items"} not saved`, className: "text-danger" }
+        : { label: "All changes saved", className: "text-success" };
 
   const unansweredCount = totalCount - answeredCount;
   // One-line reason the Complete action is not available yet (shown beside the disabled button).
@@ -184,6 +190,9 @@ export function ChecklistExecutionPanel({
 
   return (
     <>
+      <GuideMarker process="inspection" step={checklistGuideStep({ needsConfirm: false, draft: true, allAnswered, hasEvidence: hasEvidencePhoto })} skip={["confirm", "fix"]} />
+      {/* Read by the "unsaved changes" question (components/domain/unsaved-guard.tsx). */}
+      <span hidden data-unsaved={unsavedIds.size > 0 || undefined} />
       <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {liveMessage}
       </p>
@@ -204,7 +213,7 @@ export function ChecklistExecutionPanel({
               )}
               {canExecute && (
                 <span className={"font-medium " + syncStatus.className}>
-                  {!isOnline ? "⚠ " : savingCount > 0 ? "" : "✓ "}
+                  {!isOnline || (savingCount === 0 && unsavedIds.size > 0) ? "⚠ " : savingCount > 0 ? "" : "✓ "}
                   {syncStatus.label}
                 </span>
               )}
@@ -260,6 +269,15 @@ export function ChecklistExecutionPanel({
                 return next;
               })
             }
+            onUnsavedChange={(unsaved) =>
+              setUnsavedIds((prev) => {
+                if (prev.has(item.id) === unsaved) return prev;
+                const next = new Set(prev);
+                if (unsaved) next.add(item.id);
+                else next.delete(item.id);
+                return next;
+              })
+            }
             onSavingChange={(saving) => setSavingCount((prev) => Math.max(0, prev + (saving ? 1 : -1)))}
             projectId={projectId}
             itpItemId={itpItemId}
@@ -299,7 +317,7 @@ export function ChecklistExecutionPanel({
           </div>
           <div className="flex w-full items-center gap-2 sm:w-auto">
             {!allAnswered && (
-              <Button type="button" variant="outline" size="lg" className="flex-1 sm:flex-none" onClick={jumpToNextUnanswered}>
+              <Button type="button" data-guide="inspection-next-item" variant="outline" size="lg" className="flex-1 sm:flex-none" onClick={jumpToNextUnanswered}>
                 <Tx>Next unanswered</Tx>
               </Button>
             )}

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { supabase } from "./supabase";
 import { escalationTier, isDueSoon, siteDate } from "./escalation";
 import { isMissingSchemaError, isReminderSuppressed, reminderStep, FINAL_REMINDER_STEP, type ReminderStep } from "./reminderPolicy";
@@ -100,8 +101,10 @@ async function onlyActiveUsers(ids: Iterable<string>): Promise<string[]> {
 }
 
 /** Writes one in-app notification. Returns true only when the row was really inserted; a refused insert is logged and returns false. */
-export async function notify(organizationId: string, projectId: string | null, recipientUserId: string, title: string, body: string, link: string): Promise<boolean> {
+export async function notify(organizationId: string, projectId: string | null, recipientUserId: string, title: string, body: string, link: string, inAppOnly = false): Promise<boolean> {
+  const id = randomUUID();
   const { error } = await supabase.from("notifications").insert({
+    id,
     organization_id: organizationId,
     project_id: projectId,
     recipient_user_id: recipientUserId,
@@ -113,6 +116,8 @@ export async function notify(organizationId: string, projectId: string | null, r
     console.error(`[automation] notification insert failed for ${recipientUserId}: ${error.message}`);
     return false;
   }
+  // The database queues an email for every notification: take this one out again when there is nothing to act on.
+  if (inAppOnly) await db.from("email_outbox").update({ status: "skipped", last_error: "In-app only: nothing for the recipient to do" }).eq("notification_id", id).eq("status", "pending");
   return true;
 }
 
@@ -242,7 +247,7 @@ async function sweepHoldElapsed(rule: AutomationRuleRow): Promise<number> {
     const admins = await getOrgAdminUserIds(rule.organization_id);
     const title = `Stuck Hold: ${itp.itp_number}`;
     const body = `${row.itp_items?.activity ?? "An activity"} has been waiting on a response for over ${rule.threshold_hours}h.`;
-    const link = `/inspect/itps/${itp.id}`;
+    const link = `/inspect/itps/${itp.id}?activity=${row.itp_item_id}`;
     // Escalation: the party who owes the sign-off is nudged too, not only org admins.
     const recipients = new Set<string>(admins);
     if (row.project_parties?.user_id) recipients.add(row.project_parties.user_id);

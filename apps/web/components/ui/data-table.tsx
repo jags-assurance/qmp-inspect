@@ -161,7 +161,7 @@ export function DataTable<T>({
                     key={col.key}
                     scope="col"
                     aria-sort={col.sortable && sort ? (sorted ? (sort.direction === "asc" ? "ascending" : "descending") : "none") : undefined}
-                    className="px-3 py-2.5 font-semibold 2xl:px-4"
+                    className="px-3 py-2.5 text-start font-semibold 2xl:px-4"
                   >
                     {col.sortable && sort ? (
                       <button type="button" onClick={() => sort.onSort(col.key)} className="inline-flex min-h-8 items-center gap-1 font-medium hover:text-ink">

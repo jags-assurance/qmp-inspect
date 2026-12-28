@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { createCustomVaultFolderAction, type CreateCustomVaultFolderState } from "@/lib/vault/folder-actions";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";

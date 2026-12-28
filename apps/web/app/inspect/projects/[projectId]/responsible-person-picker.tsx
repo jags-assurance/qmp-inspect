@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { setResponsiblePersonAction, type SetResponsiblePersonState } from "@/lib/projects/actions";
 import { Tx } from "@/components/domain/tx";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
@@ -22,7 +22,7 @@ export function ResponsiblePersonPicker({
   eligibleUsers: { id: string; full_name: string; email: string }[];
 }) {
   const [state, formAction, pending] = useActionState(setResponsiblePersonAction, initialState);
-  const keepValuesSubmit = useKeepFormValues(state, formAction);
+  const keepValuesSubmit = useKeepFormValues(state, formAction, { edit: true });
 
   return (
     <form onSubmit={keepValuesSubmit} className="mt-2 flex flex-wrap items-center gap-2">

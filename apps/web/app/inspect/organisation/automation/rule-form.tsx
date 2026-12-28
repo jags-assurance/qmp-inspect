@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { upsertAutomationRuleAction, type UpsertAutomationRuleState } from "@/lib/automation/actions";
 import { Button } from "@/components/ui/button";
 import { MoreDetails } from "@/components/domain/more-details";

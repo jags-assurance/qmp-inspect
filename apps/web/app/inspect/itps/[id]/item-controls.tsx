@@ -3,7 +3,8 @@
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
 import { ActivityDetails } from "./activity-details";
 import { REGISTER_KINDS, REGISTER_KIND_LABEL } from "@/lib/itps/required-registers";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { Sheet } from "@/components/ui/sheet";
 import { useConfirm, type ConfirmOptions } from "@/components/ui/confirm-dialog";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/lib/itps/actions";
 import { Tx } from "@/components/domain/tx";
 import { useTranslate } from "@/lib/i18n/locale-context";
+import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { CellMenu } from "@/components/domain/cell-menu";
 
@@ -218,7 +220,7 @@ export function ItemControls({
             <Tx>Edit</Tx>
           </Button>
           {(["up", "down"] as const).map((direction) => (
-            <form key={direction} ref={direction === "up" ? upRef : downRef} action={direction === "up" ? moveItemUpAction : moveItemDownAction} onSubmit={gateSubmit(revisionOpts, "revision_reason")}>
+            <ActionForm key={direction} ref={direction === "up" ? upRef : downRef} action={direction === "up" ? moveItemUpAction : moveItemDownAction} onSubmit={gateSubmit(revisionOpts, "revision_reason")}>
               <input type="hidden" name="item_id" value={itemId} />
               <input type="hidden" name="revision_reason" />
               <Button
@@ -229,7 +231,7 @@ export function ItemControls({
               >
                 {direction === "up" ? "↑" : "↓"}
               </Button>
-            </form>
+            </ActionForm>
           ))}
           <form ref={deleteRef} action={deleteFormAction} onSubmit={gateSubmit(deleteOpts, "revision_reason")}>
             <input type="hidden" name="itp_id" value={itpId} />

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { reassignSignoffPartyAction, type ReassignPartyState } from "@/lib/signoff/actions";
 import { Tx } from "@/components/domain/tx";
 import { Button } from "@/components/ui/button";

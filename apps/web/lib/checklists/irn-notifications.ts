@@ -113,7 +113,8 @@ async function fanOut(
   inspectionRecordId: string,
   recipients: Set<string>,
   title: string,
-  body: string
+  body: string,
+  inAppOnly = false
 ) {
   const me = await actorId(supabase);
   const link = `/inspect/inspections/${inspectionRecordId}`;
@@ -128,6 +129,7 @@ async function fanOut(
           title,
           body,
           link,
+          inAppOnly,
         }).catch(() => undefined)
       )
   );
@@ -139,7 +141,6 @@ export async function notifyAfterIrnIssued(supabase: Supabase, inspectionRecordI
     const ctx = await loadContext(supabase, inspectionRecordId);
     if (!ctx) return;
     const recipients = await collectRecipients(supabase, ctx);
-    const itpLink = ctx.itpId ? ` ITP: /inspect/itps/${ctx.itpId}` : "";
     const conditional = ctx.overallResult === "partial";
     await fanOut(
       supabase,
@@ -147,7 +148,8 @@ export async function notifyAfterIrnIssued(supabase: Supabase, inspectionRecordI
       inspectionRecordId,
       recipients,
       conditional ? "Conditional release — inspection passed with conditions" : "Hold released — inspection passed",
-      `${ctx.itpNumber} — ${ctx.activity}: inspection ${ctx.recordNumber} ${conditional ? "passed conditionally" : "passed"}${irnNumber ? ` and ${irnNumber} was issued` : ""}.${itpLink}`
+      `${ctx.itpNumber} — ${ctx.activity}: inspection ${ctx.recordNumber} ${conditional ? "passed conditionally" : "passed"}${irnNumber ? ` and ${irnNumber} was issued` : ""}.`,
+      true
     );
   } catch {
     // Best-effort.

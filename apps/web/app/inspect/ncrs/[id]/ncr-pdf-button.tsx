@@ -1,7 +1,8 @@
 "use client";
 import { renderingLabel, jobStatusText, isPdfStale } from "@/lib/reports/pdf-job-labels";
 
-import { useActionState, useEffect } from "react";
+import { useEffect } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   requestNcrPdfAction,
   getLatestNcrPdf,

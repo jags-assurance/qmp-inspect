@@ -2,7 +2,8 @@
 
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
-import { useActionState, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { acknowledgeHandoverAction, type AcknowledgeHandoverState } from "@/lib/handover/actions";
 import { ACK_EVIDENCE_MAX_BYTES, buildAckEvidencePath, isAckSignatureRequired, validateAckEvidenceFile } from "@/lib/handover/helpers";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -112,7 +113,7 @@ export function AcknowledgeForm({
 
   if (!expanded) {
     return (
-      <Button type="button" size="lg" variant="outline" onClick={() => setExpanded(true)}>
+      <Button type="button" data-guide="handover-acknowledge" size="lg" onClick={() => setExpanded(true)}>
         {onBehalf ? "Acknowledge on behalf of client" : "Acknowledge receipt"}
       </Button>
     );
@@ -221,7 +222,7 @@ export function AcknowledgeForm({
       </label>
 
 <StickyActionBar inCard className="w-full">
-      <Button type="submit" size="lg" disabled={pending || !!uploadStatus || !confirmed}>
+      <Button type="submit" data-guide="handover-confirm" size="lg" disabled={pending || !!uploadStatus || !confirmed}>
         {uploadStatus ?? (pending ? "Confirming…" : "Confirm acceptance")}
       </Button>
       </StickyActionBar>

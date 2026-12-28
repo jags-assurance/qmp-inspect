@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useRef } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { assignActivityAction, type AssignActivityState } from "@/lib/checklists/assignment-actions";
 import { Tx } from "@/components/domain/tx";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
@@ -20,7 +21,7 @@ export function AssignActivityForm({
   options: { id: string; name: string }[];
 }) {
   const [state, formAction, pending] = useActionState(assignActivityAction, initialState);
-  const keepValuesSubmit = useKeepFormValues(state, formAction);
+  const keepValuesSubmit = useKeepFormValues(state, formAction, { edit: true });
   const formRef = useRef<HTMLFormElement>(null);
   return (
     <form ref={formRef} onSubmit={keepValuesSubmit} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">

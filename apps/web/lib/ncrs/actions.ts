@@ -62,7 +62,7 @@ type Supabase = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 /** Best-effort notification: never throws. */
 async function notifySafe(
   supabase: Supabase,
-  params: { organizationId: string; projectId: string; recipientUserId: string | null | undefined; title: string; body?: string; link: string },
+  params: { organizationId: string; projectId: string; recipientUserId: string | null | undefined; title: string; body?: string; link: string; inAppOnly?: boolean },
   skipUserId?: string | null
 ) {
   if (!params.recipientUserId || params.recipientUserId === skipUserId) return;
@@ -568,7 +568,7 @@ export async function updateNcrAction(
       projects: { organization_id: string } | null;
     }>();
   if (!current) return { error: "NCR not found, or you don't have access to it." };
-  if (current.status === "closed") return { error: "This NCR is already closed. Re-open it to make changes." };
+  if (current.status === "closed") return { error: "This NCR is already closed. To change it, ask a JAGS Admin, or someone allowed to close NCRs, to re-open it." };
   const orgId = current.projects?.organization_id ?? null;
 
   const currentPartyUser = await partyUserIdOf(supabase, current.responsible_party_id);
@@ -599,7 +599,7 @@ export async function updateNcrAction(
       return { error: "Only a JAGS admin, or someone granted the close NCR permission, can verify and close an NCR." };
     }
     if (current.status !== "pending_verification") {
-      return { error: "Send the NCR for verification first - it can only be closed from Pending verification." };
+      return { error: "Send the NCR for verification first. The person assigned, the responsible party, the person who raised it or JAGS does this; then it can be closed." };
     }
     // Evidence = photos AND linked vault documents.
     const [{ count: photoCount }, { count: docCount }] = await Promise.all([
@@ -614,13 +614,13 @@ export async function updateNcrAction(
   }
 
   if (!canEditCapa(current.status, session.isJagsStaff, closer)) {
-    return { error: "This NCR is awaiting verification and its CAPA is locked. JAGS staff can return it for rework." };
+    return { error: "This NCR is being verified, so it is locked. To change it, ask JAGS staff to return it for rework." };
   }
 
   // Real gap found in a workflow audit: the person who raised the NCR shouldn't also be the one
   // certifying that it's genuinely fixed. Admins are exempt, same as every other self-certification gate.
   if (closeNow && !isAdminStaff(session) && current.raised_by && current.raised_by === session.userId) {
-    return { error: "You raised this NCR — a different person must close it out." };
+    return { error: "You raised this NCR — a different person must close it out. Ask a JAGS Admin, or someone allowed to close NCRs." };
   }
   // S5-22: when the client must accept the disposition, closing waits for that acceptance. Best-effort
   // read: before migration 20261110000400 the columns do not exist and nothing is enforced.
@@ -878,6 +878,7 @@ export async function updateNcrAction(
             projectId: updatedNcr.project_id,
             recipientUserId: recipient,
             title: recipient === updatedNcr.raised_by ? "Your NCR has been closed" : "NCR closed",
+            inAppOnly: true,
             body: updatedNcr.ncr_number,
             link: `/inspect/ncrs/${ncrId}`,
           },
@@ -1229,7 +1230,7 @@ export async function setNcrStatusAction(_prev: NcrStatusState, formData: FormDa
       if (cur.raised_by && !verifiers.includes(cur.raised_by)) {
         await notifySafe(
           supabase,
-          { organizationId: orgId, projectId: updatedNcr.project_id, recipientUserId: cur.raised_by, title: "Your NCR was sent for verification", body: updatedNcr.ncr_number, link: `/inspect/ncrs/${ncrId}` },
+          { organizationId: orgId, projectId: updatedNcr.project_id, recipientUserId: cur.raised_by, title: "Your NCR was sent for verification", inAppOnly: true, body: updatedNcr.ncr_number, link: `/inspect/ncrs/${ncrId}` },
           session.userId
         );
       }
@@ -1288,7 +1289,7 @@ export async function returnNcrForReworkAction(_prev: ReturnNcrState, formData: 
     for (const recipient of reworkRecipients) {
       await notifySafe(
         supabase,
-        { organizationId: orgId, projectId: ncr.project_id, recipientUserId: recipient, title: "NCR returned for rework", body: `${ncr.ncr_number}: ${reason}`, link: `/inspect/ncrs/${ncrId}` },
+        { organizationId: orgId, projectId: ncr.project_id, recipientUserId: recipient, title: "NCR returned for rework", inAppOnly: recipient === ncr.raised_by && recipient !== ncr.assigned_to, body: `${ncr.ncr_number}: ${reason}`, link: `/inspect/ncrs/${ncrId}` },
         session.userId
       );
     }
@@ -1425,7 +1426,7 @@ export async function addNcrPhotoAction(
     .eq("id", ncrId)
     .maybeSingle<{ status: string; project_id: string; raised_by: string | null; assigned_to: string | null; responsible_party_id: string | null }>();
   if (!owner) return { error: "NCR not found, or you don't have access to it." };
-  if (owner.status === "closed") return { error: "This NCR is closed. Re-open it to add evidence." };
+  if (owner.status === "closed") return { error: "This NCR is closed. To add evidence, ask a JAGS Admin, or someone allowed to close NCRs, to re-open it." };
 
   const partyUser = await partyUserIdOf(supabase, owner.responsible_party_id);
   const photoPartyMembers = await partyUserIds(supabase, owner.responsible_party_id);
@@ -1548,7 +1549,7 @@ export async function linkNcrDocumentAction(_prev: NcrDocumentState, formData: F
     .eq("id", ncrId)
     .maybeSingle<{ project_id: string; status: string; raised_by: string | null; assigned_to: string | null; responsible_party_id: string | null }>();
   if (!ncr) return { error: "NCR not found, or you don't have access to it." };
-  if (ncr.status === "closed") return { error: "This NCR is closed. Re-open it to add evidence." };
+  if (ncr.status === "closed") return { error: "This NCR is closed. To add evidence, ask a JAGS Admin, or someone allowed to close NCRs, to re-open it." };
   const evidenceError = await evidenceChangeError(supabase, session, ncr);
   if (evidenceError) return { error: evidenceError };
 
@@ -1581,7 +1582,7 @@ export async function unlinkNcrDocumentAction(input: { ncrId: string; linkId: st
     .eq("id", input.ncrId)
     .maybeSingle<{ project_id: string; status: string; raised_by: string | null; assigned_to: string | null; responsible_party_id: string | null }>();
   if (!ncr) return { error: "NCR not found." };
-  if (ncr.status === "closed") return { error: "This NCR is closed. Re-open it to change evidence." };
+  if (ncr.status === "closed") return { error: "This NCR is closed. To change evidence, ask a JAGS Admin, or someone allowed to close NCRs, to re-open it." };
   const evidenceError = await evidenceChangeError(supabase, session, ncr);
   if (evidenceError) return { error: evidenceError };
   const { error } = await untypedFrom(supabase, "ncr_documents").delete().eq("id", input.linkId).eq("ncr_id", input.ncrId);
@@ -1668,13 +1669,15 @@ export async function gradeObservationToNcrAction(_prev: GradeNcrState, formData
       actorId: session.userId,
       summary: `${ncr.ncr_number} graded from Observation to ${label}: ${reason}`,
     });
-    for (const recipient of new Set([ncr.assigned_to, ncr.raised_by].filter((u): u is string => !!u && u !== session.userId))) {
+    const gradedTo = [ncr.assigned_to, ...(await partyUserIds(supabase, ncr.responsible_party_id))];
+    for (const recipient of new Set([...gradedTo, ncr.raised_by].filter((u): u is string => !!u && u !== session.userId))) {
       try {
         await createNotification(supabase, {
           organizationId: orgId,
           projectId: ncr.project_id,
           recipientUserId: recipient,
           title: `Observation graded to ${label}`,
+          inAppOnly: !gradedTo.includes(recipient),
           body: `${ncr.ncr_number}: ${reason}. New due date ${dueDate}.`,
           link: `/inspect/ncrs/${ncrId}`,
         });
@@ -1788,7 +1791,7 @@ export async function withdrawNcrAction(_prev: WithdrawNcrState, formData: FormD
       session.userId
     );
     for (const recipient of withdrawRecipients) {
-      await notifySafe(supabase, { organizationId: orgId, projectId: cur.project_id, recipientUserId: recipient, title: "NCR withdrawn", body: `${cur.ncr_number}: ${reason}`, link: `/inspect/ncrs/${ncrId}` });
+      await notifySafe(supabase, { organizationId: orgId, projectId: cur.project_id, recipientUserId: recipient, title: "NCR withdrawn", inAppOnly: true, body: `${cur.ncr_number}: ${reason}`, link: `/inspect/ncrs/${ncrId}` });
     }
   }
   revalidatePath(`/inspect/ncrs/${ncrId}`);

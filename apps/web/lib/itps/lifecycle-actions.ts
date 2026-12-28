@@ -118,6 +118,7 @@ export async function withdrawItpAction(_prev: ItpExitState, formData: FormData)
           projectId: itp.project_id,
           recipientUserId: p.user_id,
           title: `ITP ${itp.itp_number} ${mode}`,
+          inAppOnly: true,
           body: replacement ? `Replaced by ${replacement.itp_number}. ${reason}` : reason,
           link: `/inspect/itps/${itpId}`,
         });

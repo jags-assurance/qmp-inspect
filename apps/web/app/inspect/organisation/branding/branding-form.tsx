@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { updateOrgBrandColorsAction, type BrandingSettingsState } from "@/lib/branding/actions";
 import { Button } from "@/components/ui/button";
 import { Tx } from "@/components/domain/tx";

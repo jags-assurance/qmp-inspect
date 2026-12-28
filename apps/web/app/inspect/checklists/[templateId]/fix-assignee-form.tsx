@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { assignChecklistFixAction, type AssignFixState } from "@/lib/checklists/fix-assignment-actions";
 import { Button } from "@/components/ui/button";
 import { Tx } from "@/components/domain/tx";

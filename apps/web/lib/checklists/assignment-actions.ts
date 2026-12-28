@@ -41,9 +41,9 @@ export async function assignActivityAction(_prev: AssignActivityState, formData:
     try {
       const { data: item } = await supabase
         .from("itp_items")
-        .select("activity, itp_sections(itps(project_id, projects(organization_id)))")
+        .select("activity, itp_sections(itps(id, project_id, projects(organization_id)))")
         .eq("id", itpItemId)
-        .maybeSingle<{ activity: string; itp_sections: { itps: { project_id: string; projects: { organization_id: string } | null } | null } | null }>();
+        .maybeSingle<{ activity: string; itp_sections: { itps: { id: string; project_id: string; projects: { organization_id: string } | null } | null } | null }>();
       const itp = item?.itp_sections?.itps;
       if (item && itp?.projects?.organization_id) {
         if (assigneeId !== session.userId) {
@@ -54,7 +54,7 @@ export async function assignActivityAction(_prev: AssignActivityState, formData:
             recipientUserId: assigneeId,
             title: msg.title,
             body: msg.body,
-            link: templateId ? `/inspect/checklists/${templateId}` : `/inspect/start-work?assigned=me`,
+            link: templateId ? `/inspect/checklists/${templateId}` : `/inspect/itps/${itp.id}?activity=${itpItemId}`,
           });
         }
         await recordAuditEvent(supabase, {

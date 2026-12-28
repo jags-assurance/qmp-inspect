@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   applyOfflineItpRevisionAction,
   parseOfflineItpUploadAction,

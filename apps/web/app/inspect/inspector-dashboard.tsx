@@ -91,7 +91,10 @@ export function InspectorDashboard({
   assignedToMe = [],
   clearancesWidget = null,
   nextSteps = null,
+  topCards = null,
 }: {
+  /** Guide switch and "What to do next", shown under the title. */
+  topCards?: ReactNode;
   /** "Your next steps" card (process flow + green button). */
   nextSteps?: ReactNode;
   /** Activities assigned to this inspector personally (itp_items.assigned_to_user_id). */
@@ -156,6 +159,7 @@ export function InspectorDashboard({
           </div>
         }
       />
+      {topCards && <div className="mt-4">{topCards}</div>}
       {nextSteps}
 
       {/* Order: what needs my attention first, KPIs next, then the full lists. */}

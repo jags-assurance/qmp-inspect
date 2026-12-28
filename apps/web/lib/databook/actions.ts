@@ -178,8 +178,8 @@ export async function compileDataBookAction(
   if (needsOverride && !override) {
     return {
       error: projectNotCompleted && readiness.isReady
-        ? "The project is not marked Completed. Mark it Completed first, or compile with a documented override reason."
-        : "This project isn't ready to compile: every category must be 100% and the punch list must have zero open items. Use the override option to compile anyway with a documented reason.",
+        ? "The project is not marked Completed. A JAGS Admin must set it to Completed, or compile with a written reason."
+        : "This project isn't ready to compile: every category must be 100% and the punch list must have zero open items. Fix the red items under \"Ready to generate?\", or ask a JAGS Admin to compile with a written reason.",
     };
   }
   const conditional = override && needsOverride;

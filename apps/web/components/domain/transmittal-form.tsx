@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { sendTransmittalAction, type SendTransmittalState } from "@/lib/transmittals/actions";
 import { MAX_TRANSMITTAL_MESSAGE_LENGTH, MAX_TRANSMITTAL_RECIPIENTS, parseRecipients } from "@/lib/transmittals/logic";
 import type { TransmittalEntityType } from "@/lib/transmittals/logic";

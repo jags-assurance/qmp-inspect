@@ -113,6 +113,7 @@ export async function postInspectionCommentAction(_prev: InspectionCommentState,
           title: note.title,
           body: note.body,
           link: `/inspect/inspections/${record.id}`,
+          inAppOnly: true,
         });
       } catch {
         // Best-effort.

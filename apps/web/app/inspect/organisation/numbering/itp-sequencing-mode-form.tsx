@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { updateItpSequencingModeAction } from "@/lib/intervention-levels/actions";
 import { Button } from "@/components/ui/button";
 import { MoreDetails } from "@/components/domain/more-details";

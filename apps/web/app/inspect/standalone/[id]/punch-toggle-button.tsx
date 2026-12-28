@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { togglePunchItemAction, type TogglePunchItemState } from "@/lib/standalone/actions";
 import { Tx } from "@/components/domain/tx";
 import { Button } from "@/components/ui/button";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { anonymiseUserAction, type AnonymiseState } from "@/lib/data-requests/actions";
 import { MIN_REASON_LENGTH } from "@/lib/data-requests/anonymise";
 import { FormMessage } from "@/components/ui/form-message";

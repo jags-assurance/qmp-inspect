@@ -110,6 +110,8 @@ describe("runRetentionSweep", () => {
   });
 });
 
+const LINK = "/inspect/settings?section=orphan-photos";
+
 describe("runOrphanPhotoSweep", () => {
   const load = async () => (await import("../src/orphanPhotos")).runOrphanPhotoSweep;
   const candidate = (path: string, org = "org-1") => ({
@@ -146,8 +148,8 @@ describe("runOrphanPhotoSweep", () => {
 
     expect(mock.writeLog()).toEqual(["orphan_photo_flags.upsert"]);
     expect((mock.writes("orphan_photo_flags", "upsert")[0].payload as unknown[]).length).toBe(3);
-    expect(automation.notify).toHaveBeenCalledWith("org-1", null, "admin-a", "2 orphaned photos found in storage", expect.stringContaining("Nothing has been deleted"), "/inspect");
-    expect(automation.notify).toHaveBeenCalledWith("org-2", null, "admin-a", "1 orphaned photo found in storage", expect.any(String), "/inspect");
+    expect(automation.notify).toHaveBeenCalledWith("org-1", null, "admin-a", "2 orphaned photos found in storage", expect.stringContaining("Nothing has been deleted"), LINK, true);
+    expect(automation.notify).toHaveBeenCalledWith("org-2", null, "admin-a", "1 orphaned photo found in storage", expect.any(String), LINK, true);
     expect(testCtx.mock.client.storage.from("inspection-evidence").remove).not.toHaveBeenCalled();
   });
 
@@ -184,6 +186,6 @@ describe("runOrphanPhotoSweep", () => {
     mock.onRpc("orphan_photo_candidates", { data: [candidate("a.jpg", "org-1"), candidate("b.jpg", "org-2")] });
     automation.getOrgAdminUserIds.mockRejectedValueOnce(new Error("lookup failed")).mockResolvedValue(["admin-z"]);
     expect(await run(NOW)).toBe(2);
-    expect(automation.notify).toHaveBeenCalledWith("org-2", null, "admin-z", expect.any(String), expect.any(String), "/inspect");
+    expect(automation.notify).toHaveBeenCalledWith("org-2", null, "admin-z", expect.any(String), expect.any(String), LINK, true);
   });
 });

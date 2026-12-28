@@ -234,6 +234,7 @@ export function PunchListTable({
       render: (row) => (
         <Button
           type="button"
+          data-guide={row.status === "open" ? "punch-open" : row.status === "resolved" ? "punch-verify" : undefined}
           onClick={() => panel.open(row.id)}
           variant="link"
         >
@@ -369,15 +370,6 @@ export function PunchListTable({
                 </div>
               </div>
             )}
-            {canVerifyClose && openRow.status !== "closed" && (
-              <EditPunchItemForm
-                key={openRow.id}
-                projectId={projectId}
-                punchItemId={openRow.id}
-                projectParties={projectParties}
-                current={{ responsible_party_id: openRow.responsible_party_id, due_date: openRow.due_date, priority: openRow.priority, location: openRow.location }}
-              />
-            )}
             {openRow.status === "closed" && (
               <div className="space-y-2">
                 <div className="rounded-md border border-border bg-off-white px-3 py-2">
@@ -393,7 +385,6 @@ export function PunchListTable({
               </div>
             )}
             {openRow.status === "open" && <ResolvePunchItemForm projectId={projectId} punchItemId={openRow.id} />}
-            {openRow.status !== "closed" && !openRow.source_ncr_id && <WithdrawPunchItemForm projectId={projectId} punchItemId={openRow.id} />}
             {openRow.status === "resolved" && (
               <div className="space-y-2">
                 <div className="rounded-md border border-border bg-off-white px-3 py-2">
@@ -410,6 +401,17 @@ export function PunchListTable({
                 )}
               </div>
             )}
+            {/* The next step comes first; changing or withdrawing the item is the rarer job, so it sits below. */}
+            {canVerifyClose && openRow.status !== "closed" && (
+              <EditPunchItemForm
+                key={openRow.id}
+                projectId={projectId}
+                punchItemId={openRow.id}
+                projectParties={projectParties}
+                current={{ responsible_party_id: openRow.responsible_party_id, due_date: openRow.due_date, priority: openRow.priority, location: openRow.location }}
+              />
+            )}
+            {openRow.status !== "closed" && !openRow.source_ncr_id && <WithdrawPunchItemForm projectId={projectId} punchItemId={openRow.id} />}
           </div>
         )}
       </SidePanel>

@@ -3,7 +3,8 @@
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
 import { formatLocationForDisplay } from "@/lib/checklists/location";
-import { useActionState, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { compileDataBookAction, type CompileDataBookState } from "@/lib/databook/actions";
 import { Button } from "@/components/ui/button";
 import { ConfirmTypeDialog } from "@/components/domain/confirm-type-dialog";
@@ -125,7 +126,7 @@ export function CompileDataBookForm({
             rows={2}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder={tl("Reason for compiling with open items outstanding…")}
+            placeholder={tl("Reason for compiling with open items outstanding (at least 10 characters)")}
             className="w-full rounded-md border border-border bg-surface px-3 py-2 text-base outline-none sm:text-sm [@media(pointer:coarse)]:min-h-11 focus:border-burgundy"
           />
         </>
@@ -136,9 +137,10 @@ export function CompileDataBookForm({
       <StickyActionBar inCard className="w-full">
       <Button
         type="submit"
+        data-guide={isReady ? "databook-compile" : undefined}
         size="lg" className="w-full sm:w-auto"
         variant={isReady ? "primary" : "outline"}
-        disabled={pending || (!isReady && (!isAdmin || !useOverride || !reason.trim()))}
+        disabled={pending || (!isReady && (!isAdmin || !useOverride || reason.trim().length < 10))}
       >
         {pending ? "Compiling…" : "Compile Data Book"}
       </Button>

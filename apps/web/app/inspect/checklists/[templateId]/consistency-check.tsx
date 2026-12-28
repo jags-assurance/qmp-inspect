@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { checkChecklistConsistencyAction, type CheckConsistencyState } from "@/lib/checklists/actions";
 import { Tx } from "@/components/domain/tx";
 import { Button } from "@/components/ui/button";

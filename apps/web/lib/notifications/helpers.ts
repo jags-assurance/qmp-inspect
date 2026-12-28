@@ -41,6 +41,8 @@ export async function createNotification(
     title: string;
     body?: string | null;
     link?: string | null;
+    /** For news nobody has to act on: shown in the bell, never emailed. */
+    inAppOnly?: boolean;
   }
 ): Promise<boolean> {
   // Only a same-site path is ever stored as a link (the bell navigates to it; the DB also checks).
@@ -66,10 +68,11 @@ export async function createNotification(
     return false;
   }
 
-  if (!process.env.RESEND_API_KEY) return true;
+  if (!params.inAppOnly && !process.env.RESEND_API_KEY) return true;
 
-  const send = () =>
-    sendNotificationEmailNow(supabase, { id, organizationId: params.organizationId, recipientUserId: params.recipientUserId, title: params.title, body: params.body, link });
+  const send = params.inAppOnly
+    ? () => skipEmail(id)
+    : () => sendNotificationEmailNow(supabase, { id, organizationId: params.organizationId, recipientUserId: params.recipientUserId, title: params.title, body: params.body, link });
   try {
     after(send);
   } catch {
@@ -77,6 +80,23 @@ export async function createNotification(
     await send();
   }
   return true;
+}
+
+/**
+ * A database trigger queues an email for every notification. For an in-app-only one the queued row is marked skipped
+ * here, before the worker's two-minute head start ends, so the worker does not send it either.
+ */
+async function skipEmail(notificationId: string): Promise<void> {
+  if (!isServiceRoleConfigured()) return;
+  try {
+    await createSupabaseServiceRoleClient()
+      .from("email_outbox" as never)
+      .update({ status: "skipped", last_error: "In-app only: nothing for the recipient to do" } as never)
+      .eq("notification_id", notificationId)
+      .eq("status", "pending");
+  } catch (err) {
+    console.error("[notifications] could not mark an in-app notification as not emailed:", err instanceof Error ? err.message : err);
+  }
 }
 
 async function sendNotificationEmailNow(

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
-import { useActionState, useId, useState } from "react";
+import { useId, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { reviewInspectionAction, type ReviewInspectionState } from "@/lib/checklists/review-actions";
 import { MIN_REJECT_COMMENT_LENGTH } from "@/lib/checklists/review-logic";
 import { Button } from "@/components/ui/button";

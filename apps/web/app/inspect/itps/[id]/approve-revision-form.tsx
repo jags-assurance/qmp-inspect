@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { approveItpRevisionAction, type ApproveRevisionState } from "@/lib/itps/actions";
 import { Button } from "@/components/ui/button";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";

@@ -107,7 +107,7 @@ async function requireStandaloneAccess(
  *  never throws, never blocks the action that triggered it. */
 async function notifyAssignmentParties(
   supabase: SupabaseClient,
-  params: { projectId: string; assignmentId: string; actorId: string; extraUserIds?: (string | null)[]; title: string; body: string }
+  params: { projectId: string; assignmentId: string; actorId: string; extraUserIds?: (string | null)[]; title: string; body: string; inAppOnly?: boolean }
 ): Promise<void> {
   try {
     const { data: project } = await supabase
@@ -134,6 +134,7 @@ async function notifyAssignmentParties(
           recipientUserId,
           title: params.title,
           body: params.body,
+          inAppOnly: params.inAppOnly,
           link: `/inspect/standalone/${params.assignmentId}`,
         });
       } catch {
@@ -1077,6 +1078,7 @@ export async function finalizeAssignmentAction(
     assignmentId,
     actorId: session.userId,
     extraUserIds: [assignment.created_by],
+    inAppOnly: conclusion !== "fail",
     title:
       conclusion === "fail"
         ? "Standalone assignment failed"
@@ -1201,6 +1203,7 @@ export async function issueClearanceAction(
         assignmentId,
         actorId: session.userId,
         title: "Standalone assignment cleared",
+        inAppOnly: true,
         body: `Clearance issued for ${assignmentRow.assignment_number}`,
       });
     }
@@ -1292,18 +1295,19 @@ export async function linkAssignmentEvidenceDocumentAction(
 }
 
 /** Removes the link (never deletes the underlying vault document — it may be referenced elsewhere). */
-export async function unlinkAssignmentEvidenceDocumentAction(formData: FormData): Promise<void> {
+export async function unlinkAssignmentEvidenceDocumentAction(formData: FormData): Promise<{ error: string | null }> {
   const session = await requireSession();
 
   const assignmentId = String(formData.get("assignment_id") ?? "").trim();
   const linkId = String(formData.get("link_id") ?? "").trim();
-  if (!assignmentId || !linkId) return;
+  if (!assignmentId || !linkId) return { error: "Something is missing. Refresh the page and try again." };
 
   const supabase = await createSupabaseServerClient();
   const access = await requireStandaloneAccess(session, supabase, assignmentId, { blockCompleted: true });
-  if (access.error) return;
+  if (access.error) return { error: access.error };
 
-  await supabase.from(STANDALONE_ASSIGNMENT_EVIDENCE_DOCUMENTS).delete().eq("id", linkId).eq("assignment_id", assignmentId);
+  const { error } = await supabase.from(STANDALONE_ASSIGNMENT_EVIDENCE_DOCUMENTS).delete().eq("id", linkId).eq("assignment_id", assignmentId);
+  if (error) return { error: "Could not unlink the document. Try again." };
 
   // Symmetry with linkAssignmentEvidenceDocumentAction, which already audits the link — found
   // missing in a self-review audit: removing evidence is just as much a "who did this" event as
@@ -1330,6 +1334,7 @@ export async function unlinkAssignmentEvidenceDocumentAction(formData: FormData)
   }
 
   revalidatePath(`/inspect/standalone/${assignmentId}`);
+  return { error: null };
 }
 
 async function auditStandalone(
@@ -1420,37 +1425,38 @@ export async function reopenAssignmentAction(_prev: ReopenAssignmentState, formD
   return { error: null };
 }
 
-export async function deleteMeasurementAction(formData: FormData): Promise<void> {
+export async function deleteMeasurementAction(formData: FormData): Promise<{ error: string | null }> {
   const session = await requireSession();
   const assignmentId = String(formData.get("assignment_id") ?? "").trim();
   const id = String(formData.get("measurement_id") ?? "").trim();
-  if (!assignmentId || !id) return;
+  if (!assignmentId || !id) return { error: "Something is missing. Refresh the page and try again." };
   const supabase = await createSupabaseServerClient();
   const access = await requireStandaloneAccess(session, supabase, assignmentId, { requireDraft: true });
-  if (access.error) return;
+  if (access.error) return { error: access.error };
   const { error } = await supabase.from(STANDALONE_ASSIGNMENT_MEASUREMENTS).delete().eq("id", id).eq("assignment_id", assignmentId);
-  if (error) return;
+  if (error) return { error: "Could not delete it. Try again." };
   await auditStandalone(supabase, assignmentId, session, "standalone_assignment_measurement", "deleted", "Measurement deleted", { measurement_id: id });
   revalidatePath(`/inspect/standalone/${assignmentId}`);
+  return { error: null };
 }
 
-export async function deletePhotoAction(formData: FormData): Promise<void> {
+export async function deletePhotoAction(formData: FormData): Promise<{ error: string | null }> {
   const session = await requireSession();
   const assignmentId = String(formData.get("assignment_id") ?? "").trim();
   const id = String(formData.get("photo_id") ?? "").trim();
-  if (!assignmentId || !id) return;
+  if (!assignmentId || !id) return { error: "Something is missing. Refresh the page and try again." };
   const supabase = await createSupabaseServerClient();
   const access = await requireStandaloneAccess(session, supabase, assignmentId, { requireOpen: true });
-  if (access.error) return;
+  if (access.error) return { error: access.error };
   const { data: photo } = await supabase
     .from(STANDALONE_ASSIGNMENT_PHOTOS)
     .select("storage_path")
     .eq("id", id)
     .eq("assignment_id", assignmentId)
     .maybeSingle<{ storage_path: string }>();
-  if (!photo) return;
+  if (!photo) return { error: "This photo was already deleted. Refresh the page." };
   const { error } = await supabase.from(STANDALONE_ASSIGNMENT_PHOTOS).delete().eq("id", id).eq("assignment_id", assignmentId);
-  if (error) return;
+  if (error) return { error: "Could not delete it. Try again." };
   try {
     await supabase.storage.from("inspection-evidence").remove([photo.storage_path]);
   } catch {
@@ -1458,18 +1464,20 @@ export async function deletePhotoAction(formData: FormData): Promise<void> {
   }
   await auditStandalone(supabase, assignmentId, session, "standalone_assignment_photo", "deleted", "Photo deleted", { photo_id: id, storage_path: photo.storage_path });
   revalidatePath(`/inspect/standalone/${assignmentId}`);
+  return { error: null };
 }
 
-export async function deleteSignatureAction(formData: FormData): Promise<void> {
+export async function deleteSignatureAction(formData: FormData): Promise<{ error: string | null }> {
   const session = await requireSession();
   const assignmentId = String(formData.get("assignment_id") ?? "").trim();
   const id = String(formData.get("signature_id") ?? "").trim();
-  if (!assignmentId || !id) return;
+  if (!assignmentId || !id) return { error: "Something is missing. Refresh the page and try again." };
   const supabase = await createSupabaseServerClient();
   const access = await requireStandaloneAccess(session, supabase, assignmentId, { requireDraft: true });
-  if (access.error) return;
+  if (access.error) return { error: access.error };
   const { error } = await supabase.from(STANDALONE_ASSIGNMENT_SIGNATURES).delete().eq("id", id).eq("assignment_id", assignmentId);
-  if (error) return;
+  if (error) return { error: "Could not delete it. Try again." };
   await auditStandalone(supabase, assignmentId, session, "standalone_assignment_signature", "deleted", "Signature deleted", { signature_id: id });
   revalidatePath(`/inspect/standalone/${assignmentId}`);
+  return { error: null };
 }

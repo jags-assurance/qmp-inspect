@@ -1,7 +1,8 @@
 "use client";
 
 import { TodayButton } from "@/components/ui/today-button";
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { updateProjectDetailsAction, type UpdateProjectDetailsState } from "@/lib/projects/actions";
 import { Button } from "@/components/ui/button";
 import { TimeZonePicker } from "@/components/domain/timezone-picker";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { createCustomRoleAction, type RbacActionState } from "@/lib/rbac/actions";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";

@@ -11,7 +11,7 @@ import { Tx } from "@/components/domain/tx";
 export function ChecklistReviewAck({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   const id = useId();
   return (
-    <label htmlFor={id} className="flex min-h-11 cursor-pointer items-start gap-2 text-sm text-ink">
+    <label data-guide="itp-review-ack" htmlFor={id} className="flex min-h-11 cursor-pointer items-start gap-2 text-sm text-ink">
       <input
         id={id}
         type="checkbox"
@@ -20,7 +20,10 @@ export function ChecklistReviewAck({ checked, onChange }: { checked: boolean; on
         onChange={(e) => onChange(e.target.checked)}
         className="mt-1 h-4 w-4"
       />
-      <span><Tx>I have reviewed the checklist that goes with this ITP.</Tx></span>
+      <span>
+        <Tx>I have reviewed the checklist that goes with this ITP.</Tx>
+        {!checked && <span className="block text-xs text-muted"><Tx>Tick this box first: the button below then switches on.</Tx></span>}
+      </span>
     </label>
   );
 }

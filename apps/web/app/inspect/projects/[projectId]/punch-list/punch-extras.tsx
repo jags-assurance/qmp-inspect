@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   bulkUpdatePunchItemsAction,
   withdrawPunchItemAction,
@@ -48,15 +49,20 @@ export function BulkPunchBar({
   onDone: () => void;
 }) {
   const [state, action, pending] = useActionState(bulkUpdatePunchItemsAction, { error: null } as BulkPunchState);
-  const [done, setDone] = useState<BulkPunchState | null>(null);
-  if (selectedIds.length === 0) return null;
+  const keepValuesSubmit = useKeepFormValues(state, action);
+  const finished = useRef(state);
+  useEffect(() => {
+    if (finished.current === state) return;
+    finished.current = state;
+    if (!state.error) onDone();
+  }, [state, onDone]);
+  const updated = !state.error && state.updated != null && !pending && (
+    <p role="status" className="mb-3 text-xs text-success">{state.updated} <Tx>item(s) updated.</Tx></p>
+  );
+  if (selectedIds.length === 0) return updated || null;
   return (
     <form
-      action={async (fd) => {
-        action(fd);
-        setDone(null);
-        onDone();
-      }}
+      onSubmit={keepValuesSubmit}
       className="mb-3 flex flex-wrap items-end gap-3 rounded-md border border-border bg-off-white p-3 text-xs"
     >
       <input type="hidden" name="project_id" value={projectId} />
@@ -92,9 +98,7 @@ export function BulkPunchBar({
       <Button type="submit" size="sm" disabled={pending}>
         {pending ? "Applying…" : "Apply to selected"}
       </Button>
-      {state.error && <span className="text-danger">{state.error}</span>}
-      {!state.error && state.updated != null && !pending && <span className="text-success">{state.updated} <Tx>item(s) updated.</Tx></span>}
-      {done?.error && <span className="text-danger">{done.error}</span>}
+      {state.error && <span role="alert" className="text-danger">{state.error}</span>}
     </form>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { updateLibraryTemplateAction, type LibraryTemplateFormState } from "@/lib/checklist-library/actions";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -33,7 +33,7 @@ export function EditTemplateForm({
 }) {
   const tl = useTranslate();
   const [state, formAction, pending] = useActionState(updateLibraryTemplateAction, initialState);
-  const keepValuesSubmit = useKeepFormValues(state, formAction);
+  const keepValuesSubmit = useKeepFormValues(state, formAction, { edit: true });
 
   return (
     <form onSubmit={keepValuesSubmit} className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">

@@ -2,7 +2,8 @@
 
 import { TodayButton } from "@/components/ui/today-button";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { suggestProjectNumber } from "@/lib/projects/suggest-number";
 import { createProjectAction, type CreateProjectState } from "@/lib/projects/actions";
 import { Button, buttonVariants } from "@/components/ui/button";

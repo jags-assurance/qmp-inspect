@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { CertificateUpload } from "./certificate-upload";
 import { addMaterialEntryAction, type AddMaterialEntryState } from "@/lib/registers/actions";
 import {
@@ -65,7 +66,7 @@ export function AddMaterialForm({ projectId, isStaff }: { projectId: string; isS
         </FormField>
       </div>
 
-      <div className="w-40">
+      <div className="w-full sm:w-40">
         <FormField label="Submittal ref.">
           <input
           name="submittal_reference"
@@ -74,7 +75,7 @@ export function AddMaterialForm({ projectId, isStaff }: { projectId: string; isS
         </FormField>
       </div>
 
-      <div className="w-48">
+      <div className="w-full sm:w-48">
         <FormField label="Approval status">
           <select
           name="approval_status"
@@ -90,7 +91,7 @@ export function AddMaterialForm({ projectId, isStaff }: { projectId: string; isS
         </FormField>
       </div>
 
-      <div className="w-36">
+      <div className="w-full sm:w-36">
         <FormField label="Approved date">
           <input
           name="approved_date"
@@ -100,7 +101,7 @@ export function AddMaterialForm({ projectId, isStaff }: { projectId: string; isS
         </FormField>
       </div>
 
-      <div className="w-36">
+      <div className="w-full sm:w-36">
         <FormField label="Heat no.">
           <input
           name="heat_number"
@@ -109,7 +110,7 @@ export function AddMaterialForm({ projectId, isStaff }: { projectId: string; isS
         </FormField>
       </div>
 
-      <div className="w-36">
+      <div className="w-full sm:w-36">
         <FormField label="Batch no.">
           <input
           name="batch_number"
@@ -118,7 +119,7 @@ export function AddMaterialForm({ projectId, isStaff }: { projectId: string; isS
         </FormField>
       </div>
 
-      <div className="w-36">
+      <div className="w-full sm:w-36">
         <FormField label="PO ref.">
           <input
           name="po_reference"
@@ -127,7 +128,7 @@ export function AddMaterialForm({ projectId, isStaff }: { projectId: string; isS
         </FormField>
       </div>
 
-      <div className="w-44">
+      <div className="w-full sm:w-44">
         <FormField label="CoC / MTC ref.">
           <input aria-label={tl("Certificate of conformance / material test cert")}
           name="certificate_reference"
@@ -137,7 +138,7 @@ export function AddMaterialForm({ projectId, isStaff }: { projectId: string; isS
         </FormField>
       </div>
 
-      <div className="w-44">
+      <div className="w-full sm:w-44">
         <FormField label="Supplier">
           <input
           name="supplier"
@@ -146,7 +147,7 @@ export function AddMaterialForm({ projectId, isStaff }: { projectId: string; isS
         </FormField>
       </div>
 
-      <div className="w-32">
+      <div className="w-full sm:w-32">
         <FormField label="Quantity">
           <input
           name="quantity"
@@ -157,7 +158,7 @@ export function AddMaterialForm({ projectId, isStaff }: { projectId: string; isS
       </div>
 
       {isStaff ? (
-        <div className="w-56">
+        <div className="w-full sm:w-56">
           <FormField label="Receiving inspection">
             <select
             name="receipt_status"

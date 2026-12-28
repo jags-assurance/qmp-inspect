@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { translateItpContentAction, type TranslateItpContentState } from "@/lib/itps/actions";
 import { isTranslationStale, type ItpTranslations } from "@/lib/itps/translations";
 import { Tx } from "@/components/domain/tx";

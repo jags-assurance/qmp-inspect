@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { markRetentionDisposedAction, reviewRetentionFlagAction, saveRetentionSettingsAction, type RetentionState } from "@/lib/retention/actions";
 import { saveVaultUploadLimitAction, type VaultUploadLimitState } from "@/lib/vault/upload-limit-actions";
 import { VAULT_MAX_UPLOAD_MB } from "@/lib/vault/limits";

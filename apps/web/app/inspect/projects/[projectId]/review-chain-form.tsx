@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { setProjectReviewChainAction, type SetReviewChainState } from "@/lib/itps/review-chain-actions";
 import { Tx } from "@/components/domain/tx";
 import { FormMessage } from "@/components/ui/form-message";

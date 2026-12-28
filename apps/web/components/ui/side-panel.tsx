@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useTranslate } from "@/lib/i18n/locale-context";
 import { lockBodyScroll } from "@/lib/hooks/use-scroll-lock";
+import { FORM_SETTLED_EVENT, type FormSettled } from "@/lib/hooks/use-keep-form-values";
 import { useEscapeLayer } from "@/lib/hooks/use-escape-layer";
 
 const FOCUSABLE =
@@ -85,6 +86,17 @@ export function SidePanel({
   useEffect(() => {
     requestCloseRef.current = requestClose;
   }, [requestClose]);
+
+  // Saved input is no longer unsaved: without this the panel asked to discard what had just been saved.
+  useEffect(() => {
+    if (!open) return;
+    const onSettled = (e: Event) => {
+      const { form, ok } = (e as CustomEvent<FormSettled>).detail;
+      if (ok && panelRef.current?.contains(form)) dirtyRef.current = false;
+    };
+    window.addEventListener(FORM_SETTLED_EVENT, onSettled);
+    return () => window.removeEventListener(FORM_SETTLED_EVENT, onSettled);
+  }, [open]);
 
   useEscapeLayer(open, () => requestCloseRef.current());
   useEffect(() => {

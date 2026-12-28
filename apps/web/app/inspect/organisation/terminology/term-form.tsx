@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { saveTermAction, type TermState } from "@/lib/terminology/actions";
 import { previewSentence, validateTermForms, type TermForms, type TermKey } from "@/lib/terminology/terms";
 import { Button } from "@/components/ui/button";

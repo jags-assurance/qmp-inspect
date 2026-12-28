@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { ChecklistReviewAck } from "@/components/domain/checklist-review-ack";
 import { acceptItpAction, type AcceptItpState } from "@/lib/itps/actions";
 import { Button } from "@/components/ui/button";
@@ -25,8 +26,8 @@ export function AcceptItpForm({ itpId, requiresChecklistReview = false }: { itpI
       {requiresChecklistReview && <ChecklistReviewAck checked={reviewed} onChange={setReviewed} />}
       <Button
         type="submit"
+        data-guide="itp-accept"
         disabled={pending || (requiresChecklistReview && !reviewed)}
-        
       >
         {pending ? "Accepting…" : "Accept ITP"}
       </Button>

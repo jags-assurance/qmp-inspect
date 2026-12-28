@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { updateOrgPlanAction, type PlanSettingsState } from "@/lib/plans/actions";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -26,7 +26,7 @@ export function OrgPlanForm({
 }) {
   const tl = useTranslate();
   const [state, formAction, pending] = useActionState(updateOrgPlanAction, initialState);
-  const keepValuesSubmit = useKeepFormValues(state, formAction);
+  const keepValuesSubmit = useKeepFormValues(state, formAction, { edit: true });
 
   return (
     <form onSubmit={keepValuesSubmit} className="flex flex-wrap items-end gap-4">

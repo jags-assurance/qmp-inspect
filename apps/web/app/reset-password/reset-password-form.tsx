@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { updatePasswordAction, type UpdatePasswordState } from "@/lib/auth/actions";
 import { Button } from "@/components/ui/button";
 import { PasswordField } from "@/components/domain/password-field";
@@ -10,7 +11,7 @@ import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
 
 const initialState: UpdatePasswordState = { error: null };
 
-export function ResetPasswordForm({ isForced }: { isForced: boolean }) {
+export function ResetPasswordForm({ isForced, next = "/" }: { isForced: boolean; next?: string }) {
   const [state, formAction, pending] = useActionState(updatePasswordAction, initialState);
   const keepValuesSubmit = useKeepFormValues(state, formAction);
   const [password, setPassword] = useState("");
@@ -26,6 +27,7 @@ export function ResetPasswordForm({ isForced }: { isForced: boolean }) {
       </p>
 
       <form method="post" onSubmit={keepValuesSubmit} className="mt-8 space-y-4">
+        <input type="hidden" name="next" value={next} />
         <PasswordField
           id="password"
           name="password"

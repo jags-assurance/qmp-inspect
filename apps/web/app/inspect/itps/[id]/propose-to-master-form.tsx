@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { proposeItpToMasterAction, type ProposeToMasterState } from "@/lib/itp-master/actions";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";

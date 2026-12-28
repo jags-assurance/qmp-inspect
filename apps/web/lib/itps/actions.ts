@@ -856,14 +856,14 @@ export async function deleteItpItemAction(_prev: DeleteItemState, formData: Form
   return { error: null };
 }
 
-async function moveItpItem(formData: FormData, direction: "up" | "down") {
+async function moveItpItem(formData: FormData, direction: "up" | "down"): Promise<{ error: string | null }> {
   const itemId = String(formData.get("item_id") ?? "").trim();
   const revisionReason = String(formData.get("revision_reason") ?? "").trim();
-  if (!itemId) return;
+  if (!itemId) return { error: "Something is missing. Refresh the page and try again." };
 
   const supabase = await createSupabaseServerClient();
   const resolved = await resolveItemItp(supabase, itemId);
-  if (!resolved) return;
+  if (!resolved) return { error: "This activity no longer exists. Refresh the page." };
 
   const { data: siblings } = await supabase
     .from("itp_items")
@@ -875,12 +875,14 @@ async function moveItpItem(formData: FormData, direction: "up" | "down") {
   const ordered = siblings ?? [];
   const index = ordered.findIndex((s) => s.id === itemId);
   const swapIndex = direction === "up" ? index - 1 : index + 1;
-  if (index === -1 || swapIndex < 0 || swapIndex >= ordered.length) return;
+  if (index === -1) return { error: "This activity no longer exists. Refresh the page." };
+  if (swapIndex < 0) return { error: "This is already the first activity in its section." };
+  if (swapIndex >= ordered.length) return { error: "This is already the last activity in its section." };
 
-  if (resolved.status === "superseded" || resolved.status === "withdrawn") return;
+  if (resolved.status === "superseded" || resolved.status === "withdrawn") return { error: `This ITP is ${resolved.status}, so it can't be changed.` };
   let moveBump: BumpResult | null = null;
   if (resolved.status === "approved" || resolved.status === "client_accepted") {
-    if (!revisionReason) return;
+    if (!revisionReason) return { error: "Give a reason: this ITP is already issued, so moving an activity starts a new revision." };
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -890,7 +892,7 @@ async function moveItpItem(formData: FormData, direction: "up" | "down") {
       `Moved activity ${resolved.itemNumber} ${direction} — ${revisionReason}`,
       user?.id ?? null
     );
-    if (moveBump.error) return;
+    if (moveBump.error) return { error: moveBump.error };
   }
 
   // Re-number sort_order 0..n so equal/zero values (older manually-added items) can't tie.
@@ -899,19 +901,20 @@ async function moveItpItem(formData: FormData, direction: "up" | "down") {
   const moveResults = await Promise.all(reordered.map((row, i) => supabase.from("itp_items").update({ sort_order: i }).eq("id", row.id)));
   if (moveResults.some((r) => r.error)) {
     await moveBump?.undo?.();
-    return;
+    return { error: "Could not move the activity. Try again." };
   }
   await resetReviewIfUnderReview(supabase, resolved.itpId, `activity ${resolved.itemNumber} moved`, null);
 
   revalidatePath(`/inspect/itps/${resolved.itpId}`);
+  return { error: null };
 }
 
 export async function moveItemUpAction(formData: FormData) {
-  await moveItpItem(formData, "up");
+  return moveItpItem(formData, "up");
 }
 
 export async function moveItemDownAction(formData: FormData) {
-  await moveItpItem(formData, "down");
+  return moveItpItem(formData, "down");
 }
 
 export interface SetInterventionState {
@@ -1107,6 +1110,7 @@ export async function setInterventionAction(formData: FormData): Promise<SetInte
           projectId: itp.project_id,
           recipientUserId: party.user_id,
           title: `${interventionLabel} point assigned to you`,
+          inAppOnly: true, // nothing to sign yet: the email comes when the party is asked
           body: `${context?.activity} (${itp.itp_number})`,
           link: `/inspect/itps/${itpId}`,
         });
@@ -1171,7 +1175,7 @@ export async function advanceItpStatusAction(
           hasApprovePermission: await hasPermission(session.userId, "approve_itp", approvalItp.project_id),
           strict: true,
         });
-      if (!allowed) return { error: "Approving an ITP needs the approve permission (or a JAGS Admin)." };
+      if (!allowed) return { error: "You can't approve this ITP: it needs the approve permission. Ask a JAGS Admin, or someone who has it." };
     }
   }
 
@@ -1225,7 +1229,7 @@ export async function advanceItpStatusAction(
     const reviewSteps = await getItpReviewProgress(supabase, itpId);
     if (reviewSteps.length > 0 && reviewSteps.some((s) => s.status === "pending")) {
       return {
-        error: "This ITP has a configured review chain still in progress — it will approve automatically once every reviewer has signed off, or a JAGS Admin can override.",
+        error: "This ITP has a review chain still in progress. Each named reviewer must approve it in turn; after the last one it is approved automatically.",
       };
     }
   }
@@ -1268,7 +1272,7 @@ export async function advanceItpStatusAction(
     const isSubmitter = !!user?.id && (submitted?.reviewed_by === user.id || submitted?.prepared_by === user.id);
     if (isSubmitter) {
       if (!isAdminStaff(session)) {
-        return { error: "You prepared or submitted this ITP, so someone else has to approve it (segregation of duties)." };
+        return { error: "You prepared or submitted this ITP, so someone else has to approve it. Ask another JAGS approver or a JAGS Admin." };
       }
       selfApproved = true;
     }
@@ -1510,7 +1514,7 @@ export async function approveItpRevisionAction(_prev: ApproveRevisionState, form
   if (!mayApprove) return { error: "Only JAGS staff, or someone granted the approve permission, can approve a revision." };
   const isChanger = itp.revision_changed_by === session.userId;
   if (isChanger && !isAdminStaff(session)) {
-    return { error: "You made this change, so someone else has to approve the new revision (segregation of duties)." };
+    return { error: "You made this change, so someone else has to approve the new revision. Ask another JAGS approver or a JAGS Admin." };
   }
 
   const { data: clearedRows, error } = await supabase
@@ -1595,6 +1599,7 @@ export async function approveItpRevisionAction(_prev: ApproveRevisionState, form
           organizationId,
           projectId: itp.project_id,
           recipientUserId: recipient.userId,
+          inAppOnly: !(isClient && reacceptanceRequired),
           title: isClient
             ? `ITP revision ${itp.revision} approved${reacceptanceRequired ? " — your acceptance is needed again" : ""}`
             : `Your change to ${itp.itp_number} (revision ${itp.revision}) was approved`,
@@ -1700,6 +1705,7 @@ export async function returnItpToDraftAction(_prev: ReturnItpState, formData: Fo
           organizationId,
           projectId: itp.project_id,
           recipientUserId: recipientId,
+          inAppOnly: recipientId !== itp.prepared_by,
           title: "ITP returned for changes",
           body: `${itp.itp_number} — ${itp.title}: ${reason}`,
           link: `/inspect/itps/${itpId}`,
@@ -1738,6 +1744,9 @@ export async function acceptItpAction(_prev: AcceptItpState, formData: FormData)
 
   const { error: rpcError } = await supabase.rpc("accept_itp", { target_itp_id: itpId });
   if (rpcError) {
+    if (/must be approved before it can be accepted/i.test(rpcError.message)) {
+      return { error: "This ITP is not approved yet. JAGS must approve it first; then you can accept it." };
+    }
     return { error: safeDbMessage(rpcError, "Could not accept this ITP. Check you have permission and try again.", "accept_itp") };
   }
 
@@ -1970,7 +1979,7 @@ export async function recordExternalApprovalAction(
     .eq("id", itpId)
     .maybeSingle<{ status: string; project_id: string; projects: { organization_id: string } | null }>();
   if (!itp || !["approved", "client_accepted"].includes(itp.status)) {
-    return { error: "This ITP must be internally approved before recording an external approval reference." };
+    return { error: "This ITP is not approved yet. JAGS must approve it first; then record the external reference." };
   }
 
   const { error } = await supabase

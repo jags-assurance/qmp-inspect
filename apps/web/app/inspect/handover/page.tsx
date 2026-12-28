@@ -1,3 +1,4 @@
+import { GuideMarker } from "@/components/domain/guide-marker";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { formatLocationForDisplay } from "@/lib/checklists/location";
@@ -211,6 +212,10 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
         </Button>
       </form>
 
+      <GuideMarker
+        process="databook"
+        step={certificatesShown.some((c) => !c.acknowledged_at && !c.rejected_at && !c.superseded_at) ? "acknowledge" : null}
+      />
       <div className="mt-6 space-y-4 lg:space-y-5">
         {certificatesShown.map((cert) => {
           const pdfInfo = certPdfInfo.get(cert.data_book_id);

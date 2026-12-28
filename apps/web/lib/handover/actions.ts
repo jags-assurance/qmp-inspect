@@ -7,8 +7,6 @@ import { createSupabaseServiceRoleClient, isServiceRoleConfigured } from "@/lib/
 import { requireSession, isAdminStaff } from "@/lib/auth/session";
 import { recordAuditEvent } from "@/lib/audit/log";
 import { hasPermission } from "@/lib/rbac/permissions";
-import { sendNotificationEmail } from "@/lib/notifications/email";
-import { NOTIFICATIONS_TABLE } from "@/lib/notifications/types";
 import { DATA_BOOKS_TABLE, HANDOVER_CERTIFICATES_TABLE } from "@/lib/databook/types";
 import { computeDataBookReadiness, type DataBookReadiness } from "@/lib/databook/readiness";
 import {
@@ -32,6 +30,7 @@ import {
   rejectErrorMessage,
 } from "./helpers";
 import { validateSignatureDataUrl } from "@/lib/checklists/evidence-rules";
+import { createNotification } from "@/lib/notifications/helpers";
 import { untypedRpc } from "@/lib/supabase/untyped";
 import { verifyStoredPackageHash } from "./package-hash";
 import { queueHandoverCertificatePdf, queueIssuedDataBookPdf } from "./certificate-pdf";
@@ -51,35 +50,12 @@ interface NotifyParams {
   title: string;
   body: string;
   link: string;
+  inAppOnly?: boolean;
 }
 
-/** One notifications insert for all recipients (best-effort), then emails (awaited, failures ignored) when email is configured. */
-async function notifyMany(supabase: ServerClient, p: NotifyParams): Promise<void> {
-  if (p.recipientIds.length === 0) return;
-  try {
-    await supabase.from(NOTIFICATIONS_TABLE).insert(
-      p.recipientIds.map((id) => ({
-        organization_id: p.organizationId,
-        project_id: p.projectId,
-        recipient_user_id: id,
-        title: p.title,
-        body: p.body,
-        link: p.link,
-      }))
-    );
-    if (process.env.RESEND_API_KEY) {
-      const { data: users } = await supabase.from("users").select("email").in("id", p.recipientIds).returns<{ email: string }[]>();
-      // Awaited (not fire-and-forget): on serverless the function can be frozen once the response is sent,
-      // which silently dropped unawaited sends.
-      await Promise.allSettled(
-        (users ?? [])
-          .filter((u) => Boolean(u.email))
-          .map((u) => sendNotificationEmail({ toEmail: u.email, title: p.title, body: p.body, link: p.link }))
-      );
-    }
-  } catch {
-    // Best-effort.
-  }
+/** Best-effort: one notification (and email) per recipient, through the shared path so nobody gets the email twice. */
+async function notifyMany(supabase: ServerClient, { recipientIds, ...n }: NotifyParams): Promise<void> {
+  await Promise.allSettled(recipientIds.map((recipientUserId) => createNotification(supabase, { ...n, recipientUserId })));
 }
 
 /**
@@ -175,7 +151,7 @@ export async function issueHandoverAction(
     }>();
 
   if (!dataBook || dataBook.status !== "compiled") {
-    return fail("Only a compiled Data Book can be issued for handover.");
+    return fail("Only a compiled Data Book can be issued for handover. JAGS staff must compile it first on the Data Book page.");
   }
 
   // Server-side re-check of every readiness gate at issue time (something may have changed since compile).
@@ -198,7 +174,7 @@ export async function issueHandoverAction(
     const failing = failingReadinessCategories(readiness).map((c) => `${c.category} (${c.outstanding} outstanding)`);
     if (projectRow?.status !== "completed") failing.push(`project status is ${projectRow?.status ?? "unknown"}, not Completed`);
     return fail(
-      `This project is no longer ready: ${failing.join("; ")}. Resolve these, or withdraw the book and compile again with a documented override.`
+      `This project is no longer ready: ${failing.join("; ")}. Resolve these, or ask a JAGS Admin to withdraw the book and compile again with a written reason.`
     );
   }
 
@@ -480,6 +456,7 @@ export async function acknowledgeHandoverAction(
         projectId,
         recipientIds: recipients,
         title: `Handover certificate ${cert.certificate_number} acknowledged`,
+        inAppOnly: true,
         body: `Data Book ${cert.data_books?.book_number ?? ""} receipt was acknowledged by ${who}.`,
         link: `/inspect/projects/${projectId}/data-book`,
       });

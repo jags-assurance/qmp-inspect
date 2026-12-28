@@ -1,3 +1,5 @@
+import { GuideMarker } from "@/components/domain/guide-marker";
+import { inspectionGuideStep } from "@/lib/guide/processes";
 import { BreadcrumbTail } from "@/components/domain/breadcrumb-context";
 import { notFound } from "next/navigation";
 import { listResponseHistory, groupHistoryByItem } from "@/lib/checklists/response-history";
@@ -309,8 +311,21 @@ export default async function InspectionRecordPage({ params }: { params: Promise
     (a.checklist_items?.item_number ?? "").localeCompare(b.checklist_items?.item_number ?? "", undefined, { numeric: true })
   );
 
+  // The server refuses the IRN in these cases: say so here instead of offering a button that fails.
+  const openLinkedNcr = (linkedNcrs ?? []).find((n) => n.status !== "closed");
+  const irnBlocker = openLinkedNcr
+    ? `${openLinkedNcr.ncr_number} is still open. A JAGS Admin, or someone allowed to close NCRs, must close it; then issue the IRN.`
+    : reviewStatus === "rejected"
+      ? "JAGS rejected this inspection on review. Ask an admin or team lead to re-open it, correct it, then have it reviewed again."
+      : null;
+
   return (
     <div className="max-w-5xl">
+      <GuideMarker
+        process="inspection"
+        step={inspectionGuideStep({ result: record.overall_result, released: Boolean(irn && !irn.voided_at) })}
+        skip={["confirm", record.overall_result === "fail" ? "irn" : "fix"]}
+      />
       <PageHeader
         backHref={`/inspect/checklists/${record.checklist_template_id}`}
         backLabel="Back to Checklist"
@@ -448,6 +463,58 @@ export default async function InspectionRecordPage({ params }: { params: Promise
         </div>
       )}
 
+      <Section title={<T>Inspection Release Note</T>} className="mt-5">
+        {irn ? (
+          <div className="mt-2">
+            <p className="text-sm text-ink">
+              <span className="doc-id">{irn.irn_number}</span> <T>· Released</T> {irn.release_date}{" "}
+              {irn.voided_at && <Badge tone="danger"><T>VOID</T></Badge>}
+            </p>
+            {irn.voided_at ? (
+              <p className="mt-1 text-sm text-danger">
+                <T>Voided</T> {formatDate(irn.voided_at)}: {irn.void_reason}
+              </p>
+            ) : (
+              <>
+                <div className="mt-2">
+                  <IrnPdfButton irnId={irn.id} latest={latestIrnPdf} changedAt={record.signed_at} />
+                </div>
+                {session.isJagsStaff && <VoidIrnForm irnId={irn.id} />}
+              </>
+            )}
+          </div>
+        ) : record.overall_result === "pass" || record.overall_result === "partial" ? (
+          <div className="mt-2">
+            {voidedIrns.length > 0 && (
+              <p className="mb-2 text-sm text-muted"><T>The previous IRN was voided. Issue a replacement.</T></p>
+            )}
+            {canIssueIrn && irnBlocker ? (
+              <p role="status" className="text-sm text-muted">{irnBlocker}</p>
+            ) : canIssueIrn ? (
+              <IssueIrnForm inspectionRecordId={record.id} />
+            ) : (
+              <p className="text-sm text-muted"><T>Only JAGS staff or the assigned party can issue the IRN.</T></p>
+            )}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-muted"><T>An IRN can be issued once the inspection has passed.</T></p>
+        )}
+        {voidedIrns.length > 0 && (
+          <Disclosure variant="inline" summary={<><T>IRN history</T> ({voidedIrns.length})</>} className="mt-4 border-t border-border pt-3">
+            <ul className="mt-2 space-y-1 text-sm">
+              {voidedIrns.map((v) => (
+                <li key={v.id}>
+                  <span className="doc-id">{v.irn_number}</span> <Badge tone="danger"><T>VOID</T></Badge>{" "}
+                  <span className="text-danger">
+                    {v.voided_at ? formatDate(v.voided_at) : ""}: {v.void_reason}
+                  </span>
+                </li>
+              ))}
+            </ul>
+</Disclosure>
+        )}
+      </Section>
+
       {commentThreads && (
         <InspectionComments
           inspectionRecordId={record.id}
@@ -485,7 +552,8 @@ export default async function InspectionRecordPage({ params }: { params: Promise
                 href={`/inspect/ncrs/new?project_id=${record.project_id}&itp_item_id=${record.itp_item_id}&inspection_record_id=${record.id}&description=${encodeURIComponent(
                   `${record.activity} (${record.record_number}) — see recorded responses/comments below.`
                 )}`}
-                className={buttonVariants({ variant: "outline", size: "sm", className: "mt-3 inline-block" })}
+                data-guide="inspection-raise-ncr"
+                className={buttonVariants({ size: "sm", className: "mt-3 inline-block" })}
               >
                 <T>Raise NCR →</T>
               </Link>
@@ -585,55 +653,6 @@ export default async function InspectionRecordPage({ params }: { params: Promise
         </Section>
       )}
 
-      <Section title={<T>Inspection Release Note</T>} className="mt-5">
-        {irn ? (
-          <div className="mt-2">
-            <p className="text-sm text-ink">
-              <span className="doc-id">{irn.irn_number}</span> <T>· Released</T> {irn.release_date}{" "}
-              {irn.voided_at && <Badge tone="danger"><T>VOID</T></Badge>}
-            </p>
-            {irn.voided_at ? (
-              <p className="mt-1 text-sm text-danger">
-                <T>Voided</T> {formatDate(irn.voided_at)}: {irn.void_reason}
-              </p>
-            ) : (
-              <>
-                <div className="mt-2">
-                  <IrnPdfButton irnId={irn.id} latest={latestIrnPdf} changedAt={record.signed_at} />
-                </div>
-                {session.isJagsStaff && <VoidIrnForm irnId={irn.id} />}
-              </>
-            )}
-          </div>
-        ) : record.overall_result === "pass" || record.overall_result === "partial" ? (
-          <div className="mt-2">
-            {voidedIrns.length > 0 && (
-              <p className="mb-2 text-sm text-muted"><T>The previous IRN was voided. Issue a replacement.</T></p>
-            )}
-            {canIssueIrn ? (
-              <IssueIrnForm inspectionRecordId={record.id} />
-            ) : (
-              <p className="text-sm text-muted"><T>Only JAGS staff or the assigned party can issue the IRN.</T></p>
-            )}
-          </div>
-        ) : (
-          <p className="mt-2 text-sm text-muted"><T>An IRN can be issued once the inspection has passed.</T></p>
-        )}
-        {voidedIrns.length > 0 && (
-          <Disclosure variant="inline" summary={<><T>IRN history</T> ({voidedIrns.length})</>} className="mt-4 border-t border-border pt-3">
-            <ul className="mt-2 space-y-1 text-sm">
-              {voidedIrns.map((v) => (
-                <li key={v.id}>
-                  <span className="doc-id">{v.irn_number}</span> <Badge tone="danger"><T>VOID</T></Badge>{" "}
-                  <span className="text-danger">
-                    {v.voided_at ? formatDate(v.voided_at) : ""}: {v.void_reason}
-                  </span>
-                </li>
-              ))}
-            </ul>
-</Disclosure>
-        )}
-      </Section>
 
       {!record.overall_result && (session.isJagsStaff || record.inspector_id === session.userId) && (
         <div className="mt-5 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
@@ -641,16 +660,13 @@ export default async function InspectionRecordPage({ params }: { params: Promise
         </div>
       )}
 
-      {session.isJagsStaff && record.overall_result && (
-        <div className="mt-5 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
-          <ReopenInspectionForm inspectionRecordId={record.id} />
-        </div>
-      )}
 
-      {record.overall_result && canIssueIrn && !isAdminStaff(session) && (
-        <div className="mt-5 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
-          <RequestCorrectionForm inspectionRecordId={record.id} />
-        </div>
+
+      {record.overall_result && (session.isJagsStaff || canIssueIrn) && (
+        <Disclosure variant="pill" summary={<T>{session.isJagsStaff ? "Something wrong? Re-open or correct" : "Something wrong? Ask for a correction"}</T>} className="mt-5">
+          {session.isJagsStaff && <ReopenInspectionForm inspectionRecordId={record.id} />}
+          {canIssueIrn && !isAdminStaff(session) && <RequestCorrectionForm inspectionRecordId={record.id} />}
+        </Disclosure>
       )}
 
       <CorrectionRequestsPanel requests={correctionViews} canResolve={session.isJagsStaff} />

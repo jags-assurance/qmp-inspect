@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { closePunchItemAction, type ClosePunchItemState } from "@/lib/punch-list/actions";
 import { Button } from "@/components/ui/button";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
@@ -29,8 +30,8 @@ export function VerifyClosePunchItemForm({ projectId, punchItemId, isAdmin = fal
     return (
       <Button
         type="button"
+        data-guide="punch-close"
         onClick={() => setExpanded(true)}
-        variant="link"
       >
         <Tx>Verify &amp; close</Tx>
       </Button>
@@ -69,7 +70,7 @@ export function VerifyClosePunchItemForm({ projectId, punchItemId, isAdmin = fal
       )}
       {state.error && <p role="alert" className="text-sm text-danger md:col-span-2">{state.error}</p>}
       <StickyActionBar inCard className="md:col-span-2">
-        <Button type="submit" disabled={pending || !notes.trim() || (override && reason.trim().length < 10)}>
+        <Button type="submit" data-guide="punch-close" disabled={pending || !notes.trim() || (override && reason.trim().length < 10)}>
           {pending ? "Closing…" : "Confirm close"}
         </Button>
         <Button

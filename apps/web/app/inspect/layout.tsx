@@ -8,6 +8,9 @@ import type { TermOverrides } from "@/lib/terminology/terms";
 import { applyTerms } from "@/lib/terminology/terms";
 import { TermsProvider } from "@/lib/terminology/terms-context";
 import { LocaleProvider } from "@/lib/i18n/locale-context";
+import { WorkGuide } from "@/components/domain/work-guide";
+import { GUIDE_PREF_KEY, isGuideOn } from "@/lib/guide/pref";
+import { guideRole } from "@/lib/guide/processes";
 import { AppShell, type NavItem } from "@/components/domain/app-shell";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isLeadOfAnyTeam } from "@/lib/teams/helpers";
@@ -333,7 +336,10 @@ export default async function InspectLayout({ children }: { children: React.Reac
       ]}
     >
       <TermsProvider overrides={termOverrides}>
-        <LocaleProvider locale={locale}>{children}</LocaleProvider>
+        <LocaleProvider locale={locale}>
+          <WorkGuide role={guideRole(session, isAdminStaff(session))} initialOn={isGuideOn(cookieStore.get(GUIDE_PREF_KEY)?.value)} />
+          {children}
+        </LocaleProvider>
       </TermsProvider>
     </AppShell>
   );

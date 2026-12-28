@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { createDataBookAction, type CreateDataBookState } from "@/lib/databook/actions";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
@@ -58,7 +58,7 @@ export function CreateDataBookForm({ projectId, revisionOf = null }: { projectId
         </div>
       )}
 
-      <Button type="submit" size="md" disabled={pending}>
+      <Button type="submit" data-guide="databook-create" size="md" disabled={pending}>
         {pending ? "Creating…" : "+ New Data Book"}
       </Button>
 

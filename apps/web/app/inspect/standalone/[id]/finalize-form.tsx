@@ -1,7 +1,7 @@
 "use client";
 
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { finalizeAssignmentAction, type FinalizeAssignmentState } from "@/lib/standalone/actions";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";

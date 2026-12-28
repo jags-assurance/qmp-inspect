@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { returnNcrForReworkAction, setNcrStatusAction, type NcrStatusState, type ReturnNcrState } from "@/lib/ncrs/actions";
 import { RETURN_REASON_MIN } from "@/lib/ncrs/rules";
 import { NEXT_STATUS, NEXT_STATUS_LABEL } from "../ncr-shared";
@@ -62,6 +63,7 @@ export function NcrStatusButton({
       <input type="hidden" name="status" value={next} />
       <Button
         type="submit"
+        data-guide="ncr-next"
         disabled={pending || blocked}
       >
         {pending ? "Working…" : NEXT_STATUS_LABEL[next]}

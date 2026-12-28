@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { updateVaultDocumentMetadataAction, type UpdateVaultMetadataState } from "@/lib/vault/document-control-actions";
 import { Button } from "@/components/ui/button";
 import { Tx } from "@/components/domain/tx";

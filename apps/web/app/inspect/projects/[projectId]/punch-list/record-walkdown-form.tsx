@@ -2,11 +2,12 @@
 
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
 import { TodayButton } from "@/components/ui/today-button";
-import { useActionState, useEffect, useRef, useState, startTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { recordWalkdownAction, type RecordWalkdownState } from "@/lib/punch-list/actions";
 import { Button } from "@/components/ui/button";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
-import { compressFormPhotos } from "@/lib/media/compress-form-photos";
+import { usePhotoSubmit } from "@/lib/hooks/use-photo-submit";
 import { Tx } from "@/components/domain/tx";
 import { useTranslate } from "@/lib/i18n/locale-context";
 
@@ -41,19 +42,15 @@ export function RecordWalkdownForm({
   const [resetKey, setResetKey] = useState(0);
   // Idempotency key per attempt: a double tap or refresh-resubmit cannot record the walk-down twice.
   const [requestId, setRequestId] = useState("");
-  const [photoError, setPhotoError] = useState<string | null>(null);
+  const { onSubmit, preparing, photoError } = usePhotoSubmit({
+    fields: (fd) => fd.getAll("row_key").map((k) => `photos_${String(k)}`),
+    formAction,
+    capture: captureForm,
+  });
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- post-mount / external-event sync (hydration-safe default, then real value); not derivable during render
     setRequestId(crypto.randomUUID());
   }, [resetKey]);
-  async function submit(formData: FormData) {
-    const keys = formData.getAll("row_key").map(String);
-    const tooBig = await compressFormPhotos(formData, keys.map((k) => `photos_${k}`));
-    setPhotoError(tooBig);
-    if (tooBig) return;
-    // useActionState actions must run inside a transition so the pending state updates (this runs after an await).
-    startTransition(() => formAction(formData));
-  }
   const lastAdded = useRef<RecordWalkdownState | null>(null);
   // Start a fresh blank sheet only after a SUCCESSFUL record - on error the rows stay for retry.
   useEffect(() => {
@@ -83,10 +80,9 @@ export function RecordWalkdownForm({
   return (
     <form
       key={resetKey}
-      action={submit}
       encType="multipart/form-data"
       className="w-full rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5"
-     onSubmit={(e) => captureForm(e.currentTarget)}>
+     onSubmit={onSubmit}>
       <input type="hidden" name="project_id" value={projectId} />
       <input type="hidden" name="request_id" value={requestId} />
 
@@ -237,8 +233,8 @@ export function RecordWalkdownForm({
         </p>
       ) : null}
       <StickyActionBar inCard className="mt-3 md:mt-3">
-        <Button type="submit" disabled={pending}>
-          {pending ? "Recording…" : "Record walk-down"}
+        <Button type="submit" disabled={pending || preparing}>
+          {preparing ? "Preparing photos…" : pending ? "Recording…" : "Record walk-down"}
         </Button>
         <Button type="button" onClick={addRow} variant="outline">
           <Tx>+ Add another item</Tx>

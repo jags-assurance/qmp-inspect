@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { issueIrnAction, voidIrnAction, type IssueIrnState } from "@/lib/checklists/actions";
 import { Button } from "@/components/ui/button";
 import { Tx } from "@/components/domain/tx";
@@ -18,7 +18,7 @@ export function IssueIrnForm({ inspectionRecordId }: { inspectionRecordId: strin
   return (
     <form onSubmit={keepValuesSubmit1}>
       <input type="hidden" name="inspection_record_id" value={inspectionRecordId} />
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" data-guide="irn-issue" disabled={pending}>
         {pending ? "Issuing…" : "Issue IRN"}
       </Button>
       <NextNumberHint kind="irn" id={inspectionRecordId} />

@@ -327,7 +327,7 @@ export async function generateChecklistTemplatesAction(
     }>();
 
   if (!itp) return { error: "ITP not found." };
-  if (itp.status !== "approved" && itp.status !== "client_accepted") return { error: "The ITP must be approved before checklists can be generated." };
+  if (itp.status !== "approved" && itp.status !== "client_accepted") return { error: "This ITP is not approved yet, so checklists can't be created. JAGS must approve it first; then try again." };
 
   const result = await generateChecklistsForItp(supabase, {
     itpId,
@@ -829,14 +829,14 @@ export async function startInspectionAction(
   if (!itpNumber || !activity || !projectName) return { error: "Could not read this activity's ITP details. Refresh and try again." };
   const itpStatus = gate.itp_items?.itp_sections?.itps?.status;
   if (itpStatus !== "approved" && itpStatus !== "client_accepted") {
-    return { error: "This ITP hasn't been approved yet, so site inspections can't start. Work opens once the ITP is approved." };
+    return { error: "This ITP hasn't been approved yet, so the inspection can't start. JAGS must approve it first; then start." };
   }
 
   // An activity that already passed and carries a live IRN is released: it is amended by re-opening
   // that inspection (audited, voids the IRN), not by quietly starting a second one beside it.
   const released = (passed ?? []).find((r) => (r.irns ?? []).some((i) => !i.voided_at));
   if (released) {
-    return { error: `This activity already passed and was released (${released.record_number}). Re-open that inspection to amend it instead of starting a new one.` };
+    return { error: `This activity already passed and was released (${released.record_number}). To change it, ask an admin or team lead to re-open that inspection.` };
   }
 
   // Resume rather than create a second draft for the same activity.
@@ -861,7 +861,7 @@ export async function startInspectionAction(
   // can opt a specific project out — the completion-time check right below stays in effect either
   // way, so a Hold is never entirely unenforced.
   if (!holdReleased) {
-    return { error: "This activity has an open Hold — the assigned party must release it before the inspection can start." };
+    return { error: "This activity has an open Hold. The party holding it must sign it off on the ITP page; then start the inspection." };
   }
 
   // Every gate has passed: allocate the record number, and read what gets frozen onto the record beside it.
@@ -1115,7 +1115,7 @@ export async function completeInspectionCore(formData: FormData): Promise<Comple
     .maybeSingle<Pick<InspectionRecordRow, "itp_item_id" | "project_id" | "activity" | "record_number">>();
 
   if (recordForHoldCheck && !(await canCompleteInspection(recordForHoldCheck.itp_item_id))) {
-    return { error: "This activity has an open Hold — it must be signed off before the inspection can be completed." };
+    return { error: "This activity has an open Hold. The party holding it must sign it off on the ITP page; then complete the inspection." };
   }
 
   const { data: items } = await supabase
@@ -1215,7 +1215,7 @@ export async function completeInspectionCore(formData: FormData): Promise<Comple
   {
     const unnotified = await unnotifiedNonBlockingLevels(supabase, recordForAuth.itp_item_id, inspectionRecordId);
     if (unnotified.length > 0) {
-      return { error: `Notify the ${unnotified.join(", ")} party before completing this inspection (Sign-off tab on the ITP).` };
+      return { error: `Notify the ${unnotified.join(", ")} party before completing this inspection. Ask JAGS staff to open the activity on the ITP and press Notify; then complete it.` };
     }
   }
 
@@ -1643,7 +1643,7 @@ async function issueIrnForRecord(
     return { error: "Only the party assigned to execute this activity (or JAGS staff) can issue its IRN." };
   }
   if (record.overall_result !== "pass" && record.overall_result !== "partial") {
-    return { error: "An IRN can only be issued from a passed (or conditionally passed) inspection." };
+    return { error: "This inspection has not passed, so no IRN can be issued. The contractor or JAGS must complete a passing inspection first." };
   }
   {
     // A reviewer rejection blocks NEW issue until corrected + re-reviewed (or re-opened, which clears it).
@@ -1654,11 +1654,11 @@ async function issueIrnForRecord(
       .eq("id", inspectionRecordId)
       .maybeSingle<{ review_status: string | null }>();
     if (reviewRow?.review_status === "rejected") {
-      return { error: "This inspection was rejected on review. Correct it and have it re-reviewed (or re-open it) before issuing an IRN." };
+      return { error: "This inspection was rejected on review. Ask an admin or team lead to re-open it, correct it, then have it reviewed again." };
     }
   }
   if (!(await canCompleteInspection(record.itp_item_id))) {
-    return { error: "This activity has an open Hold — it must be signed off before an IRN can be issued." };
+    return { error: "This activity has an open Hold. The party holding it must sign it off on the ITP page; then issue the IRN." };
   }
   if (record.overall_result === "partial") {
     const { data: tplRow } = await supabase
@@ -1672,7 +1672,7 @@ async function issueIrnForRecord(
         supabase.from(CHECKLIST_RESPONSES_TABLE).select("checklist_item_id, result, comment").eq("inspection_record_id", inspectionRecordId).returns<Pick<ChecklistResponseRow, "checklist_item_id" | "result" | "comment">[]>(),
       ]);
       if (hasMandatoryNa(its ?? [], resp ?? [])) {
-        return { error: "An IRN can't be issued while a mandatory checklist item is marked N/A." };
+        return { error: "An IRN can't be issued while a mandatory checklist item is marked N/A. Ask an admin or team lead to re-open the inspection so the item can be answered." };
       }
     }
   }
@@ -1682,7 +1682,7 @@ async function issueIrnForRecord(
     .eq("inspection_record_id", inspectionRecordId)
     .neq("severity", "observation") // observations never block an IRN; only real NCRs do
     .neq("status", "closed");
-  if (openNcrCount) return { error: "An NCR raised from this inspection is still open — close it before issuing the IRN." };
+  if (openNcrCount) return { error: "An NCR raised from this inspection is still open. A JAGS Admin, or someone allowed to close NCRs, must close it; then issue the IRN." };
 
   // One LIVE IRN per inspection record. Only a live IRN counts: a voided one (void / re-open) must be
   // replaceable, otherwise the replacement can never be issued and the Data Book gate stays below 100%.
@@ -2004,10 +2004,10 @@ export async function linkInspectionEvidenceDocumentAction(
 
 /** Unlink is deliberately void-returning + no client confirmation state, same as every sibling
  *  unlink action (unlinkAssignmentEvidenceDocumentAction) — a plain fire-and-forget form submit. */
-export async function unlinkInspectionEvidenceDocumentAction(formData: FormData): Promise<void> {
+export async function unlinkInspectionEvidenceDocumentAction(formData: FormData): Promise<{ error: string | null }> {
   const inspectionRecordId = String(formData.get("inspection_record_id") ?? "").trim();
   const linkId = String(formData.get("link_id") ?? "").trim();
-  if (!inspectionRecordId || !linkId) return;
+  if (!inspectionRecordId || !linkId) return { error: "Something is missing. Refresh the page and try again." };
 
   const supabase = await createSupabaseServerClient();
 
@@ -2016,14 +2016,15 @@ export async function unlinkInspectionEvidenceDocumentAction(formData: FormData)
     .select("itp_item_id, record_number, project_id, checklist_template_id, overall_result")
     .eq("id", inspectionRecordId)
     .maybeSingle<Pick<InspectionRecordRow, "itp_item_id" | "record_number" | "project_id" | "checklist_template_id" | "overall_result">>();
-  if (!record || !(await canExecuteItpItem(supabase, record.itp_item_id))) return;
-  if (record.overall_result) return; // completed inspection: evidence is frozen
+  if (!record || !(await canExecuteItpItem(supabase, record.itp_item_id))) return { error: "Only the party doing this inspection, or JAGS staff, can unlink its documents." };
+  if (record.overall_result) return { error: "This inspection is completed, so its documents are locked. Ask an admin or team lead to re-open it." }; // completed inspection: evidence is frozen
 
-  await supabase
+  const { error } = await supabase
     .from(INSPECTION_EVIDENCE_DOCUMENTS_TABLE)
     .delete()
     .eq("id", linkId)
     .eq("inspection_record_id", inspectionRecordId);
+  if (error) return { error: "Could not unlink the document. Try again." };
 
   try {
     const {
@@ -2046,6 +2047,7 @@ export async function unlinkInspectionEvidenceDocumentAction(formData: FormData)
   }
 
   if (record.checklist_template_id) revalidatePath(`/inspect/checklists/${record.checklist_template_id}`);
+  return { error: null };
 }
 
 // ---------------------------------------------------------------------------------------------

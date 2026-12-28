@@ -37,7 +37,7 @@ export function rejectErrorMessage(message: string | null | undefined): string {
   const m = (message ?? "").toLowerCase();
   if (m.includes("already acknowledged")) return "This handover has already been acknowledged, so it can no longer be rejected.";
   if (m.includes("already rejected")) return "This handover has already been rejected.";
-  if (m.includes("superseded")) return "This certificate was superseded by a later revision.";
+  if (m.includes("superseded")) return "This certificate was superseded by a later revision. Open the latest certificate instead.";
   if (m.includes("has not been rejected")) return "This certificate has not been rejected.";
   if (m.includes("admin staff")) return "Only a JAGS Admin can reopen a rejected handover certificate.";
   if (m.includes("client")) return "Only the client organisation can reject a handover package.";
@@ -50,8 +50,8 @@ export function rejectErrorMessage(message: string | null | undefined): string {
 export function acknowledgeErrorMessage(message: string | null | undefined): string {
   const m = (message ?? "").toLowerCase();
   if (m.includes("already acknowledged")) return "This handover has already been acknowledged.";
-  if (m.includes("rejected")) return "This certificate was rejected and can no longer be acknowledged.";
-  if (m.includes("superseded")) return "This certificate was superseded by a later revision.";
+  if (m.includes("rejected")) return "This certificate was rejected and can no longer be acknowledged. JAGS must issue a corrected one; then you can acknowledge it.";
+  if (m.includes("superseded")) return "This certificate was superseded by a later revision. Open the latest certificate instead.";
   if (m.includes("signature")) return "The signature was not accepted. Clear the pad, sign again and retry.";
   if (m.includes("evidence")) return "The supporting file could not be verified in storage. Attach it again and retry.";
   if (m.includes("client")) return "Only the client organisation can acknowledge receipt of a handover.";

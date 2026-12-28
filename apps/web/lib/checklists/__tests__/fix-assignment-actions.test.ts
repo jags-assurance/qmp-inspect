@@ -59,7 +59,7 @@ describe("assignChecklistFixAction", () => {
       args: { p_inspection_record_id: REC, p_checklist_item_id: ITEM, p_user_id: WHO },
     });
     expect(notify.createNotification).toHaveBeenCalledTimes(1);
-    expect((notify.createNotification.mock.calls as unknown as unknown[][])[0][1]).toMatchObject({ recipientUserId: WHO, link: `/inspect/checklists/${TPL}`, projectId: "proj-1" });
+    expect((notify.createNotification.mock.calls as unknown as unknown[][])[0][1]).toMatchObject({ recipientUserId: WHO, link: `/inspect/checklists/${TPL}#item-${ITEM}`, projectId: "proj-1" });
     expect(audit.recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: "checklist_fix_assigned" }));
   });
 

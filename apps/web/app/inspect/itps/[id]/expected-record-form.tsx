@@ -1,7 +1,9 @@
 "use client";
 
+import { announceFormSettled } from "@/lib/hooks/use-keep-form-values";
 import { useRestoreOnError } from "@/lib/hooks/use-keep-form-values";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
@@ -398,7 +400,11 @@ function AddExpectedRecordForm({ itpItemId }: { itpItemId: string }) {
     formData.set("itp_item_id", itpItemId);
     formData.set("provider", provider);
     formData.set("record_type", recordType.trim());
-    const result = await createExpectedRecordAction({ error: null }, formData);
+    const form = e.currentTarget as HTMLFormElement;
+    const result = await createExpectedRecordAction({ error: null }, formData).catch(() => ({
+      error: "Could not save: the connection dropped. Check your internet and try again.",
+    }));
+    announceFormSettled(form, !result.error);
     setPending(false);
     if (result.error) {
       setError(result.error);

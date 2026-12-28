@@ -66,6 +66,9 @@ function StatusIcon({ status }: { status: SignoffStatus }) {
  * level on an activity (R66-R81). Rendered by the ITP detail page next to that cell's
  * InterventionSelect, keyed off the same (itp_item, project_party) pair.
  */
+/** The person closed the reason question: not a success, not an error. */
+const CANCELLED: { error: string | null } = { error: null };
+
 export function SignoffCell({
   progressId,
   isBlocking,
@@ -118,6 +121,7 @@ export function SignoffCell({
   // transition settles — immediately, if the mutation succeeded and the prop now matches, or back
   // to the pre-click state if it failed (see the error message shown below either way).
   const [optimisticStatus, setOptimisticStatus] = useOptimistic(status);
+  const [done, setDone] = useState<string | null>(null);
 
   const deadlineMs =
     optimisticStatus === "notified" && notifiedAt && noticeHours != null
@@ -146,13 +150,16 @@ export function SignoffCell({
   const canSignOff = (optimisticStatus === "pending" || optimisticStatus === "notified") && canSignOffForThisParty;
   const canProceed = !isBlocking && optimisticStatus === "notified" && noticeElapsed && isJagsStaff;
 
-  function run(action: () => Promise<{ error: string | null }>, nextStatus: SignoffStatus) {
+  function run(action: () => Promise<{ error: string | null }>, nextStatus: SignoffStatus, doneText: string | null = null) {
+    setDone(null);
     setError(null);
     startTransition(async () => {
       setOptimisticStatus(nextStatus);
-      const result = await action();
+      const result = await action().catch(() => ({ error: "Could not reach the server. Check your internet and try again." }));
+      if (result === CANCELLED) return; // what was typed stays
       if (result.error) setError(result.error);
       else {
+        setDone(doneText);
         setReasonFor(null);
         setReason("");
       }
@@ -188,7 +195,7 @@ export function SignoffCell({
           confirmLabel: "Sign off",
           reason: { label: "Reason (at least 10 characters)", minLength: 10 },
         });
-        if (!why) return { error: null };
+        if (!why) return CANCELLED;
         return signOffAction(progressId, why);
       }
       return first;
@@ -200,7 +207,7 @@ export function SignoffCell({
           const fd = new FormData();
           fd.set("signoff_progress_id", progressId);
           fd.set("reason", reason);
-          return run(() => requestCorrectionAction({ error: null }, fd), "signed_off");
+          return run(() => requestCorrectionAction({ error: null }, fd), "signed_off", "Request sent. JAGS staff will answer it, and you will be told.");
         }
         if (reasonFor === "reject") return run(() => rejectSignoffAction(progressId, reason), "pending");
         if (reasonFor === "comment") {
@@ -214,7 +221,7 @@ export function SignoffCell({
                 confirmLabel: "Sign off",
                 reason: { label: "Reason (at least 10 characters)", minLength: 10 },
               });
-              if (!why) return { error: null };
+              if (!why) return CANCELLED;
               return signOffAction(progressId, why, text);
             }
             return first;
@@ -264,7 +271,7 @@ export function SignoffCell({
         {deadlineMs != null && now != null && (
           <span
             className={`text-xs ${noticeElapsed ? (isBlocking ? "text-danger" : "text-info") : "text-muted"}`}
-            title={isBlocking ? "A Hold always waits for release regardless of elapsed time (R77)" : undefined}
+            title={isBlocking ? "A Hold stays closed until its party signs, however long that takes" : undefined}
           >
             {noticeElapsed && isBlocking ? "Elapsed, still waiting for release" : formatCountdown(deadlineMs, now)}
           </span>
@@ -330,6 +337,7 @@ export function SignoffCell({
           </div>
         )}
         {error && <span role="alert" className="text-xs text-danger">{error}</span>}
+      {done && <span role="status" className="text-xs text-success">{done}</span>}
       </div>
     );
   }
@@ -346,7 +354,7 @@ export function SignoffCell({
       {deadlineMs != null && now != null && (
         <span
           className={`text-xs ${noticeElapsed ? (isBlocking ? "text-danger" : "text-info") : "text-muted"}`}
-          title={isBlocking ? "A Hold always waits for release regardless of elapsed time (R77)" : undefined}
+          title={isBlocking ? "A Hold stays closed until its party signs, however long that takes" : undefined}
         >
           {noticeElapsed && isBlocking ? "Elapsed — still waiting for release" : formatCountdown(deadlineMs, now)}
         </span>
@@ -388,6 +396,7 @@ export function SignoffCell({
           <button
             type="button"
             disabled={isPending}
+            data-guide="signoff-sign"
             onClick={doSignOff}
             className={btn}
           >
@@ -487,7 +496,8 @@ export function SignoffCell({
           </div>
         </div>
       )}
-      {error && <span className="text-xs text-danger">{error}</span>}
+      {error && <span role="alert" className="text-xs text-danger">{error}</span>}
+      {done && <span role="status" className="text-xs text-success">{done}</span>}
     </div>
   );
 }

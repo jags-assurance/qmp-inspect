@@ -155,7 +155,10 @@ export function ExternalPartyDashboard({
   totals,
   clearancesWidget = null,
   nextSteps = null,
+  topCards = null,
 }: {
+  /** Guide switch and "What to do next", shown under the title. */
+  topCards?: ReactNode;
   /** "Your next steps" card (process flow + green button). */
   nextSteps?: ReactNode;
   /** Streamed server widget: calibrations / certificates that are lapsed or lapsing. */
@@ -212,7 +215,7 @@ export function ExternalPartyDashboard({
     orgHealth: (
       <>
       {orgHealth && (
-        <Section className="mt-6" title={<Tx>Your organisation at a glance</Tx>} description={<Tx>Your organisation at a glance.</Tx>}>
+        <Section className="mt-6" title={<Tx>Your organisation at a glance</Tx>}>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Link href="/inspect/manage" className="block min-h-11 rounded-md border border-control-border p-3 hover:bg-surface-subtle">
               <p className="text-xs text-muted"><Tx>Parties with a login</Tx></p>
@@ -566,6 +569,7 @@ export function ExternalPartyDashboard({
         />
         }
       />
+      {topCards && <div className="mt-4">{topCards}</div>}
       {nextSteps}
 
       <TodayQueue
@@ -576,6 +580,7 @@ export function ExternalPartyDashboard({
           review: workAwaitingReview,
           signoffs: pendingSignoffs,
           ncrs: ncrsAssignedToMe,
+          punch: punchAssignedToMe,
         })}
       />
       {clearancesWidget}
@@ -659,6 +664,7 @@ function SignoffQueuePanel({
                   noticeHours={null}
                   canSignOff
                   isJagsStaff={false}
+                  layout="compact"
                 />
                 <Link
                   href={`/inspect/itps/${row.itpId}`}

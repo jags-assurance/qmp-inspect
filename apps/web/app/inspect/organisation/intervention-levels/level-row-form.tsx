@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { updateInterventionLevelAction, deleteInterventionLevelAction, type InterventionLevelState } from "@/lib/intervention-levels/actions";
 import type { InterventionLevelTypeRow } from "@/lib/intervention-levels/types";
 import { Button } from "@/components/ui/button";

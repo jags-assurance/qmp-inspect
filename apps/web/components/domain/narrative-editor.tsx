@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { cleanUpNarrativeAction, type CleanUpNarrativeState, type DraftReportNarrativeState, type SaveNarrativeState } from "@/lib/reports/actions";
 import { Tx } from "@/components/domain/tx";
 import { useTranslate } from "@/lib/i18n/locale-context";

@@ -49,5 +49,5 @@ export function acceptanceBlocksClose(required: boolean | null | undefined, deci
   if (!required) return null;
   if (decision === "accepted") return null;
   if (decision === "rejected") return "The client rejected the disposition. Revise the disposition and ask for acceptance again before closing.";
-  return "The client has to accept the disposition before this NCR can be closed.";
+  return "The client has to accept the disposition before this NCR can be closed. Ask the client to record their decision on this NCR; then close it.";
 }

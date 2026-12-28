@@ -11,7 +11,7 @@ type Supabase = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 /** Sends a notification unless the same recipient already has one with this title and link. */
 export async function notifyOnce(
   supabase: Supabase,
-  params: { organizationId: string; projectId: string; recipientUserId: string; title: string; body: string; link: string }
+  params: { organizationId: string; projectId: string; recipientUserId: string; title: string; body: string; link: string; inAppOnly?: boolean }
 ): Promise<void> {
   try {
     const { data: existing } = await directoryClient(supabase)
@@ -63,6 +63,7 @@ export async function notifyInspectionStarted(
           projectId: p.projectId,
           recipientUserId,
           title: "Inspection started",
+          inAppOnly: true,
           body: `${p.activity} (${p.recordNumber})`,
           link: `/inspect/inspections/${p.recordId}`,
         })
@@ -107,6 +108,7 @@ export async function notifyInspectionPassed(
           projectId: p.projectId,
           recipientUserId,
           title: "Inspection passed",
+          inAppOnly: true,
           body: `${p.activity} (${p.recordNumber})`,
           link: `/inspect/inspections/${p.recordId}`,
         })

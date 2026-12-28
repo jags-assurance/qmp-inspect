@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { ChecklistReviewAck } from "@/components/domain/checklist-review-ack";
 import { advanceItpStatusAction, type AdvanceItpStatusState } from "@/lib/itps/actions";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
@@ -8,7 +9,7 @@ import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
 const initialState: AdvanceItpStatusState = { error: null };
 
 const LABEL: Record<"draft" | "under_review", { pending: string; idle: string; primary: boolean }> = {
-  draft: { pending: "Submitting…", idle: "Submit for review", primary: false },
+  draft: { pending: "Submitting…", idle: "Submit for review", primary: true },
   under_review: { pending: "Approving…", idle: "Approve", primary: true },
 };
 
@@ -41,6 +42,7 @@ export function AdvanceStatusForm({
       {needsAck && <ChecklistReviewAck checked={reviewed} onChange={setReviewed} />}
       <button
         type="submit"
+        data-guide={fromStatus === "draft" ? "itp-submit" : "itp-approve"}
         disabled={pending || (needsAck && !reviewed)}
         className={
           copy.primary

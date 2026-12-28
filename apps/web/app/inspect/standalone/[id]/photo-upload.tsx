@@ -78,7 +78,7 @@ export function PhotoUpload({ assignmentId }: { assignmentId: string }) {
 
   // Round-table field-usability finding: batch-select several photos at once instead of one tap
   // per photo, uploaded sequentially here so each still gets its own compress/upload handling.
-  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+  async function runHandleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     if (files.length === 0) return;
 
@@ -96,6 +96,17 @@ export function PhotoUpload({ assignmentId }: { assignmentId: string }) {
     setUploading(false);
     if (!lastError) setCaption("");
     if (inputRef.current) inputRef.current.value = "";
+  }
+
+  /** A dropped connection must end in a message, never in a button that stays busy. */
+  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+    try {
+      await runHandleFileChange(e);
+    } catch {
+      setError("The connection dropped, so some photos were not uploaded. Check which are listed and add the rest again.");
+    } finally {
+      setUploading(false);
+    }
   }
 
   return (

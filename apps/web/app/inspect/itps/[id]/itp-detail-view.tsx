@@ -33,6 +33,8 @@ import { ACTIVITY_SIGNOFF_PROGRESS_TABLE, type ActivitySignoffProgressRow } from
 import { notifyAllPendingForItpAction } from "@/lib/signoff/actions";
 import { ExportLink } from "@/components/domain/export-link";
 import type { InterventionLevel } from "@jags/shared-types";
+import { GuideMarker } from "@/components/domain/guide-marker";
+import { itpGuideSkip, itpGuideStep } from "@/lib/guide/processes";
 import { AddItemForm } from "./add-item-form";
 import { ActivityEvidenceToggle } from "./activity-evidence-toggle";
 import { RealtimeRefresh } from "@/components/domain/realtime-refresh";
@@ -94,6 +96,7 @@ import { getActiveMasterDisciplines } from "@/lib/master-disciplines/cache";
 import { PageGuide } from "@/components/domain/page-guide";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
+import { ActionForm } from "@/components/ui/action-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -894,6 +897,8 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
     (session.isJagsStaff && hasPendingSignoffs) ||
     canAccept ||
     canPropose;
+  const noActivitiesYet = (sections ?? []).every((s) => (s.itp_items ?? []).length === 0);
+  const guideStep = itpGuideStep({ status: itp.status, canAccept, toNotify: hasPendingSignoffs, signoffsOpen: signoffComplete < signoffTotal });
   const contextLine = (
     <>
       {itp.projects?.organizations?.name} · {itp.projects?.name}
@@ -979,6 +984,13 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
 
       <ItpStalePdfToast isStale={isPdfStale} changedAt={latestChangeAt} />
 
+      {itp.status === "draft" && itp.returned_reason && (
+        <div className="mb-3 rounded-md border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-ink" role="status">
+          <p className="font-medium text-danger"><T>Returned for changes</T></p>
+          <p className="mt-0.5 whitespace-pre-line">{itp.returned_reason}</p>
+          {itp.returned_at && <p className="mt-1 text-xs text-muted">{new Date(itp.returned_at).toLocaleString("en-GB")}</p>}
+        </div>
+      )}
       <div className="mb-3 grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
       <Card className="space-y-3 !p-3 sm:!p-4">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
@@ -1040,16 +1052,22 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
             })}
           </ol>
         </div>
-        {(aiEnabled || session.isJagsStaff) && (
-          <Disclosure variant="pill" summary={<T>More actions (translate, withdraw or supersede)</T>} className="border-t border-border pt-2" bodyClassName="mt-3">
+        {(aiEnabled || session.isJagsStaff || canPropose) && (
+          <Disclosure variant="pill" summary={<T>More actions</T>} className="border-t border-border pt-2" bodyClassName="mt-3">
             <div className="flex flex-col gap-3">
               {aiEnabled && <TranslateContentPanel itpId={itp.id} revision={itp.revision} stored={parseItpTranslations(itp.translations)} />}
+            {/* Added for the "propose to master library" action (Reqs R31) — only shown once the ITP
+              has reached approved/client_accepted, matching this file's existing status gating. */}
+            {canPropose && (
+            <ProposeToMasterForm itpId={itp.id} itpTitle={itp.title} masterTemplates={masterTemplates ?? []} />
+          )}
               {session.isJagsStaff && <ItpExitControls itpId={itp.id} status={itp.status} siblingItps={siblingItps ?? []} />}
             </div>
           </Disclosure>
         )}
       </Card>
 
+      {!embedded && <GuideMarker process="itp" step={guideStep} skip={itpGuideSkip(itp.status, guideStep)} />}
       {showNextStep && (
         <section aria-label={tl("Next step")} className="rounded-lg border border-brand/30 bg-brand-soft/50 p-3 shadow-xs sm:p-4">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-brand"><T>Next step</T></h2>
@@ -1065,19 +1083,14 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
               client-created draft ITP, since notifying sign-off parties is a JAGS orchestration
               action, not part of "build the ITP" content editing (canEditContent). */}
             {session.isJagsStaff && hasPendingSignoffs && (
-            <form action={notifyAllPendingForItpAction}>
+            <ActionForm action={notifyAllPendingForItpAction}>
               <input type="hidden" name="itp_id" value={itp.id} />
-              <Button type="submit" variant="outline">
+              <Button type="submit" data-guide="itp-notify-all">
                 <T>Notify all pending</T>
               </Button>
-            </form>
+            </ActionForm>
           )}
             {canAccept && <AcceptItpForm itpId={itp.id} requiresChecklistReview={requiresChecklistReview} />}
-            {/* Added for the "propose to master library" action (Reqs R31) — only shown once the ITP
-              has reached approved/client_accepted, matching this file's existing status gating. */}
-            {canPropose && (
-            <ProposeToMasterForm itpId={itp.id} itpTitle={itp.title} masterTemplates={masterTemplates ?? []} />
-          )}
           </div>
         </section>
       )}
@@ -1115,13 +1128,6 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
                       </div>
         );
       })()}
-      {itp.status === "draft" && itp.returned_reason && (
-        <div className="mt-3 rounded-md border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-ink" role="status">
-          <p className="font-medium text-danger"><T>Returned for changes</T></p>
-          <p className="mt-0.5 whitespace-pre-line">{itp.returned_reason}</p>
-          {itp.returned_at && <p className="mt-1 text-xs text-muted">{new Date(itp.returned_at).toLocaleString("en-GB")}</p>}
-        </div>
-      )}
       {exitNotice && (
         <div className="mt-3 rounded-md border border-border bg-off-white px-4 py-3 text-sm text-ink" role="status" data-testid="itp-exit-notice">
           <p className="font-medium">{exitNotice.heading}</p>
@@ -1480,6 +1486,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
                 />
               )}
               {canEditContent && (
+                <div data-guide={(section.itp_items ?? []).length === 0 && noActivitiesYet ? "itp-add-item" : undefined}>
                 <AddItemForm
                   itpId={itp.id}
                   sectionId={section.id}
@@ -1490,6 +1497,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
                   parties={(parties ?? []).filter((p) => p.is_active).map((p) => ({ id: p.id, name: p.name }))}
                   levels={levels.map((l) => ({ code: l.code, label: l.label }))}
                 />
+                </div>
               )}
               {canEditContent && <BulkAddItemsForm itpId={itp.id} sectionId={section.id} isIssued={isIssued} />}
             </details>

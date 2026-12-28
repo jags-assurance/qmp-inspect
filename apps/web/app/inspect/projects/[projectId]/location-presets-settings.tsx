@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { useAvailability } from "@/lib/hooks/use-availability";
 import {
   addLocationPresetAction,

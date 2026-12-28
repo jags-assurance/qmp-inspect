@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { confirmAiChecklistAction, type ConfirmAiChecklistState } from "@/lib/checklists/ai-review-actions";
 import { Button } from "@/components/ui/button";
 import { Tx } from "@/components/domain/tx";
@@ -20,7 +20,7 @@ export function ConfirmAiChecklist({ templateId, canConfirm }: { templateId: str
       {canConfirm ? (
         <form onSubmit={keepValuesSubmit} className="mt-3">
           <input type="hidden" name="template_id" value={templateId} />
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" data-guide="checklist-confirm" disabled={pending}>
             {pending ? "Confirming…" : "Confirm AI-generated checklist"}
           </Button>
         </form>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { setMasterDefaultLevelAction, type SetMasterDefaultLevelState } from "@/lib/itp-master/actions";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
 
@@ -36,7 +36,7 @@ function LevelSelect({
   editable: boolean;
 }) {
   const [state, formAction, pending] = useActionState(setMasterDefaultLevelAction, initialState);
-  const keepValuesSubmit = useKeepFormValues(state, formAction);
+  const keepValuesSubmit = useKeepFormValues(state, formAction, { edit: true });
   if (!editable) {
     return (
       <span className="text-xs text-muted">

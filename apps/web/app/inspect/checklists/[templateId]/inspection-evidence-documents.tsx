@@ -1,11 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   linkInspectionEvidenceDocumentAction,
   unlinkInspectionEvidenceDocumentAction,
   type LinkInspectionEvidenceDocumentState,
 } from "@/lib/checklists/actions";
+import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { VaultFilePicker, type VaultPickerFolder } from "@/components/domain/vault-file-picker";
 import { Tx } from "@/components/domain/tx";
@@ -66,13 +68,13 @@ export function InspectionEvidenceDocuments({
               {doc.documentReference && <span className="text-muted"> ({doc.documentReference})</span>}
             </span>
             {canEdit && (
-              <form action={unlinkInspectionEvidenceDocumentAction}>
+              <ActionForm action={unlinkInspectionEvidenceDocumentAction}>
                 <input type="hidden" name="inspection_record_id" value={inspectionRecordId} />
                 <input type="hidden" name="link_id" value={doc.id} />
                 <Button type="submit" variant="link-danger" size="sm">
                   <Tx>Unlink</Tx>
                 </Button>
-              </form>
+              </ActionForm>
             )}
           </li>
         ))}
@@ -104,6 +106,12 @@ function LinkDocumentForm({
   const [state, formAction, pending] = useActionState(linkInspectionEvidenceDocumentAction, initialState);
   const keepValuesSubmit = useKeepFormValues(state, formAction);
   const [open, setOpen] = useState(false);
+  // Saved: close the form instead of leaving it open for a needless Cancel.
+  const [shown, setShown] = useState(state);
+  if (shown !== state) {
+    setShown(state);
+    if (!state.error) setOpen(false);
+  }
 
   if (availableDocuments.length === 0 && (!projectId || folders.length === 0)) {
     return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import { importRegisterCsvAction, type ImportRegisterCsvState } from "@/lib/registers/import-actions";
 import { FormMessage } from "@/components/ui/form-message";
 import type { CsvRegisterKind } from "@/lib/registers/csv-columns";
@@ -18,7 +18,7 @@ export function RegisterCsvTools({ projectId, kind, canAdd }: { projectId: strin
   const [state, action, pending] = useActionState(importRegisterCsvAction, initialState);
   const keepValuesSubmit_action = useKeepFormValues(state, action);
   return (
-    <Disclosure variant="inline" summary={<><Tx>Import / export CSV</Tx></>} className="mt-3 rounded-md border border-border bg-surface px-3 py-2 text-sm">
+    <Disclosure variant="inline" summary={<><Tx>Import / export CSV</Tx></>} className="my-3 rounded-md border border-border bg-surface px-3 py-2 text-sm">
       <div className="mt-2 flex flex-wrap gap-3 text-xs">
         <a className="inline-flex items-center text-burgundy hover:underline [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-sm" href={`/api/registers/export?kind=${kind}&project_id=${projectId}`}>
           <Tx>Export this register (CSV)</Tx>

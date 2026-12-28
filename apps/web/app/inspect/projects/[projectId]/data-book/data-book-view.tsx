@@ -1,3 +1,5 @@
+import { GuideMarker } from "@/components/domain/guide-marker";
+import { databookGuideStep } from "@/lib/guide/processes";
 import { formatLocationForDisplay } from "@/lib/checklists/location";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
@@ -319,12 +321,13 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
       label: "Project status is Completed",
       ok: projectCompleted,
       detail: `Currently ${statusText}`,
-      fix: projectCompleted ? null : "Mark the project Completed, or compile with a documented override reason",
+      fix: projectCompleted ? null : "Ask a JAGS Admin to set the project to Completed",
       href: base,
     },
   ];
   const allGatesPass = gates.every((g) => g.ok) && readiness.isReady;
   const failingGates = gates.filter((g) => !g.ok);
+  const passedGates = gates.filter((g) => g.ok);
 
   const parts = buildDataBookParts({
     projectId,
@@ -343,6 +346,7 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
 
   return (
     <div className={embedded ? "" : "max-w-6xl"}>
+      <GuideMarker process="databook" step={databookGuideStep({ status: latest?.status ?? null, gatesPass: allGatesPass, acknowledged: Boolean(latestCert?.acknowledged_at) })} />
       <RealtimeRefresh table="data_books" filter={`project_id=eq.${projectId}`} />
       {!embedded && (
         <Link href={base} className="inline-flex min-h-9 items-center text-sm text-burgundy hover:underline [@media(pointer:coarse)]:min-h-11">
@@ -433,7 +437,7 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
               </a>
             )}
             {latestCert && (
-              <Link href="/inspect/handover" className="text-sm text-burgundy hover:underline">
+              <Link href="/inspect/handover" data-guide="databook-handover" className="text-sm text-burgundy hover:underline">
                 <T>Handover certificate</T> {latestCert.certificate_number} →
               </Link>
             )}
@@ -445,7 +449,7 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
         <summary className="flex min-h-9 cursor-pointer items-center font-medium text-ink [@media(pointer:coarse)]:min-h-11 focus:outline-none focus:ring-2 focus:ring-burgundy"><T>How this works</T></summary>
         <ul className="mt-2 list-disc space-y-1.5 ps-5 text-muted">
           <li><T>A final book needs every category at 100%, no open punch items and a Completed project. Drafts are always allowed.</T></li>
-          <li><T>JAGS staff can compile anyway (Conditional Handover) with a documented reason.</T></li>
+          <li><T>A JAGS Admin can compile anyway (Conditional Handover) with a written reason.</T></li>
           <li><T>Only JAGS staff create, compile or issue; overrides need a JAGS Admin.</T></li>
         </ul>
       </details>
@@ -454,19 +458,18 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
         <DataBookMiniNav />
 
         <div className="space-y-6">
-          <DataBookIndex parts={parts} />
-
           {/* Ready to generate? */}
           <Card id="gates" title={tl("Ready to generate?")} hint="Fix each red item to unlock a final book.">
+            {failingGates.length > 0 ? (
             <ul className="divide-y divide-border rounded-md border border-border">
-              {gates.map((g) => (
+              {failingGates.map((g) => (
                 <li key={g.label} className={cn("flex min-h-12 flex-wrap items-center gap-3 px-3 py-2.5 text-sm", !g.ok && "bg-danger/5")}>
                   <Tick ok={g.ok} />
                   <span className="sr-only">{g.ok ? "Passed:" : "Not met:"}</span>
                   <span className="min-w-0 flex-1 text-ink">{g.label}</span>
                   <span className={cn("text-xs font-medium", g.ok ? "text-success" : "text-danger")}>{g.ok ? "✓ " : "✕ "}{g.detail}</span>
                   {!g.ok && (
-                    <Link href={g.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    <Link href={g.href} data-guide="databook-fix" className={buttonVariants({ variant: "outline", size: "sm" })}>
                       <T>Fix →</T>
                     </Link>
                   )}
@@ -474,6 +477,12 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
                 </li>
               ))}
             </ul>
+            ) : (
+              <p className="text-sm font-medium text-success">✓ <T>Everything is ready.</T></p>
+            )}
+            {passedGates.length > 0 && failingGates.length > 0 && (
+              <p className="mt-2 text-xs text-muted">✓ {passedGates.length} <T>other checks passed:</T> {passedGates.map((g) => g.label).join(", ")}.</p>
+            )}
             <details className="mt-3">
               <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-burgundy"><T>Category detail</T></summary>
               <div className="mt-2">
@@ -559,6 +568,8 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
               </p>
             )}
           </Card>
+
+          <DataBookIndex parts={parts} />
 
           {/* Books and revisions */}
           <Card id="books" title={tl("Books and revisions")}>

@@ -296,6 +296,7 @@ export async function addProjectPartyAction(
           projectId,
           recipientUserId: owner.responsible_person_id,
           title: "A party was added to your project",
+          inAppOnly: true,
           body: `"${name}" (${partyType.replace(/_/g, " ")}) was added. They have no platform access until a login is granted.`,
           link: `/inspect/projects/${projectId}`,
         });
@@ -1097,15 +1098,18 @@ export async function updateProjectStatusAction(
       const recipients = new Set(clientRecipientIds(grants ?? [], { id: projectId, organizationId: current.organization_id }, [session.userId]));
       if (current.responsible_person_id && current.responsible_person_id !== session.userId) recipients.add(current.responsible_person_id);
       if (recipients.size > 0) {
-        await supabase.from("notifications").insert(
-          [...recipients].map((id) => ({
-            organization_id: current.organization_id,
-            project_id: projectId,
-            recipient_user_id: id,
-            title: "Project re-opened",
-            body: `The project was moved from ${current.status} to ${status}. Reason: ${reason}`,
-            link: `/inspect/projects/${projectId}`,
-          }))
+        await Promise.all(
+          [...recipients].map((id) =>
+            createNotification(supabase, {
+              organizationId: current.organization_id,
+              projectId,
+              recipientUserId: id,
+              title: "Project re-opened",
+              body: `The project was moved from ${current.status} to ${status}. Reason: ${reason}`,
+              link: `/inspect/projects/${projectId}`,
+              inAppOnly: true,
+            })
+          )
         );
       }
     } catch {

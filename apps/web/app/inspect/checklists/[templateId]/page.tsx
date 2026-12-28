@@ -1,3 +1,5 @@
+import { GuideMarker } from "@/components/domain/guide-marker";
+import { checklistGuideStep } from "@/lib/guide/processes";
 import { PROJECT_PARTY_MEMBERS_TABLE } from "@/lib/projects/party-access-types";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -505,7 +507,7 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
     { fixAssignments, fixOptions },
   ] = await Promise.all([
     draft ? loadNumericValues(supabase, draft.id) : Promise.resolve(new Map<string, number>()),
-    draft && session.isJagsStaff ? unnotifiedNonBlockingLevels(supabase, itpItem.id, draft.id) : Promise.resolve([] as Awaited<ReturnType<typeof unnotifiedNonBlockingLevels>>),
+    draft ? unnotifiedNonBlockingLevels(supabase, itpItem.id, draft.id) : Promise.resolve([] as Awaited<ReturnType<typeof unnotifiedNonBlockingLevels>>),
     showAssign
       ? loadAssigneeOptions(supabase, { itpItemId: itpItem.id, projectId: project.id, organizationId: project.organization_id })
       : Promise.resolve([] as Awaited<ReturnType<typeof loadAssigneeOptions>>),
@@ -656,6 +658,13 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
           this whole page (layout included) for every viewer who had one open. The app only ever
           upserts answers (a filtered subscription gets no DELETE events), so the filter loses no
           event that changes this view. */}
+      {!draft && !archived && (
+        <GuideMarker
+          process="inspection"
+          step={checklistGuideStep({ needsConfirm: aiDraft, draft: false, allAnswered: false, hasEvidence: false })}
+          skip={aiDraft ? ["fix"] : ["confirm", "fix"]}
+        />
+      )}
       <RealtimeRefresh table="checklist_responses" filter={draft ? `inspection_record_id=eq.${draft.id}` : undefined} />
       {/* Was linking to the full ITP page — most people reach this checklist FROM the ITP's
           Checklists list, so "back" now returns there instead of the much heavier ITP detail page. */}
@@ -734,7 +743,7 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
 
       {!draft && canExecute && !archived && !itpApproved && (
         <p className="mt-6 rounded-md bg-off-white p-4 text-sm text-muted">
-          <T>This ITP is not approved yet, so inspections cannot start. Approve it on the</T>{" "}
+          <T>This ITP is not approved yet, so inspections cannot start. JAGS must approve it first on the</T>{" "}
           <Link href={`/inspect/itps/${itp.id}`} className="text-burgundy hover:underline"><T>ITP page</T></Link>.
         </p>
       )}
@@ -864,7 +873,14 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
             hasEvidencePhoto={hasEvidencePhoto}
             completeSlot={
               <>
-                {unnotifiedWitness.length > 0 && <WaiveNoticeForm inspectionRecordId={draft.id} labels={unnotifiedWitness} />}
+                {unnotifiedWitness.length > 0 &&
+                  (session.isJagsStaff ? (
+                    <WaiveNoticeForm inspectionRecordId={draft.id} labels={unnotifiedWitness} />
+                  ) : (
+                    <p role="status" className="rounded-md border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-ink">
+                      <T>These parties must be notified before you can complete:</T> {unnotifiedWitness.join(", ")}. <T>Ask JAGS staff to open the activity on the ITP and press Notify.</T>
+                    </p>
+                  ))}
                 <ConsistencyCheck templateId={template.id} inspectionRecordId={draft.id} />
                 <CompleteInspectionForm templateId={template.id} inspectionRecordId={draft.id} />
               </>

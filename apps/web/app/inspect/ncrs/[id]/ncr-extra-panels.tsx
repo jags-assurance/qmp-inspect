@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
+import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   editNcrDetailsAction,
   ensureNcrPunchItemAction,

@@ -1,3 +1,5 @@
+import { GuideMarker } from "@/components/domain/guide-marker";
+import { ncrGuideStep } from "@/lib/guide/processes";
 import { BreadcrumbTail } from "@/components/domain/breadcrumb-context";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -59,6 +61,17 @@ export default async function NcrDetailPage({ params, searchParams }: { params: 
 
   return (
     <div className="max-w-6xl">
+      {!isWithdrawn && (
+        <GuideMarker
+          process="ncr"
+          step={ncrGuideStep({
+            status: ncr.status,
+            assigned: Boolean(ncr.assigned_to),
+            actionSaved: Boolean(ncr.root_cause && ncr.corrective_action && ncr.preventive_action),
+            evidence: detail.evidenceTotal,
+          })}
+        />
+      )}
       <RealtimeRefresh table="ncrs" filter={`id=eq.${id}`} />
       {warning === "punch" && (
         <div role="alert" className="mt-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm text-ink">
@@ -180,6 +193,26 @@ export default async function NcrDetailPage({ params, searchParams }: { params: 
             )}
           </div>
 
+          <Section title={<T>Photo evidence</T>}>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {photos.map((photo) => (
+                <div key={photo.id}>
+                  <PhotoThumbnail url={photo.signedUrl} caption={photo.caption} />
+                  {photo.caption && <p className="mt-1 truncate text-xs text-muted">{photo.caption}</p>}
+                </div>
+              ))}
+              {photos.length === 0 && (
+                <p className="col-span-full text-sm text-muted"><T>No photos uploaded yet.</T></p>
+              )}
+            </div>
+            {canUploadEvidence && <NcrPhotoUpload ncrId={ncr.id} projectId={ncr.project_id} />}
+            {!canUploadEvidence && !isClosed && (
+              <p className="mt-3 text-xs text-muted">
+                {detail.capaLocked ? "Evidence is locked while the NCR awaits verification." : "Only the raiser, the assignee, the responsible party or JAGS staff can add evidence."}
+              </p>
+            )}
+          </Section>
+
           <Section title={<T>Corrective action close-out</T>}>
             <p className="mt-1 text-sm text-muted">
               {isClosed
@@ -275,25 +308,6 @@ export default async function NcrDetailPage({ params, searchParams }: { params: 
             </Link>
           </Section>
 
-          <Section title={<T>Photo evidence</T>}>
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              {photos.map((photo) => (
-                <div key={photo.id}>
-                  <PhotoThumbnail url={photo.signedUrl} caption={photo.caption} />
-                  {photo.caption && <p className="mt-1 truncate text-xs text-muted">{photo.caption}</p>}
-                </div>
-              ))}
-              {photos.length === 0 && (
-                <p className="col-span-full text-sm text-muted"><T>No photos uploaded yet.</T></p>
-              )}
-            </div>
-            {canUploadEvidence && <NcrPhotoUpload ncrId={ncr.id} projectId={ncr.project_id} />}
-            {!canUploadEvidence && !isClosed && (
-              <p className="mt-3 text-xs text-muted">
-                {detail.capaLocked ? "Evidence is locked while the NCR awaits verification." : "Only the raiser, the assignee, the responsible party or JAGS staff can add evidence."}
-              </p>
-            )}
-          </Section>
 
           <Section title={<T>Documents</T>}>
             <div className="mt-3">
