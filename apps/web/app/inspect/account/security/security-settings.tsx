@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { useState } from "react";
 import { useActionState } from "@/lib/hooks/use-action-state";
 import {
@@ -36,9 +37,9 @@ export function SecuritySettings({ verifiedFactorId }: { verifiedFactorId: strin
         {verifiedFactorId && (
           <form onSubmit={keepValuesSubmit_removeAction} className="mt-3">
             <input type="hidden" name="factor_id" value={verifiedFactorId} />
-            <Button type="submit" variant="outline" disabled={removing}>
+            <ConfirmSubmit ask={{ title: "Switch off two-step sign-in?", message: "Your account will then be protected by your password only.", confirmLabel: "Switch off" }} variant="outline" disabled={removing}>
               {removing ? "Switching off…" : "Switch off two-step sign-in"}
-            </Button>
+            </ConfirmSubmit>
           </form>
         )}
         {removeState.error && <p role="alert" className="mt-2 text-xs text-danger">{removeState.error}</p>}

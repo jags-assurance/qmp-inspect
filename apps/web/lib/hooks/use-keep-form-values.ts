@@ -16,9 +16,9 @@ export const announceFormSettled = (form: HTMLFormElement, ok: boolean) =>
 
 function hasOwnMessage(state: unknown): boolean {
   if (state === null || typeof state !== "object") return false;
-  const o = state as { message?: unknown; notice?: unknown; created?: unknown; saved?: unknown };
-  if (o.saved === true) return true;
-  const m = o.message ?? o.notice ?? o.created;
+  const o = state as { message?: unknown; notice?: unknown; created?: unknown; success?: unknown; approved?: unknown; saved?: unknown };
+  if (o.saved === true || typeof o.approved === "number") return true;
+  const m = o.message ?? o.notice ?? o.created ?? o.success;
   return typeof m === "string" && m.length > 0;
 }
 

@@ -1379,7 +1379,7 @@ export async function advanceItpStatusAction(
                 organizationId,
                 projectId: itp?.project_id ?? null,
                 recipientUserId: staffUser.id,
-                title: "ITP submitted for review",
+                title: "Please review an ITP",
                 body: `${itp?.itp_number} — ${itp?.title}`,
                 link: `/inspect/itps/${itpId}`,
               });

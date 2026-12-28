@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { useActionState } from "@/lib/hooks/use-action-state";
 import { updateInterventionLevelAction, deleteInterventionLevelAction, type InterventionLevelState } from "@/lib/intervention-levels/actions";
 import type { InterventionLevelTypeRow } from "@/lib/intervention-levels/types";
@@ -77,13 +78,13 @@ export function LevelRowForm({ level }: { level: InterventionLevelTypeRow }) {
 
       <form onSubmit={keepValuesSubmit1} className="mt-1.5">
         <input type="hidden" name="id" value={level.id} />
-        <Button
-          type="submit"
+        <ConfirmSubmit
+          ask={{ title: "Remove this sign-off level?", message: "It can no longer be chosen on new activities. A level still in use cannot be removed.", confirmLabel: "Remove level" }}
           disabled={deletePending}
           variant="link-danger" size="sm"
         >
           {deletePending ? "Removing…" : "Remove level"}
-        </Button>
+        </ConfirmSubmit>
       </form>
       {deleteState.error && <p role="alert" className="mt-1 text-sm text-danger">{deleteState.error}</p>}
     </div>

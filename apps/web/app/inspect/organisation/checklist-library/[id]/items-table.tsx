@@ -1,11 +1,11 @@
 "use client";
 
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { useActionState } from "@/lib/hooks/use-action-state";
 import { deleteLibraryItemAction, type LibraryItemFormState } from "@/lib/checklist-library/actions";
 import type { ChecklistLibraryItemRow } from "@/lib/checklist-library/types";
 import { Badge } from "@/components/ui/badge";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/ui/responsive-table";
-import { Button } from "@/components/ui/button";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
 
 const initialState: LibraryItemFormState = { error: null };
@@ -18,9 +18,9 @@ function DeleteItemButton({ templateId, itemId }: { templateId: string; itemId: 
     <form onSubmit={keepValuesSubmit}>
       <input type="hidden" name="template_id" value={templateId} />
       <input type="hidden" name="item_id" value={itemId} />
-      <Button type="submit" disabled={pending} variant="link-danger" size="sm">
+      <ConfirmSubmit ask={{ title: "Remove this item?", message: "It is removed from the library template. Checklists already in use do not change.", confirmLabel: "Remove" }} disabled={pending} variant="link-danger" size="sm">
         {pending ? "Removing…" : "Remove"}
-      </Button>
+      </ConfirmSubmit>
       {state.error && <p role="alert" className="text-xs text-danger">{state.error}</p>}
     </form>
   );

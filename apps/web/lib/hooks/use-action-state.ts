@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState as useReactActionState } from "react";
+import { useActionState as useReactActionState, useEffect, useRef } from "react";
 import { FORM_SAVED_EVENT } from "./use-keep-form-values";
 import { unstable_isUnrecognizedActionError, unstable_rethrow } from "next/navigation";
 
@@ -28,10 +28,21 @@ export function useActionState<State extends { error?: string | null }, Payload>
   action: (state: Awaited<State>, payload: Payload) => State | Promise<State>,
   initialState: Awaited<State>
 ): [state: Awaited<State>, dispatch: (payload: Payload) => void, isPending: boolean] {
+  // A save can replace the form that sent it (its card moves to another list, or its settings changed), and the
+  // form's own success message goes with it. Say "Saved" then, so a save never passes in silence.
+  const messageShownAt = useRef(0);
+  useEffect(
+    () => () => {
+      if (Date.now() - messageShownAt.current < 2000) window.dispatchEvent(new Event(FORM_SAVED_EVENT));
+    },
+    []
+  );
   return useReactActionState<State, Payload>(async (previous, payload) => {
     try {
       const result = await action(previous, payload);
-      if (isPlainSuccess(result, previous)) window.dispatchEvent(new Event(FORM_SAVED_EVENT));
+      const plain = isPlainSuccess(result, previous);
+      if (plain) window.dispatchEvent(new Event(FORM_SAVED_EVENT));
+      messageShownAt.current = !plain && result && !result.error && result !== previous && !("cancelled" in result) ? Date.now() : 0;
       return result;
     } catch (err) {
       unstable_rethrow(err);

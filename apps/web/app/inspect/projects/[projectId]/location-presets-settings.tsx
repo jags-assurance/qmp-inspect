@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { useState } from "react";
 import { useActionState } from "@/lib/hooks/use-action-state";
 import { useAvailability } from "@/lib/hooks/use-availability";
@@ -105,9 +106,9 @@ function PresetPill({
         <input type="hidden" name="project_id" value={projectId} />
         <input type="hidden" name="preset_id" value={presetId} />
         <span>{name}</span>
-        <button type="submit" disabled={pending} aria-label={`Remove ${name}`} className="text-muted hover:text-danger disabled:opacity-50">
+        <ConfirmSubmit ask={{ title: `Remove ${name}?`, message: "It can no longer be picked when an inspection starts. Past inspections keep it.", confirmLabel: "Remove" }} disabled={pending} aria-label={`Remove ${name}`} variant="link-danger" size="sm">
           ×
-        </button>
+        </ConfirmSubmit>
       </form>
       {state.error && <p role="alert" className="text-xs text-danger">{state.error}</p>}
     </li>

@@ -277,7 +277,7 @@ export async function startReviewChainForItp(
         organizationId: itp.projects.organization_id,
         projectId,
         recipientUserId: first.reviewerUserId,
-        title: "Your review is needed",
+        title: "Please review an ITP",
         body: `${itp.itp_number} — ${itp.title} (step 1 of ${chain.length})`,
         link: `/inspect/itps/${itpId}`,
       });

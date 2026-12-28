@@ -232,7 +232,7 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
                   <p className="text-xs uppercase tracking-wide text-white/70"><T>Handover Certificate</T></p>
                   <h2 className="doc-id text-xl font-semibold">{cert.certificate_number}</h2>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 rounded-full empty:hidden [&>span]:bg-surface">
                   {cert.superseded_at && <Badge tone="neutral"><T>Superseded</T></Badge>}
                   {cert.rejected_at && <Badge tone="danger"><T>Rejected</T></Badge>}
                   {cert.is_conditional && <Badge tone="warning"><T>Conditional</T></Badge>}

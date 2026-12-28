@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { useActionState } from "@/lib/hooks/use-action-state";
 import { renameOrganizationAction, setOrganizationActiveAction, type OrganizationLifecycleState } from "@/lib/organizations/actions";
 import { FormMessage } from "@/components/ui/form-message";
@@ -37,9 +38,15 @@ export function OrganizationLifecycleControl({ organizationId, name, isActive }:
             <input name="reason" required maxLength={500} autoComplete="off" className="mt-1 block min-h-9 w-64 rounded-md border border-border bg-surface px-2 py-1 text-sm" />
           </label>
         )}
-        <Button type="submit" disabled={toggling} variant="outline" size="sm">
-          {toggling ? "Saving…" : isActive ? "Deactivate" : "Reactivate"}
-        </Button>
+        {isActive ? (
+          <ConfirmSubmit ask={{ title: `Deactivate ${name}?`, message: "All its projects become read-only until you reactivate it. Nothing is deleted.", confirmLabel: "Deactivate" }} disabled={toggling} variant="outline" size="sm">
+            {toggling ? "Saving…" : "Deactivate"}
+          </ConfirmSubmit>
+        ) : (
+          <Button type="submit" disabled={toggling} variant="outline" size="sm">
+            {toggling ? "Saving…" : "Reactivate"}
+          </Button>
+        )}
         <p className="basis-full text-xs text-muted">
           {isActive ? (
             <Tx>Deactivating hides the organisation from pickers and makes its projects read-only. Nothing is deleted; reactivate any time.</Tx>

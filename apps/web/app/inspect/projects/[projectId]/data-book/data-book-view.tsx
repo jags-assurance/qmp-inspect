@@ -381,7 +381,15 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
 
       {latest?.status === "issued" && !projectCompleted && (
         <div className="mt-3 rounded-md border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-ink" role="status">
-          <T>This project was re-opened after Data Book</T> {latest.book_number} <T>was issued (</T>{statusText}<T>). The issued handover still stands as it was certified; start a new revision when the re-opened work is finished.</T>
+          {latest.override_open_punch_items ? (
+            <>
+              <T>Data Book</T> {latest.book_number} <T>was issued as a Conditional Handover, and the project is not Completed (</T>{statusText}<T>). The issued handover still stands; start a new revision when the remaining work is finished.</T>
+            </>
+          ) : (
+            <>
+              <T>This project was re-opened after Data Book</T> {latest.book_number} <T>was issued (</T>{statusText}<T>). The issued handover still stands as it was certified; start a new revision when the re-opened work is finished.</T>
+            </>
+          )}
         </div>
       )}
 

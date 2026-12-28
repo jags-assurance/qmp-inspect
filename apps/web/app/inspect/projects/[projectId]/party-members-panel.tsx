@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { useState } from "react";
 import { useActionState } from "@/lib/hooks/use-action-state";
 import {
@@ -170,9 +171,9 @@ function RemoveMemberButton({ memberId }: { memberId: string }) {
   return (
     <form onSubmit={keepValuesSubmit}>
       <input type="hidden" name="member_id" value={memberId} />
-      <Button type="submit" disabled={pending} variant="link-danger">
+      <ConfirmSubmit ask={{ title: "Remove this person?", message: "They can no longer act for this party on the project.", confirmLabel: "Remove" }} disabled={pending} variant="link-danger">
         {pending ? "Removing…" : "Remove"}
-      </Button>
+      </ConfirmSubmit>
       {state.error && <span className="ms-1 text-danger">{state.error}</span>}
     </form>
   );

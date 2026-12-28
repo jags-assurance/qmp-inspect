@@ -113,7 +113,7 @@ export async function setClientAcceptanceRequiredAction(_prev: ClientAcceptanceS
           organizationId: cur.projects.organization_id,
           projectId: cur.project_id,
           recipientUserId,
-          title: "Client acceptance required",
+          title: "Please accept or reject an NCR disposition",
           body: `${cur.ncr_number}: please review the disposition and accept or reject it.`,
           link: `/inspect/ncrs/${ncrId}`,
         });

@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { useState } from "react";
 import { useActionState } from "@/lib/hooks/use-action-state";
 import { Badge } from "@/components/ui/badge";
@@ -121,9 +122,9 @@ function MemberRow({
             <form onSubmit={keepValuesSubmit2} className="inline">
               <input type="hidden" name="client_team_id" value={clientTeamId} />
               <input type="hidden" name="user_id" value={member.userId} />
-              <Button type="submit" disabled={removePending} variant="link-danger" size="sm">
+              <ConfirmSubmit ask={{ title: `Remove ${member.fullName} from this team?`, message: "They lose the access this team gives them. You can add them again later.", confirmLabel: "Remove" }} disabled={removePending} variant="link-danger" size="sm">
                 <Tx>Remove</Tx>
-              </Button>
+              </ConfirmSubmit>
             </form>
           </>
         )}
@@ -230,9 +231,9 @@ function AssignedProjectRow({
         <form onSubmit={keepValuesSubmit5} className="inline">
           <input type="hidden" name="client_team_id" value={clientTeamId} />
           <input type="hidden" name="project_id" value={project.projectId} />
-          <Button type="submit" disabled={pending} variant="link-danger" size="sm">
+          <ConfirmSubmit ask={{ title: `Unassign this team from ${project.name}?`, message: "Its members lose the access to this project that the team gives them.", confirmLabel: "Unassign" }} disabled={pending} variant="link-danger" size="sm">
             <Tx>Unassign</Tx>
-          </Button>
+          </ConfirmSubmit>
         </form>
       )}
       {state.error && <span className="ms-2 text-xs text-danger">{state.error}</span>}

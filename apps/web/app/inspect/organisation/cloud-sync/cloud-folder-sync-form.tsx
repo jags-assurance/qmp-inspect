@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   saveCloudFolderSyncConfigAction,
@@ -73,9 +74,9 @@ export function CloudFolderSyncForm({
       {folderReference && (
         <form onSubmit={keepValuesSubmit_clearAction}>
           <input type="hidden" name="organization_id" value={organizationId} />
-          <Button type="submit" variant="outline" disabled={clearPending}>
+          <ConfirmSubmit ask={{ title: "Clear this folder link?", message: "New files stop syncing from this folder. Files already in the vault stay.", confirmLabel: "Clear" }} variant="outline" disabled={clearPending}>
             {clearPending ? "Clearing…" : "Clear"}
-          </Button>
+          </ConfirmSubmit>
         </form>
       )}
       {clearState.error && <p role="alert" className="text-sm text-danger">{clearState.error}</p>}

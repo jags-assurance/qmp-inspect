@@ -431,7 +431,7 @@ export async function approveReviewStepAction(_prev: ApproveReviewStepState, for
           organizationId: itp.projects.organization_id,
           projectId: itp.project_id,
           recipientUserId: next.reviewer_user_id,
-          title: "Your review is needed",
+          title: "Please review an ITP",
           body: `${itp.itp_number} — ${itp.title} (step ${next.sort_order + 1} of ${(steps ?? []).length})`,
           link: `/inspect/itps/${itpId}`,
         });
@@ -503,7 +503,7 @@ export async function reassignReviewStepAction(_prev: ReassignReviewStepState, f
         organizationId: itp.projects.organization_id,
         projectId: itp.project_id,
         recipientUserId: newReviewerUserId,
-        title: "Your review is needed",
+        title: "Please review an ITP",
         body: `${itp.itp_number} — ${itp.title}`,
         link: `/inspect/itps/${itpId}`,
       });

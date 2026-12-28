@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { useActionState } from "@/lib/hooks/use-action-state";
 import {
   accountLifecycleByEmailAction,
@@ -68,9 +69,9 @@ export function OffboardByEmailForm() {
             className="mt-1 block min-h-11 w-64 rounded-md border border-border bg-surface px-3 py-2 text-sm"
           />
         </label>
-        <Button type="submit" name="intent" value="deactivate" disabled={pending} variant="outline">
+        <ConfirmSubmit ask={{ title: "Deactivate this account?", message: "The person is signed out and loses all access. You can reactivate the account later.", confirmLabel: "Deactivate" }} name="intent" value="deactivate" disabled={pending} variant="outline">
           {pending ? "Working…" : "Deactivate"}
-        </Button>
+        </ConfirmSubmit>
         <Button type="submit" name="intent" value="reactivate" disabled={pending} variant="outline">
           <Tx>Reactivate</Tx>
         </Button>

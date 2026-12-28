@@ -130,7 +130,7 @@ export async function requestCorrectionAction(_prev: CorrectionRequestState, for
         organizationId,
         projectId,
         recipientUserId,
-        title: "Correction requested",
+        title: "Please decide on a correction request",
         body: `${session.fullName ?? "A user"} asked for a correction to ${label}: ${reason}`.slice(0, 300),
         link,
       });
