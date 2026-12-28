@@ -17,6 +17,7 @@ import { Section } from "@/components/ui/section";
 import { StatTile, StatGrid } from "@/components/ui/stat-tile";
 import { FilterBar } from "@/components/ui/toolbar";
 import { EmptyState } from "@/components/ui/empty-state";
+import { loaded } from "@/lib/errors/load-error";
 
 export const maxDuration = 300;
 
@@ -40,12 +41,12 @@ export default async function VaultPage({
   const supabase = await createSupabaseServerClient();
 
   const loadFolders = (id: string) =>
-    supabase
+    loaded(supabase
       .from(VAULT_FOLDERS_TABLE)
       .select("id, project_id, folder_key, name, created_at")
       .eq("project_id", id)
       .order("folder_key")
-      .returns<VaultFolderRow[]>();
+      .returns<VaultFolderRow[]>(), "the vault folders");
   // A Self-Managed / Client-Managed organisation manages its own categories.
   const loadCanManageCategories = async (id: string) => {
     if (isAdminStaff(session)) return true;
@@ -61,12 +62,12 @@ export default async function VaultPage({
 
   // A project already chosen (link or header picker) loads beside the picker list instead of after it.
   const [{ data: projects }, preselected] = await Promise.all([
-    supabase
+    loaded(supabase
       .from("projects")
       .select("id, project_number, name")
       .order("created_at", { ascending: false })
       .limit(500) // picker options only; a portfolio beyond this uses ?project=
-      .returns<ProjectOption[]>(),
+      .returns<ProjectOption[]>(), "the projects"),
     projectId ? loadSelected(projectId) : null,
   ]);
 

@@ -18,6 +18,7 @@ import { parseDateRange, dateRangeToFromIso } from "@/lib/dates/date-range";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
 import { Button } from "@/components/ui/button";
+import { loaded, loadError } from "@/lib/errors/load-error";
 
 const EVENT_DOT_TONE: Record<ActivityEvent["kind"], string> = {
   itp_created: "bg-info",
@@ -120,7 +121,7 @@ export async function ActivityView({
   const dateRange = parseDateRange(range);
   const fromIso = dateRangeToFromIso(dateRange);
 
-  const { data: project } = await supabase
+  const { data: project } = await loaded(supabase
     .from("projects")
     .select("id, project_number, name, organization_id, organizations(name)")
     .eq("id", projectId)
@@ -130,7 +131,7 @@ export async function ActivityView({
       name: string;
       organization_id: string;
       organizations: { name: string } | null;
-    }>();
+    }>(), "this project");
 
   if (!project) notFound();
 
@@ -204,7 +205,7 @@ export async function ActivityView({
 
   // A failed read must not look like "no activity recorded" (the Sign-offs filter sometimes showed nothing).
   const firstReadError = [inspectionsError, ncrsError, itpsError, standaloneAssignmentsError, dataBooksError, punchItemsError, vaultFoldersError].find(Boolean);
-  if (firstReadError) throw new Error(`Could not load the activity feed: ${firstReadError.message}`);
+  if (firstReadError) throw loadError("the activity feed", { error: firstReadError });
 
   const itpIds = (itps ?? []).map((itp) => itp.id);
 
@@ -215,7 +216,7 @@ export async function ActivityView({
       .select("id")
       .in("itp_id", itpIds)
       .returns<{ id: string }[]>();
-    if (sectionsError) throw new Error(`Could not load the activity feed: ${sectionsError.message}`);
+    if (sectionsError) throw loadError("the activity feed", { error: sectionsError });
     const sectionIds = (sections ?? []).map((s) => s.id);
 
     if (sectionIds.length > 0) {
@@ -224,7 +225,7 @@ export async function ActivityView({
         .select("id, activity")
         .in("section_id", sectionIds)
         .returns<{ id: string; activity: string }[]>();
-      if (itemsError) throw new Error(`Could not load the activity feed: ${itemsError.message}`);
+      if (itemsError) throw loadError("the activity feed", { error: itemsError });
       const activityByItemId = new Map((items ?? []).map((i) => [i.id, i.activity]));
       const itemIds = [...activityByItemId.keys()];
 
@@ -247,7 +248,7 @@ export async function ActivityView({
               proceeded_at: string | null;
             }[]
           >();
-        if (signoffsError) throw new Error(`Could not load the activity feed: ${signoffsError.message}`);
+        if (signoffsError) throw loadError("the activity feed", { error: signoffsError });
         const rows = signoffs ?? [];
 
         const partyIds = [...new Set(rows.map((r) => r.project_party_id))];

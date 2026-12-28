@@ -5,6 +5,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { Watchlist } from "@/components/ui/watchlist";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
+import { loadError } from "@/lib/errors/load-error";
 
 export interface OverdueHoldPointItem {
   id: string;
@@ -32,7 +33,7 @@ export const getOverdueHoldPoints = cache(async (): Promise<OverdueHoldPointItem
   // used for acknowledge_handover().
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (supabase.rpc as any)("overdue_hold_points");
-  if (error) throw new Error(`Could not load overdue hold points: ${error.message}`);
+  if (error) throw loadError("overdue hold points", { error: error });
   return (
     (data ?? []) as {
       id: string;

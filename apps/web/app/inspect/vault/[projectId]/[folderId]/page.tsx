@@ -29,6 +29,7 @@ import { VaultDocumentView } from "../document/[documentId]/vault-document-view"
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
 import { buttonVariants } from "@/components/ui/button";
+import { loaded } from "@/lib/errors/load-error";
 
 // Newest documents (revisions included) loaded per page; documents awaiting review are always loaded.
 const VAULT_DOC_LIMITS: ListLimitOptions = { defaultLimit: 100, step: 100, max: 1000 };
@@ -68,13 +69,13 @@ export default async function VaultFolderPage({
   // The permission check and the folder row are independent, so they run together.
   const [canApprove, { data: folder }] = await Promise.all([
     isAdminStaff(session) ? Promise.resolve(true) : hasPermission(session.userId, "approve_vault_document", projectId),
-    supabase
+    loaded(supabase
       .from(VAULT_FOLDERS_TABLE)
       .select("id, project_id, folder_key, name, created_at")
       .eq("id", folderId)
       .eq("project_id", projectId)
       .maybeSingle()
-      .returns<VaultFolderRow | null>(),
+      .returns<VaultFolderRow | null>(), "this folder"),
   ]);
 
   if (!folder) notFound();

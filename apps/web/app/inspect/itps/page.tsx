@@ -25,6 +25,7 @@ import { ACTIVITY_SIGNOFF_PROGRESS_TABLE } from "@/lib/signoff/db-types";
 import { getTranslator } from "@/lib/i18n/server";
 import { withActiveProject } from "@/lib/projects/active-project";
 import { getActiveProjectId } from "@/lib/projects/active-project-server";
+import { classifyLoadFailure, loadError } from "@/lib/errors/load-error";
 
 export default async function ItpsPage({
   searchParams,
@@ -98,7 +99,7 @@ export default async function ItpsPage({
       : Promise.resolve({ data: null as { section_id: string; itp_sections: { itp_id: string } | null }[] | null, error: null }),
   ]);
   // A failed read must surface (error boundary), never render as an empty register.
-  if (taggedError) throw new Error(`Failed to load discipline filter: ${taggedError.message}`);
+  if (taggedError) throw loadError("discipline filter", { error: taggedError });
 
   let itpIdFilter: string[] | null = null;
   if (disciplineId) {
@@ -143,7 +144,7 @@ export default async function ItpsPage({
         .or(`name.ilike.%${sq}%,project_number.ilike.%${sq}%`)
         .limit(200)
         .returns<{ id: string }[]>();
-      if (projectSearchError) throw new Error(`Failed to search projects: ${projectSearchError.message}`);
+      if (projectSearchError) throw loadError("projects", { error: projectSearchError });
       const projectIds = (projectMatches ?? []).map((p) => p.id);
       const orClause = [`itp_number.ilike.%${sq}%`, `title.ilike.%${sq}%`, ...(projectIds.length ? [`project_id.in.(${projectIds.join(",")})`] : [])].join(",");
       countQuery = countQuery.or(orClause);
@@ -160,7 +161,7 @@ export default async function ItpsPage({
   const orderedQuery = byCompletion
     ? tableQuery.order("created_at", { ascending: false }).limit(COMPLETION_SORT_CAP)
     : tableQuery.order(orderCol, { ascending: sort !== "" }).range(offset, offset + ITP_TABLE_PAGE_SIZE - 1);
-  const [{ count: totalCount, error: countError }, { data: itpRows, error: rowsError }, statusCounts] = await Promise.all([
+  const [{ count: totalCount, error: countError, status: countStatus }, { data: itpRows, error: rowsError }, statusCounts] = await Promise.all([
     countQuery,
     orderedQuery.returns<ItpRow[]>(),
     Promise.all(
@@ -169,19 +170,21 @@ export default async function ItpsPage({
         if (itpIdFilter) c = itpIdFilter.length === 0 ? c.eq("id", "00000000-0000-0000-0000-000000000000") : c.in("id", itpIdFilter);
         if (projectId) c = c.eq("project_id", projectId);
         if (phase) c = c.eq("phase", phase);
+        // A chip without its number is better than no register at all.
         const { count, error } = await c;
-        if (error) throw new Error(`Failed to count ${st} ITPs: ${error.message}`);
-        return [st, count ?? 0] as const;
+        if (error) console.error(`[itps] ${st} count failed:`, error.code ?? "", error.message);
+        return [st, error ? undefined : (count ?? 0)] as const;
       })
     ),
   ]);
-  if (countError) throw new Error(`Failed to count ITPs: ${countError.message}`);
-  if (rowsError) throw new Error(`Failed to load ITPs: ${rowsError.message}`);
+  if (countError) throw loadError("ITPs count", { error: countError, status: countStatus });
+  if (rowsError) throw loadError("ITPs", { error: rowsError });
 
   // Activity sign-off progress: ONE batched read of the sign-off rows for all ITPs in play (paged
   // only to stay under the API row cap), grouped per ITP and reduced by the shared helper that
   // mirrors the ITP detail page's rule (an activity is done only when every party row is signed off).
   const candidateIds = (itpRows ?? []).map((r) => r.id);
+  let progressFailed = false;
   const rowsByItp = new Map<string, { itp_item_id: string; status: string }[]>();
   if (candidateIds.length > 0) {
     const PAGE = 1000;
@@ -193,7 +196,13 @@ export default async function ItpsPage({
         .order("id")
         .range(from, from + PAGE - 1)
         .returns<{ itp_item_id: string; status: string; itp_items: { itp_sections: { itp_id: string } } | null }[]>();
-      if (soError) throw new Error(`Failed to load sign-off progress: ${soError.message}`);
+      if (soError) {
+        // Only the progress column depends on this: show the register and say the figures are missing.
+        if (!classifyLoadFailure({ error: soError })) throw loadError("the sign-off progress", { error: soError });
+        console.error("[itps] sign-off progress failed:", soError.code ?? "", soError.message);
+        progressFailed = true;
+        break;
+      }
       for (const row of so ?? []) {
         const id = row.itp_items?.itp_sections?.itp_id;
         if (!id) continue;
@@ -243,8 +252,8 @@ export default async function ItpsPage({
 
   const activeFilterCount = [disciplineId, phase, sort].filter(Boolean).length;
   const chips = [
-    { val: "", label: tl("All"), n: statusCounts.reduce((acc, [, n]) => acc + n, 0) },
-    ...STATUSES.map((st) => ({ val: st as string, label: ITP_STATUS_LABEL[st], n: statusCounts.find(([k]) => k === st)?.[1] ?? 0 })),
+    { val: "", label: tl("All"), n: statusCounts.some(([, n]) => n === undefined) ? undefined : statusCounts.reduce((acc, [, n]) => acc + (n ?? 0), 0) },
+    ...STATUSES.map((st) => ({ val: st as string, label: ITP_STATUS_LABEL[st], n: statusCounts.find(([k]) => k === st)?.[1] })),
   ].map(({ val, label, n }) => {
     const p = new URLSearchParams(backParams);
     p.delete("page");
@@ -352,7 +361,7 @@ export default async function ItpsPage({
             </Link>
           ) : undefined
         }
-        list={<ItpsTable rows={itps} totalCount={totalCount ?? 0} />}
+        list={<ItpsTable rows={progressFailed ? itps.map((r) => ({ ...r, progress: null })) : itps} totalCount={totalCount ?? 0} />}
         detail={
           itp ? (
             <>

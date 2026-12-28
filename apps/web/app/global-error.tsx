@@ -7,7 +7,7 @@ import { Tx } from "@/components/domain/tx";
 // Catches an error thrown in the root layout itself (or by something it mounts), where app/error.tsx
 // cannot render. Must define its own <html>/<body>, and uses inline styles because the app's
 // stylesheet may be the thing that failed.
-export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     reportClientError(error);
   }, [error]);
@@ -29,7 +29,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
           )}
           <button
             type="button"
-            onClick={() => reset()}
+            onClick={() => retry()}
             style={{ minHeight: 44, padding: "0 20px", background: "#6b1e2c", color: "#fff", border: 0, borderRadius: 6, fontSize: 14, cursor: "pointer" }}
           >
             <Tx>Try again</Tx>

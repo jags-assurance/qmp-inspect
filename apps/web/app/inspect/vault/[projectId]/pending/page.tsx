@@ -9,6 +9,7 @@ import { VAULT_DOCUMENT_APPROVERS_TABLE } from "@/lib/vault/approval-types";
 import { vaultDocKind, vaultFileType } from "@/lib/vault/doc-kind";
 import { VaultDocumentsTable, type VaultDocumentTableRow } from "../[folderId]/vault-documents-table";
 import { T } from "@/components/domain/t";
+import { loaded } from "@/lib/errors/load-error";
 
 interface PendingDoc {
   id: string;
@@ -33,22 +34,22 @@ export default async function VaultPendingApprovalsPage({ params }: { params: Pr
 
   const canApprove = isAdminStaff(session) || (await hasPermission(session.userId, "approve_vault_document", projectId));
 
-  const { data: folders } = await supabase
+  const { data: folders } = await loaded(supabase
     .from(VAULT_FOLDERS_TABLE)
     .select("id, name")
     .eq("project_id", projectId)
-    .returns<{ id: string; name: string }[]>();
+    .returns<{ id: string; name: string }[]>(), "the vault folders");
   const folderIds = (folders ?? []).map((f) => f.id);
   const folderName = new Map((folders ?? []).map((f) => [f.id, f.name] as const));
 
   const { data: docs } = folderIds.length
-    ? await supabase
+    ? await loaded(supabase
         .from(VAULT_DOCUMENTS_TABLE)
         .select("id, folder_id, title, document_number, document_reference, revision, document_date, status, created_at, storage_path, uploaded_by, users!uploaded_by(full_name)")
         .in("folder_id", folderIds)
         .eq("status", "for_review")
         .order("created_at", { ascending: true })
-        .returns<PendingDoc[]>()
+        .returns<PendingDoc[]>(), "the documents waiting for review")
     : { data: [] as PendingDoc[] };
 
   const ids = (docs ?? []).map((d) => d.id);

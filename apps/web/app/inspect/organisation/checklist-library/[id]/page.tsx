@@ -16,6 +16,7 @@ import { PageGuide } from "@/components/domain/page-guide";
 import { SettingsBackLink } from "@/app/inspect/settings/settings-back-link";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
+import { loaded } from "@/lib/errors/load-error";
 
 /**
  * R46: staff get the full builder (edit details incl. client scope, add/import/export items).
@@ -31,20 +32,20 @@ export default async function ChecklistLibraryTemplateDetailPage({ params }: { p
 
   const supabase = await createSupabaseServerClient();
 
-  const { data: template } = await supabase
+  const { data: template } = await loaded(supabase
     .from(CHECKLIST_LIBRARY_TEMPLATES_TABLE)
     .select("id, title, description, discipline_id, organization_id, master_disciplines(name), organizations(name)")
     .eq("id", id)
-    .maybeSingle<ChecklistLibraryTemplateRow & { master_disciplines: { name: string } | null; organizations: { name: string } | null }>();
+    .maybeSingle<ChecklistLibraryTemplateRow & { master_disciplines: { name: string } | null; organizations: { name: string } | null }>(), "this checklist template");
 
   if (!template) notFound();
 
-  const { data: items } = await supabase
+  const { data: items } = await loaded(supabase
     .from(CHECKLIST_LIBRARY_ITEMS_TABLE)
     .select("id, library_template_id, item_number, description, acceptance_criteria, evidence_type, is_mandatory, sort_order")
     .eq("library_template_id", id)
     .order("sort_order")
-    .returns<ChecklistLibraryItemRow[]>();
+    .returns<ChecklistLibraryItemRow[]>(), "the checklist items");
 
   const [{ data: disciplines }, { data: organizations }] = session.isJagsStaff
     ? await Promise.all([

@@ -31,6 +31,7 @@ import { PageGuide } from "@/components/domain/page-guide";
 import { T } from "@/components/domain/t";
 import { MoreDetails } from "@/components/domain/more-details";
 import { getTranslator } from "@/lib/i18n/server";
+import { loaded } from "@/lib/errors/load-error";
 
 export const maxDuration = 300;
 
@@ -77,10 +78,10 @@ export default async function StandaloneAssignmentDetailPage({
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
 
-  const { data: assignment } = await untypedFrom(supabase, "standalone_assignments")
+  const { data: assignment } = await loaded(untypedFrom(supabase, "standalone_assignments")
     .select("*, projects(id, name, organizations(name))")
     .eq("id", id)
-    .maybeSingle<AssignmentDetail>();
+    .maybeSingle<AssignmentDetail>(), "this inspection");
 
   if (!assignment) notFound();
 

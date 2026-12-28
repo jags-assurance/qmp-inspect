@@ -9,6 +9,7 @@ import { RevisionCompare, type CompareRevisionRow } from "./revision-compare";
 import { PageGuide } from "@/components/domain/page-guide";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
+import { loaded } from "@/lib/errors/load-error";
 
 interface DocumentRow {
   id: string;
@@ -50,22 +51,22 @@ export default async function VaultRevisionComparePage({
   const { projectId, documentId } = await params;
   const supabase = await createSupabaseServerClient();
 
-  const { data: document } = await supabase
+  const { data: document } = await loaded(supabase
     .from(VAULT_DOCUMENTS_TABLE)
     .select("id, folder_id, title, document_number, document_reference, revision")
     .eq("id", documentId)
     .maybeSingle()
-    .returns<DocumentRow | null>();
+    .returns<DocumentRow | null>(), "this document");
 
   if (!document) notFound();
 
-  const { data: folder } = await supabase
+  const { data: folder } = await loaded(supabase
     .from(VAULT_FOLDERS_TABLE)
     .select("id, project_id, folder_key, name, created_at")
     .eq("id", document.folder_id)
     .eq("project_id", projectId)
     .maybeSingle()
-    .returns<VaultFolderRow | null>();
+    .returns<VaultFolderRow | null>(), "this folder");
 
   if (!folder) notFound();
 

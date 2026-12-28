@@ -14,6 +14,7 @@ import { ResponsiveTable, type ResponsiveColumn } from "@/components/ui/responsi
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { loaded } from "@/lib/errors/load-error";
 
 interface ProjectSummary {
   id: string;
@@ -74,11 +75,11 @@ export async function AuditLogView({
 
   const supabase = await createSupabaseServerClient();
 
-  const { data: project } = await supabase
+  const { data: project } = await loaded(supabase
     .from("projects")
     .select("id, project_number, name, organizations(name)")
     .eq("id", projectId)
-    .maybeSingle<ProjectSummary>();
+    .maybeSingle<ProjectSummary>(), "this project");
 
   if (!project) notFound();
 
@@ -95,7 +96,7 @@ export async function AuditLogView({
   if (filters.cat) query = query.eq("entity_type", filters.cat);
   if (filters.actor) query = query.eq("actor_id", filters.actor);
 
-  const { data: fetched } = await query.returns<AuditLogListRow[]>();
+  const { data: fetched } = await loaded(query.returns<AuditLogListRow[]>(), "the audit log");
   const hasMore = (fetched ?? []).length > limit;
   const events = (fetched ?? []).slice(0, limit);
 

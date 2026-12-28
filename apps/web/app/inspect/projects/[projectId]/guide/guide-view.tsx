@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { Badge } from "@/components/ui/badge";
 import { Disclosure } from "@/components/ui/disclosure";
 import { buttonVariants } from "@/components/ui/button";
+import { loaded } from "@/lib/errors/load-error";
 
 const PARTY_TYPE_LABEL: Record<string, string> = {
   client: "Client",
@@ -89,7 +90,7 @@ export async function GuideView({ projectId, embedded = false }: { projectId: st
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
 
-  const { data: project } = await supabase
+  const { data: project } = await loaded(supabase
     .from("projects")
     .select("id, project_number, name, site_location, country, contract_number, status, organization_id, organizations(name)")
     .eq("id", projectId)
@@ -103,7 +104,7 @@ export async function GuideView({ projectId, embedded = false }: { projectId: st
       status: string;
       organization_id: string;
       organizations: { name: string } | null;
-    }>();
+    }>(), "this project");
 
   if (!project) notFound();
 
@@ -114,8 +115,8 @@ export async function GuideView({ projectId, embedded = false }: { projectId: st
       .eq("project_id", projectId)
       .order("party_type")
       .returns<{ id: string; party_type: string; name: string; user_id: string | null; is_active: boolean }[]>(),
-    supabase.from("itps").select("id, status, applicable_standard").eq("project_id", projectId).returns<{ id: string; status: string; applicable_standard: string | null }[]>(),
-    supabase.from("ncrs").select("id, status").eq("project_id", projectId).returns<{ id: string; status: string }[]>(),
+    loaded(supabase.from("itps").select("id, status, applicable_standard").eq("project_id", projectId).returns<{ id: string; status: string; applicable_standard: string | null }[]>(), "the project ITPs"),
+    loaded(supabase.from("ncrs").select("id, status").eq("project_id", projectId).returns<{ id: string; status: string }[]>(), "the project NCRs"),
     supabase.from("punch_list_items").select("id", { count: "exact", head: true }).eq("project_id", projectId).neq("status", "closed"),
     supabase.from("punch_list_items").select("id", { count: "exact", head: true }).eq("project_id", projectId).eq("status", "closed"),
   ]);

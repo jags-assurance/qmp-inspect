@@ -21,6 +21,7 @@ import { ItpsTabView, NcrsTabView } from "./workspace/project-record-lists";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { countOpenNcrs, countPunchByStatus } from "@/lib/projects/open-counts";
 import { WorkspaceSkeleton, WorkspaceTabs, type WorkspaceTab, type WorkspaceTabKey } from "./workspace/workspace-tabs";
+import { loaded } from "@/lib/errors/load-error";
 
 export const maxDuration = 300;
 
@@ -56,7 +57,7 @@ export default async function ProjectWorkspacePage({
   // row queries (ncrs.severity, punch.status — open rows only) instead of three head counts, and the
   // numbers are handed to the overview so it does not count the same rows again.
   const [{ data: project }, openNcrRows, openPunchRows] = await Promise.all([
-    supabase
+    loaded(supabase
       .from("projects")
       .select("id, project_number, name, status, site_location, country, organizations(name)")
       .eq("id", projectId)
@@ -68,7 +69,7 @@ export default async function ProjectWorkspacePage({
         site_location: string | null;
         country: string | null;
         organizations: { name: string } | null;
-      }>(),
+      }>(), "this project"),
     fetchAll<{ id: string; severity: string }>((from, to) =>
       supabase
         .from("ncrs" as never)

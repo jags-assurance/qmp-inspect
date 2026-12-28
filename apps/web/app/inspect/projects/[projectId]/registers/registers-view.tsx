@@ -37,6 +37,7 @@ import { describeListWindow, hrefWithLimit, type ListLimitOptions } from "@/lib/
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
 import { Disclosure } from "@/components/ui/disclosure";
+import { loaded } from "@/lib/errors/load-error";
 
 // The three extract*Action/addExtracted*RowsAction pairs are typed against their own specific row
 // shapes (ExtractedCalibrationRow, etc.) for type safety inside lib/registers/actions.ts, but
@@ -73,11 +74,11 @@ export async function RegistersView({
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
 
-  const { data: project } = await supabase
+  const { data: project } = await loaded(supabase
     .from("projects")
     .select("id, name, project_number, organization_id, organizations(name)")
     .eq("id", projectId)
-    .maybeSingle<{ id: string; name: string; project_number: string; organization_id: string; organizations: { name: string } | null }>();
+    .maybeSingle<{ id: string; name: string; project_number: string; organization_id: string; organizations: { name: string } | null }>(), "this project");
 
   if (!project) notFound();
 

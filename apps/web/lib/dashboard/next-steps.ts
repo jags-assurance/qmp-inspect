@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ACTIVITY_SIGNOFF_PROGRESS_TABLE, type SignoffStatus } from "@/lib/signoff/db-types";
 import { INTERVENTION_LEVEL_TYPES_TABLE } from "@/lib/intervention-levels/types";
 import { buildActivityFlow, flowPosition, type FlowLevel, type StageState } from "@/lib/itps/flow";
+import { loadError } from "@/lib/errors/load-error";
 
 /**
  * "Your next steps" for a dashboard: the few activities where it is this person's turn (or, for JAGS staff, where
@@ -68,7 +69,7 @@ export async function loadNextSteps(
       .order("notified_at", { ascending: true, nullsFirst: false })
       .limit(limit)
       .returns<ProgressRow[]>();
-    if (error) throw new Error(`Could not load your next steps: ${error.message}`);
+    if (error) throw loadError("your next steps", { error });
     yours = data ?? [];
   }
 
@@ -81,7 +82,7 @@ export async function loadNextSteps(
       .eq("status", "pending")
       .limit(60)
       .returns<ProgressRow[]>();
-    if (error) throw new Error(`Could not load the sign-offs to notify: ${error.message}`);
+    if (error) throw loadError("the sign-offs to notify", { error });
     toNotify = data ?? [];
   }
 
@@ -125,7 +126,7 @@ export async function loadNextSteps(
       .returns<(FlowLevel & { organization_id: string })[]>(),
     supabase.from("organizations").select("id, itp_sequencing_mode").in("id", orgIds).returns<{ id: string; itp_sequencing_mode: string }[]>(),
   ]);
-  if (rowsError) throw new Error(`Could not load the steps around your next steps: ${rowsError.message}`);
+  if (rowsError) throw loadError("the steps around your next steps", { error: rowsError });
 
   const yourParties = new Set(opts.partyIds);
   const items: NextStepItem[] = picked.map(({ row, kind }) => {

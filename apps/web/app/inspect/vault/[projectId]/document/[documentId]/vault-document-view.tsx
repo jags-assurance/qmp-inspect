@@ -22,6 +22,7 @@ import { RETENTION_FLAGS_TABLE, REVIEW_OUTCOME_LABEL, type RetentionReviewOutcom
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
 import { Disclosure } from "@/components/ui/disclosure";
+import { loaded } from "@/lib/errors/load-error";
 
 interface DocumentRow {
   id: string;
@@ -83,25 +84,25 @@ export async function VaultDocumentView({
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
 
-  const { data: document } = await supabase
+  const { data: document } = await loaded(supabase
     .from(VAULT_DOCUMENTS_TABLE)
     .select("id, folder_id, title, document_number, document_reference, revision, storage_path, status, document_date, notes, rejection_reason, created_at, superseded_by, uploaded_by")
     .eq("id", documentId)
     .maybeSingle()
-    .returns<DocumentRow | null>();
+    .returns<DocumentRow | null>(), "this document");
 
   if (!document) {
     if (embedded) return <p className="rounded-md bg-off-white px-3 py-4 text-sm text-muted"><T>Document not found.</T></p>;
     notFound();
   }
 
-  const { data: folder } = await supabase
+  const { data: folder } = await loaded(supabase
     .from(VAULT_FOLDERS_TABLE)
     .select("id, project_id, folder_key, name, created_at")
     .eq("id", document.folder_id)
     .eq("project_id", projectId)
     .maybeSingle()
-    .returns<VaultFolderRow | null>();
+    .returns<VaultFolderRow | null>(), "this folder");
 
   if (!folder) {
     if (embedded) return <p className="rounded-md bg-off-white px-3 py-4 text-sm text-muted"><T>Document not found.</T></p>;

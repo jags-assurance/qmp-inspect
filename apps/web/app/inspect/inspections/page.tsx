@@ -16,6 +16,7 @@ import { INSPECTIONS_PAGE_SIZE } from "./page-size";
 import { getTranslator } from "@/lib/i18n/server";
 import { withActiveProject } from "@/lib/projects/active-project";
 import { getActiveProjectId } from "@/lib/projects/active-project-server";
+import { loadError } from "@/lib/errors/load-error";
 
 export const maxDuration = 300;
 
@@ -123,7 +124,7 @@ export default async function InspectionsPage({ searchParams }: { searchParams: 
         .select("id, record_number, project_name, itp_number, activity, location, inspection_date, overall_result, users!inspection_records_inspector_id_fkey(full_name)")
         .in("id", pageIds)
         .returns<RecordQueryRow[]>();
-      if (pageError) throw new Error(`Could not load the inspections list: ${pageError.message}`);
+      if (pageError) throw loadError("the inspections list", { error: pageError });
       const order = new Map(pageIds.map((pid, i) => [pid, i]));
       recs = (pageRecs ?? []).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
     }
@@ -137,7 +138,7 @@ export default async function InspectionsPage({ searchParams }: { searchParams: 
         .returns<RecordQueryRow[]>(),
     ]);
     // A failed row query used to render as an empty register beside a correct count.
-    if (recordsError) throw new Error(`Could not load the inspections list: ${recordsError.message}`);
+    if (recordsError) throw loadError("the inspections list", { error: recordsError });
     count = c;
     recs = records ?? [];
   }

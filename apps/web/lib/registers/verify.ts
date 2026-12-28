@@ -19,6 +19,7 @@ import {
   isRegisterRowVerified,
   type RegisterRowMeta,
 } from "./lifecycle";
+import { classifyLoadFailure, loadError } from "@/lib/errors/load-error";
 
 export type RegisterVerificationTone = "info" | "warning";
 
@@ -166,6 +167,8 @@ export async function selectRegisterRows<T>(
   let res = await run(`${baseColumns}, verified_at, lifecycle_status, created_by${extra}`);
   if (res.error && isMissingDbObject(res.error)) res = await run(`${baseColumns}, verified_at, lifecycle_status${extra}`);
   if (res.error && isMissingDbObject(res.error)) res = await run(baseColumns);
+  // A slow database must not read as "no entry in the register".
+  if (res.error && classifyLoadFailure(res)) throw loadError("the project registers", res);
   return (res.data as T[] | null) ?? [];
 }
 

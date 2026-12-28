@@ -32,6 +32,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import type { OrgHealth } from "@/lib/dashboard/widgets";
 import { planDashboardQueries } from "@/lib/dashboard/query-plan";
 import { getTranslator } from "@/lib/i18n/server";
+import { loaded, loadError } from "@/lib/errors/load-error";
 
 interface PendingSignoffRow {
   id: string;
@@ -130,13 +131,13 @@ export default async function InspectDashboardPage() {
   // where their results are used.
   const adminBatchPromise = isAdminStaff(session)
     ? Promise.all([
-      supabase
+      loaded(supabase
         .from(ITP_MASTER_PROPOSALS_TABLE)
         .select("id, proposed_action, proposed_title, created_at, itps(id, itp_number, title)", { count: "exact" })
         .eq("status", "pending")
         .order("created_at")
         .limit(5)
-        .returns<PendingProposalRow[]>(),
+        .returns<PendingProposalRow[]>(), "the library proposals"),
       // Paged (PostgREST caps a plain select at 1000 rows) and strict: a failed page throws instead of
       // reading as "no projects".
       fetchAll<{ id: string; project_number: string; name: string; organization_id: string }>((from, to) =>
@@ -152,11 +153,11 @@ export default async function InspectDashboardPage() {
       // aggregate (kpi_open_ncrs_by_project, SECURITY INVOKER so RLS applies) instead of paging every
       // open NCR row into the web server. The visible list comes from the capped query right after.
       Promise.resolve((supabase as unknown as UntypedRpc).rpc("kpi_open_ncrs_by_project")).then((res) => {
-        if (res.error) throw new Error(`Could not load open NCR counts: ${res.error.message}`);
+        if (res.error) throw loadError("open NCR counts", { error: res.error });
         return { data: (res.data ?? []) as OpenNcrProjectRow[] };
       }),
       // The 8 most recent, with everything the list and its side panel show.
-      supabase
+      loaded(supabase
         .from("ncrs")
         .select("id, ncr_number, severity, description, status, due_date, created_at, project_id, projects(project_number, name)")
         .neq("status", "closed")
@@ -175,7 +176,7 @@ export default async function InspectDashboardPage() {
             project_id: string;
             projects: { project_number: string; name: string } | null;
           }[]
-        >(),
+        >(), "the NCRs"),
       // Portfolio-wide "what's been happening" feed (new purpose: less page-hopping, more in one
       // place) — reuses the same audit_log rows every per-project Audit Log page already reads
       // (see app/inspect/projects/[projectId]/audit-log/page.tsx), just unscoped to one project and
@@ -201,6 +202,11 @@ export default async function InspectDashboardPage() {
     ])
     : null;
 
+  // Both were started early and are awaited later: if an earlier read fails first, their own failure must not
+  // surface as an unhandled rejection. The later awaits still see it.
+  adminBatchPromise?.catch(() => undefined);
+  assignedToMePromise?.catch(() => undefined);
+
   // These queries are mutually independent (none consumes another's result), so they're fired together
   // as a single Promise.all. Queries a role's dashboard never renders are skipped (plan above).
   const none = Promise.resolve({ data: null, count: null });
@@ -212,28 +218,28 @@ export default async function InspectDashboardPage() {
     { count: openNcrs },
     { data: ownParties },
   ] = await Promise.all([
-    plan.organizations ? supabase.from("organizations").select("id, name, engagement_mode").order("name") : none,
-    supabase.from("projects").select("id", { count: "exact", head: true }).eq("status", "active"),
-    supabase.from("itps").select("id", { count: "exact", head: true }).in("status", ["approved", "client_accepted"]),
-    supabase.from("inspection_records").select("id", { count: "exact", head: true }).is("overall_result", null),
+    plan.organizations ? loaded(supabase.from("organizations").select("id, name, engagement_mode").order("name"), "the organisation details") : none,
+    loaded(supabase.from("projects").select("id", { count: "exact", head: true }).eq("status", "active"), "the project counts"),
+    loaded(supabase.from("itps").select("id", { count: "exact", head: true }).in("status", ["approved", "client_accepted"]), "the ITPs"),
+    loaded(supabase.from("inspection_records").select("id", { count: "exact", head: true }).is("overall_result", null), "the inspection counts"),
     // Round-table finding: this used to count open Observations (severity='observation') into the
     // "Open NCRs" stat card too — honest now that the NCR and Observation registers are shown as
     // two distinct registers elsewhere in this app (see observations/page.tsx's own header comment).
     // Staff do not run this: the Admin total is the length of the portfolio rows fetched above, and the
     // Inspector dashboard has no such tile.
     plan.openNcrCount
-      ? supabase.from("ncrs").select("id", { count: "exact", head: true }).neq("status", "closed").neq("severity", "observation")
+      ? loaded(supabase.from("ncrs").select("id", { count: "exact", head: true }).neq("status", "closed").neq("severity", "observation"), "the NCRs")
       : none,
     // A user's own project_parties link (see lib/signoff/actions.ts's canSignOffForParty) is what
     // "awaiting your sign-off" actually means for an external party; JAGS staff never render it.
     plan.ownParties
-      ? supabase
+      ? loaded(supabase
           .from("project_parties")
           .select("id, name, party_type, project_id, projects(organization_id, name)")
           .eq("user_id", session.userId)
           .returns<
             { id: string; name: string; party_type: string; project_id: string; projects: { organization_id: string; name: string } | null }[]
-          >()
+          >(), "your project parties")
       : (none as unknown as Promise<{
           data: { id: string; name: string; party_type: string; project_id: string; projects: { organization_id: string; name: string } | null }[] | null;
         }>),
@@ -278,7 +284,7 @@ export default async function InspectDashboardPage() {
   // so "Needs your attention" is not capped at the 5 rows shown.
   const loadPendingSignoffs = async (): Promise<{ rows: PendingSignoffRow[]; total: number }> => {
     if (!ownParties || ownParties.length === 0) return { rows: [], total: 0 };
-    const { data, count } = await supabase
+    const { data, count } = await loaded(supabase
       .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
       .select("id, intervention, status, notified_at, itp_items(activity, itp_sections(itps(id, itp_number, title)))", {
         count: "exact",
@@ -291,7 +297,7 @@ export default async function InspectDashboardPage() {
       .order("status", { ascending: false })
       .order("notified_at", { ascending: true, nullsFirst: false })
       .limit(5)
-      .returns<PendingSignoffRow[]>();
+      .returns<PendingSignoffRow[]>(), "the sign-offs waiting for you");
     return { rows: data ?? [], total: count ?? (data ?? []).length };
   };
 
@@ -307,18 +313,18 @@ export default async function InspectDashboardPage() {
     // Only list ITPs this login can actually accept (mirrors canAccept on the ITP page and accept_itp()):
     // the assigned acceptor when one is set, otherwise the linked client party of the project.
     const [{ data: itps }, { data: myClientParties }] = await Promise.all([
-      supabase
+      loaded(supabase
         .from("itps")
         .select("id, itp_number, title, project_id, assigned_acceptor_user_id, projects(name)")
         .eq("status", "approved")
         .order("created_at", { ascending: true })
-        .returns<(AwaitingAcceptanceRow & { project_id: string; assigned_acceptor_user_id: string | null })[]>(),
-      supabase
+        .returns<(AwaitingAcceptanceRow & { project_id: string; assigned_acceptor_user_id: string | null })[]>(), "the ITPs"),
+      loaded(supabase
         .from("project_parties")
         .select("project_id")
         .eq("user_id", session.userId)
         .eq("party_type", "client")
-        .returns<{ project_id: string }[]>(),
+        .returns<{ project_id: string }[]>(), "your project parties"),
     ]);
     const myClientProjects = new Set((myClientParties ?? []).map((r) => r.project_id));
     const acceptable = (itps ?? []).filter((i) =>
@@ -342,15 +348,15 @@ export default async function InspectDashboardPage() {
   // but happen to land on the same activity — both acceptable given no richer state exists to query.
   const loadWorkAwaitingReview = async (): Promise<{ rows: PendingSignoffRow[]; total: number }> => {
     if (!isMainContractorRole) return { rows: [], total: 0 };
-    const { data: ownMcParties } = await supabase
+    const { data: ownMcParties } = await loaded(supabase
       .from("project_parties")
       .select("id, project_id")
       .eq("user_id", session.userId)
       .eq("party_type", "main_contractor")
-      .returns<{ id: string; project_id: string }[]>();
+      .returns<{ id: string; project_id: string }[]>(), "your project parties");
 
     if (ownMcParties && ownMcParties.length > 0) {
-      const { data: mcPending } = await supabase
+      const { data: mcPending } = await loaded(supabase
         .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
         .select("id, itp_item_id, intervention, status, notified_at, itp_items(activity, itp_sections(itps(id, itp_number, title)))")
         .in(
@@ -358,27 +364,27 @@ export default async function InspectDashboardPage() {
           ownMcParties.map((p) => p.id)
         )
         .in("status", ["pending", "notified"])
-        .returns<PendingSignoffRow[]>();
+        .returns<PendingSignoffRow[]>(), "the sign-offs waiting for you");
 
       const itemIds = [...new Set((mcPending ?? []).map((r) => r.itp_item_id).filter(Boolean))];
       if (itemIds.length > 0) {
         // Subcontractor rows on the same activities that have already been signed off — the
         // "subcontractor raised/self-inspected the item" half of the filter.
-        const { data: subSignedOff } = await supabase
+        const { data: subSignedOff } = await loaded(supabase
           .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
           .select("itp_item_id, project_party_id, status")
           .in("itp_item_id", itemIds)
           .eq("status", "signed_off")
-          .returns<{ itp_item_id: string; project_party_id: string; status: string }[]>();
+          .returns<{ itp_item_id: string; project_party_id: string; status: string }[]>(), "the sign-offs waiting for you");
 
         const subPartyIds = [...new Set((subSignedOff ?? []).map((r) => r.project_party_id))];
         const { data: subPartyRows } = subPartyIds.length
-          ? await supabase
+          ? await loaded(supabase
               .from("project_parties")
               .select("id, party_type")
               .in("id", subPartyIds)
               .eq("party_type", "subcontractor")
-              .returns<{ id: string; party_type: string }[]>()
+              .returns<{ id: string; party_type: string }[]>(), "your project parties")
           : { data: [] as { id: string; party_type: string }[] };
 
         const subcontractorPartyIds = new Set((subPartyRows ?? []).map((p) => p.id));
@@ -406,14 +412,14 @@ export default async function InspectDashboardPage() {
     // Mirrors the sign-off queue's own reasoning: a notification is how a party first hears about
     // an assigned NCR, but if it's missed or dismissed there was previously no dashboard path back
     // to it — only the aggregate "Open NCRs" count, which isn't actionable.
-    const { data, count } = await supabase
+    const { data, count } = await loaded(supabase
       .from("ncrs" as never)
       .select("id, ncr_number, severity, description, due_date, projects(name)", { count: "exact" })
       .eq("assigned_to", session.userId)
       .neq("status", "closed")
       .order("due_date", { ascending: true, nullsFirst: false })
       .limit(5)
-      .returns<AssignedNcrRow[]>();
+      .returns<AssignedNcrRow[]>(), "the NCRs");
     return { rows: data ?? [], total: count ?? (data ?? []).length };
   };
 
@@ -429,7 +435,7 @@ export default async function InspectDashboardPage() {
   }
   const loadPunchAssignedToMe = async (): Promise<{ rows: AssignedPunchRow[]; total: number }> => {
     if (session.isJagsStaff || !ownParties || ownParties.length === 0) return { rows: [], total: 0 };
-    const { data, count } = await supabase
+    const { data, count } = await loaded(supabase
       .from(PUNCH_LIST_ITEMS_TABLE)
       .select("id, project_id, description, due_date, status, projects(name)", { count: "exact" })
       .in(
@@ -439,7 +445,7 @@ export default async function InspectDashboardPage() {
       .neq("status", "closed")
       .order("due_date", { ascending: true, nullsFirst: false })
       .limit(5)
-      .returns<AssignedPunchRow[]>();
+      .returns<AssignedPunchRow[]>(), "the punch items");
     return { rows: data ?? [], total: count ?? (data ?? []).length };
   };
 
@@ -448,20 +454,20 @@ export default async function InspectDashboardPage() {
   // cheap RLS-scoped head counts below run, and only for that role.
   const loadOrgHealth = async (): Promise<{ managesOwnOrg: boolean; orgHealth: OrgHealth | null }> => {
     if (session.isJagsStaff || !ownOrgId) return { managesOwnOrg: false, orgHealth: null };
-    const { data: ownOrg } = await supabase
+    const { data: ownOrg } = await loaded(supabase
       .from("organizations")
       .select("engagement_scope")
       .eq("id", ownOrgId)
-      .maybeSingle<{ engagement_scope: string | null }>();
+      .maybeSingle<{ engagement_scope: string | null }>(), "the organisation details");
     const managesOwnOrg = ownOrg?.engagement_scope === "self_managed" || ownOrg?.engagement_scope === "client_managed";
     if (!managesOwnOrg) return { managesOwnOrg, orgHealth: null };
     const todayIso = new Date().toISOString().slice(0, 10);
     // ONE light parties query (active parties, with or without a login) instead of two head counts on the same table.
     const [{ count: activePartyCount }, { count: partiesWithLoginCount }, { count: openPunchItems }, { count: overdueNcrs }] = await Promise.all([
-      supabase.from("project_parties").select("id", { count: "exact", head: true }).eq("is_active", true),
-      supabase.from("project_parties").select("id", { count: "exact", head: true }).eq("is_active", true).not("user_id", "is", null),
-      supabase.from("punch_list_items").select("id", { count: "exact", head: true }).neq("status", "closed"),
-      supabase.from("ncrs").select("id", { count: "exact", head: true }).neq("status", "closed").neq("severity", "observation").lt("due_date", todayIso),
+      loaded(supabase.from("project_parties").select("id", { count: "exact", head: true }).eq("is_active", true), "your project parties"),
+      loaded(supabase.from("project_parties").select("id", { count: "exact", head: true }).eq("is_active", true).not("user_id", "is", null), "your project parties"),
+      loaded(supabase.from("punch_list_items").select("id", { count: "exact", head: true }).neq("status", "closed"), "the punch counts"),
+      loaded(supabase.from("ncrs").select("id", { count: "exact", head: true }).neq("status", "closed").neq("severity", "observation").lt("due_date", todayIso), "the NCRs"),
     ]);
     const activeParties = activePartyCount ?? 0;
     const partiesWithLogin = partiesWithLoginCount ?? 0;
@@ -681,21 +687,21 @@ export default async function InspectDashboardPage() {
       projects: { name: string } | null;
     }
     const [{ data: allTemplates }, { data: standaloneAssignments }, archivedTemplateIds] = await Promise.all([
-      supabase
+      loaded(supabase
         .from(CHECKLIST_TEMPLATES_TABLE)
         .select(
           "id, itp_item_id, checklist_number, created_at, itp_items(activity, discipline_id, master_disciplines(code), itp_sections(itps(id, itp_number, projects(name, organization_id))))"
         )
         .order("created_at", { ascending: false })
         .limit(20)
-        .returns<TemplateRow[]>(),
-      supabase
+        .returns<TemplateRow[]>(), "the checklists"),
+      loaded(supabase
         .from(STANDALONE_ASSIGNMENTS)
         .select("id, assignment_number, assignment_type, equipment_description, status, updated_at, projects(name)")
         .neq("status", "completed")
         .order("updated_at", { ascending: false })
         .limit(8)
-        .returns<StandaloneAssignmentRow[]>(),
+        .returns<StandaloneAssignmentRow[]>(), "the standalone inspections"),
       loadArchivedTemplateIds(supabase),
     ]);
     // Archived checklists are not offered for new work.
@@ -707,11 +713,11 @@ export default async function InspectDashboardPage() {
     // first 3; now the whole page's critical path is 3 round-trips deep instead of 8.
     const computePendingActions = async (): Promise<PendingActionRow[]> => {
       const templateIds = (templates ?? []).map((t) => t.id);
-      const { data: records } = await supabase
+      const { data: records } = await loaded(supabase
         .from(INSPECTION_RECORDS_TABLE)
         .select("checklist_template_id, overall_result")
         .in("checklist_template_id", templateIds.length > 0 ? templateIds : ["00000000-0000-0000-0000-000000000000"])
-        .returns<{ checklist_template_id: string | null; overall_result: string | null }[]>();
+        .returns<{ checklist_template_id: string | null; overall_result: string | null }[]>(), "the inspection records");
 
       const hasCompleted = new Set((records ?? []).filter((r) => r.overall_result !== null).map((r) => r.checklist_template_id));
       const hasDraft = new Set((records ?? []).filter((r) => r.overall_result === null).map((r) => r.checklist_template_id));
@@ -735,11 +741,11 @@ export default async function InspectDashboardPage() {
 
       const [{ data: interventions }, { data: levelTypesForPriority }] = await Promise.all([
         itemIds.length
-          ? supabase
+          ? loaded(supabase
               .from("activity_party_intervention")
               .select("itp_item_id, intervention")
               .in("itp_item_id", itemIds)
-              .returns<{ itp_item_id: string; intervention: string }[]>()
+              .returns<{ itp_item_id: string; intervention: string }[]>(), "the activity priorities")
           : Promise.resolve({ data: [] as { itp_item_id: string; intervention: string }[] }),
         orgIdsForPriority.length
           ? supabase
@@ -800,7 +806,7 @@ export default async function InspectDashboardPage() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase.rpc as any)("overdue_hold_points");
       // A failed call must not read as "no overdue hold points" (a safety-relevant zero).
-      if (error) throw new Error(`Could not load overdue hold points: ${error.message}`);
+      if (error) throw loadError("overdue hold points", { error: error });
       const rows = (data ?? []) as {
         id: string;
         itp_id: string | null;

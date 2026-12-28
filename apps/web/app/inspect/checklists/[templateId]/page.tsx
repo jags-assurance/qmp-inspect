@@ -64,6 +64,7 @@ import { ACTIVITY_SIGNOFF_PROGRESS_TABLE } from "@/lib/signoff/db-types";
 import { INTERVENTION_LEVEL_TYPES_TABLE } from "@/lib/intervention-levels/types";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
+import { loadError } from "@/lib/errors/load-error";
 
 // Kept in sync by hand with the same map on the project detail page and elsewhere in this app (no
 // shared lib for it — see that page's own comment on the same duplication).
@@ -121,7 +122,7 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
     }>();
 
   // A failed query (timeout, transient database error) must not look like a missing page.
-  if (templateError) throw new Error(`Could not load this checklist: ${templateError.message}`);
+  if (templateError) throw loadError("this checklist", { error: templateError });
   if (!template) notFound();
 
   const itpItem = template.itp_items;
@@ -267,8 +268,8 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
 
   // A failed read must not render as "no items yet" or "no inspection in progress" (seen on dev under
   // load): the first hides the checklist, the second would offer Start inspection again.
-  if (itemsError) throw new Error(`Could not load this checklist's items: ${itemsError.message}`);
-  if (draftError) throw new Error(`Could not load this checklist's inspection in progress: ${draftError.message}`);
+  if (itemsError) throw loadError("this checklist's items", { error: itemsError });
+  if (draftError) throw loadError("this checklist's inspection in progress", { error: draftError });
   const draft = draftRecords?.[0] ?? null;
   const templateVersion = lifecycleError ? null : (lifecycleRow?.version ?? null);
   const archived = lifecycleError ? false : !!lifecycleRow?.archived_at;

@@ -47,6 +47,7 @@ import { getTranslator } from "@/lib/i18n/server";
 import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { ProjectSectionTabs, ProjectSectionPanel } from "./project-section-tabs";
+import { loaded } from "@/lib/errors/load-error";
 
 const STATUS_TONE: Record<string, "success" | "warning" | "neutral" | "danger"> = {
   active: "success",
@@ -134,20 +135,20 @@ export async function ProjectOverviewView({
     { count: openPunchAnyCountRaw },
     { data: assignedClientTeams },
   ] = await Promise.all([
-    supabase
+    loaded(supabase
       .from("projects")
       .select(
         "id, project_number, name, site_location, country, contract_number, start_date, end_date, status, organization_id, allow_client_execution, allow_client_itp_creation, allow_contractor_itp_creation, allow_contractor_standalone_assignment, enforce_hold_blocks_start, responsible_person_id, responsible_person:users!projects_responsible_person_id_fkey(full_name, email), organizations(name, engagement_mode, engagement_scope, brand_primary_color, brand_accent_color)"
       )
       .eq("id", projectId)
-      .maybeSingle<ProjectDetail>(),
+      .maybeSingle<ProjectDetail>(), "this project"),
     // S4-17 site geofence.
     supabase
       .from("projects")
       .select("site_latitude, site_longitude, site_radius_m")
       .eq("id", projectId)
       .maybeSingle<{ site_latitude: number | null; site_longitude: number | null; site_radius_m: number | null }>(),
-    supabase
+    loaded(supabase
       .from("project_parties")
       .select("id, name, party_type, is_active, onboarded_by, user_id, contact_email, access_mode, users(full_name, email)")
       .eq("project_id", projectId)
@@ -165,7 +166,7 @@ export async function ProjectOverviewView({
           access_mode: "whole_org" | "selected_people";
           users: { full_name: string; email: string } | null;
         }[]
-      >(),
+      >(), "the project parties"),
     supabase.from("itps").select("id", { count: "exact", head: true }).eq("project_id", projectId),
     // Open NCRs + observations and the punch counts come from the workspace page when it supplies them.
     knownCounts

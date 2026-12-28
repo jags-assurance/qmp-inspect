@@ -15,6 +15,7 @@ import { PageGuide } from "@/components/domain/page-guide";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
 import { Disclosure } from "@/components/ui/disclosure";
+import { loaded } from "@/lib/errors/load-error";
 
 const EVIDENCE_LABEL: Record<1 | 2 | 3, string> = {
   1: "Checklist",
@@ -56,7 +57,7 @@ export async function StatusView({
   await requireSession();
   const supabase = await createSupabaseServerClient();
 
-  const { data: itp } = await supabase
+  const { data: itp } = await loaded(supabase
     .from("itps")
     .select("id, itp_number, title, status, project_id, projects(name, organization_id)")
     .eq("id", id)
@@ -67,7 +68,7 @@ export async function StatusView({
       status: string;
       project_id: string;
       projects: { name: string; organization_id: string } | null;
-    }>();
+    }>(), "this ITP");
 
   if (!itp) {
     if (embedded) {
@@ -80,7 +81,7 @@ export async function StatusView({
     notFound();
   }
 
-  const { data: sections } = await supabase
+  const { data: sections } = await loaded(supabase
     .from("itp_sections")
     .select(
       "id, section_number, title, itp_items(id, item_number, activity, acceptance_criteria, method, frequency, evidence_type, sort_order, discipline_id, master_disciplines(code))"
@@ -105,7 +106,7 @@ export async function StatusView({
           master_disciplines: { code: string } | null;
         }[];
       }[]
-    >();
+    >(), "the ITP sections");
 
   const items = (sections ?? [])
     .flatMap((s) => (s.itp_items ?? []).map((it) => ({ ...it, sectionTitle: s.title })))
@@ -121,27 +122,27 @@ export async function StatusView({
     { data: levelTypes },
   ] = await Promise.all([
     checklistItemIds.length > 0
-      ? supabase
+      ? loaded(supabase
           .from(CHECKLIST_TEMPLATES_TABLE)
           .select("id, itp_item_id, checklist_number")
           .in("itp_item_id", checklistItemIds)
-          .returns<Pick<ChecklistTemplateRow, "id" | "itp_item_id" | "checklist_number">[]>()
+          .returns<Pick<ChecklistTemplateRow, "id" | "itp_item_id" | "checklist_number">[]>(), "the checklists")
       : Promise.resolve({ data: [] as Pick<ChecklistTemplateRow, "id" | "itp_item_id" | "checklist_number">[] }),
     itemIds.length > 0
-      ? supabase
+      ? loaded(supabase
           .from("activity_party_intervention")
           .select("itp_item_id, project_party_id, intervention")
           .in("itp_item_id", itemIds)
-          .returns<{ itp_item_id: string; project_party_id: string; intervention: InterventionLevel }[]>()
+          .returns<{ itp_item_id: string; project_party_id: string; intervention: InterventionLevel }[]>(), "the ITP intervention grid")
       : Promise.resolve({ data: [] as { itp_item_id: string; project_party_id: string; intervention: InterventionLevel }[] }),
     itemIds.length > 0
-      ? supabase
+      ? loaded(supabase
           .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
           .select("id, itp_item_id, project_party_id, intervention, status, notified_at")
           .in("itp_item_id", itemIds)
           .returns<
             Pick<ActivitySignoffProgressRow, "id" | "itp_item_id" | "project_party_id" | "intervention" | "status" | "notified_at">[]
-          >()
+          >(), "the sign-off progress")
       : Promise.resolve({
           data: [] as Pick<
             ActivitySignoffProgressRow,
@@ -158,11 +159,11 @@ export async function StatusView({
 
   const { data: expectedRecords } =
     itemIds.length > 0
-      ? await supabase
+      ? await loaded(supabase
           .from(ACTIVITY_EXPECTED_RECORDS_TABLE)
           .select("id, itp_item_id, provider, record_type, received_at")
           .in("itp_item_id", itemIds)
-          .returns<Pick<ActivityExpectedRecordRow, "id" | "itp_item_id" | "provider" | "record_type" | "received_at">[]>()
+          .returns<Pick<ActivityExpectedRecordRow, "id" | "itp_item_id" | "provider" | "record_type" | "received_at">[]>(), "the expected records")
       : { data: [] as Pick<ActivityExpectedRecordRow, "id" | "itp_item_id" | "provider" | "record_type" | "received_at">[] };
 
   const expectedRecordsByItem = (expectedRecords ?? []).reduce<Map<string, typeof expectedRecords>>((map, row) => {
@@ -175,16 +176,16 @@ export async function StatusView({
   const [{ data: measurements }, { data: evidenceDocuments }] =
     itemIds.length > 0
       ? await Promise.all([
-          supabase
+          loaded(supabase
             .from(ITP_ITEM_MEASUREMENTS_TABLE)
             .select("itp_item_id, result")
             .in("itp_item_id", itemIds)
-            .returns<Pick<ItpItemMeasurementRow, "itp_item_id" | "result">[]>(),
-          supabase
+            .returns<Pick<ItpItemMeasurementRow, "itp_item_id" | "result">[]>(), "the measurements"),
+          loaded(supabase
             .from(ITP_ITEM_EVIDENCE_DOCUMENTS_TABLE)
             .select("itp_item_id")
             .in("itp_item_id", itemIds)
-            .returns<{ itp_item_id: string }[]>(),
+            .returns<{ itp_item_id: string }[]>(), "the evidence documents"),
         ])
       : [{ data: [] as Pick<ItpItemMeasurementRow, "itp_item_id" | "result">[] }, { data: [] as { itp_item_id: string }[] }];
 
@@ -207,12 +208,12 @@ export async function StatusView({
 
   const { data: inspectionRecords } =
     templateIds.length > 0
-      ? await supabase
+      ? await loaded(supabase
           .from("inspection_records")
           .select("checklist_template_id, overall_result, created_at")
           .in("checklist_template_id", templateIds)
           .order("created_at", { ascending: false })
-          .returns<{ checklist_template_id: string | null; overall_result: string | null; created_at: string }[]>()
+          .returns<{ checklist_template_id: string | null; overall_result: string | null; created_at: string }[]>(), "the inspection records")
       : { data: [] as { checklist_template_id: string | null; overall_result: string | null; created_at: string }[] };
 
   const latestResultByTemplateId = new Map<string, string | null>();

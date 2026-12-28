@@ -23,6 +23,7 @@ import { ItpAcceptorPicker } from "../itp-acceptor-picker";
 import { ItpApprovalRoadmap } from "../itp-approval-roadmap";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
+import { loaded } from "@/lib/errors/load-error";
 
 /**
  * Own page (not an inline panel on the ITP page — found too heavy there for what's mostly a
@@ -38,7 +39,7 @@ export async function ApprovalRoadmapView({ id, embedded = false }: { id: string
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
 
-  const { data: itp } = await supabase
+  const { data: itp } = await loaded(supabase
     .from("itps")
     .select(
       "id, itp_number, title, status, project_id, approved_by, approved_at, client_accepted_by, client_accepted_at, assigned_acceptor_user_id, projects(name, organization_id)"
@@ -56,7 +57,7 @@ export async function ApprovalRoadmapView({ id, embedded = false }: { id: string
       client_accepted_at: string | null;
       assigned_acceptor_user_id: string | null;
       projects: { name: string; organization_id: string } | null;
-    }>();
+    }>(), "this ITP");
 
   if (!itp) {
     if (embedded) {
@@ -80,16 +81,16 @@ export async function ApprovalRoadmapView({ id, embedded = false }: { id: string
     { data: staffUsers },
     { data: partyMembers },
   ] = await Promise.all([
-    supabase
+    loaded(supabase
       .from("itp_sections")
       .select("id, itp_items(id, item_number, activity)")
       .eq("itp_id", itp.id)
-      .returns<{ id: string; itp_items: { id: string; item_number: string; activity: string }[] }[]>(),
-    supabase
+      .returns<{ id: string; itp_items: { id: string; item_number: string; activity: string }[] }[]>(), "the ITP sections"),
+    loaded(supabase
       .from("project_parties")
       .select("id, party_type, name, user_id, is_active, contact_name")
       .eq("project_id", itp.project_id)
-      .returns<{ id: string; party_type: string; name: string; user_id: string | null; is_active: boolean; contact_name: string | null }[]>(),
+      .returns<{ id: string; party_type: string; name: string; user_id: string | null; is_active: boolean; contact_name: string | null }[]>(), "the project parties"),
     supabase
       .from(INTERVENTION_LEVEL_TYPES_TABLE)
       .select("code, label, sort_order, is_blocking, default_notice_hours")
@@ -125,11 +126,11 @@ export async function ApprovalRoadmapView({ id, embedded = false }: { id: string
   // set) — no need for a separate query against activity_party_intervention just to know who holds
   // what; this one table has everything the per-person detail below needs.
   itemIds.length > 0
-    ? supabase
+    ? loaded(supabase
         .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
         .select("id, itp_item_id, project_party_id, intervention, status, notified_at, signed_off_at, signed_off_by, proceeded_reason")
         .in("itp_item_id", itemIds)
-        .returns<Pick<ActivitySignoffProgressRow, "id" | "itp_item_id" | "project_party_id" | "intervention" | "status" | "notified_at" | "signed_off_at" | "signed_off_by" | "proceeded_reason">[]>()
+        .returns<Pick<ActivitySignoffProgressRow, "id" | "itp_item_id" | "project_party_id" | "intervention" | "status" | "notified_at" | "signed_off_at" | "signed_off_by" | "proceeded_reason">[]>(), "the sign-off progress")
     : Promise.resolve({
         data: [] as Pick<ActivitySignoffProgressRow, "id" | "itp_item_id" | "project_party_id" | "intervention" | "status" | "notified_at" | "signed_off_at" | "signed_off_by" | "proceeded_reason">[],
       })

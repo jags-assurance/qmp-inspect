@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getTranslator } from "@/lib/i18n/server";
+import { loaded } from "@/lib/errors/load-error";
 
 const PAGE_SIZE = 25;
 
@@ -32,7 +33,7 @@ export default async function NotificationsPage({
     .order("created_at", { ascending: false })
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
   if (unreadOnly) query = query.eq("is_read", false);
-  const { data, count } = await query.returns<NotificationRow[]>();
+  const { data, count } = await loaded(query.returns<NotificationRow[]>(), "your notifications");
   const rows = data ?? [];
   const total = count ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));

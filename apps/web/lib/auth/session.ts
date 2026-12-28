@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { loadError } from "@/lib/errors/load-error";
 
 export interface AccessGrant {
   scope_type: "global" | "organization" | "project";
@@ -79,8 +80,8 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
   // A failed read is not "signed out": returning null here sent valid users to
   // /login?error=session_ended whenever the database was slow (seen on dev under load), and an empty
   // grant list would hide every project from a staff user. Only a missing profile row means no session.
-  if (profileError && profileError.code !== "PGRST116") throw new Error(`Could not load your account: ${profileError.message}`);
-  if (grantsError) throw new Error(`Could not load your access grants: ${grantsError.message}`);
+  if (profileError && profileError.code !== "PGRST116") throw loadError("your account", { error: profileError });
+  if (grantsError) throw loadError("your access grants", { error: grantsError });
   if (!profile) return null;
   // A deactivated account has no session context (the RLS helpers already refuse it; this keeps the
   // UI from rendering a half-empty shell). proxy.ts also ends such a session.

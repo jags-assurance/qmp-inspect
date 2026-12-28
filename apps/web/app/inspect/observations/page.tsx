@@ -21,6 +21,7 @@ import { registerStatsFromRows, type ObservationStatRow } from "@/lib/ncrs/regis
 import { getTranslator } from "@/lib/i18n/server";
 import { withActiveProject } from "@/lib/projects/active-project";
 import { getActiveProjectId } from "@/lib/projects/active-project-server";
+import { loadError } from "@/lib/errors/load-error";
 
 /**
  * A separate register for observations (R84: "provide live NCR and Observation registers" —
@@ -112,7 +113,7 @@ export default async function ObservationsPage({
   ]);
 
   // A failed read showed "No observations raised yet." under cards that counted 11 (seen on dev).
-  if (observationsError) throw new Error(`Could not load the observation register: ${observationsError.message}`);
+  if (observationsError) throw loadError("the observation register", { error: observationsError });
   const rows = (observations ?? []) as NcrRegisterRow[];
   const { total, open, closed, overdue } = stats;
   const agingCounts = stats.aging;

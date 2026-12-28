@@ -17,6 +17,7 @@ import { loadArchivedTemplateIds } from "@/lib/checklists/archived-templates";
 import { filterByArchive, type ArchiveFilter } from "@/lib/checklists/template-ui-logic";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
+import { loaded } from "@/lib/errors/load-error";
 
 /**
  * Lists every checklist-type (evidence_type = 1) activity on an ITP, generates checklists for an
@@ -29,7 +30,7 @@ export async function ChecklistsView({ id, embedded = false, archiveFilter = "ac
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
 
-  const { data: itp } = await supabase
+  const { data: itp } = await loaded(supabase
     .from("itps")
     .select(
       "id, itp_number, title, status, project_id, projects(name, organization_id, allow_client_itp_creation, allow_contractor_itp_creation, organizations(name, engagement_scope))"
@@ -48,7 +49,7 @@ export async function ChecklistsView({ id, embedded = false, archiveFilter = "ac
         allow_contractor_itp_creation: boolean;
         organizations: { name: string; engagement_scope: string } | null;
       } | null;
-    }>();
+    }>(), "this ITP");
 
   if (!itp) {
     if (embedded) {
@@ -61,22 +62,22 @@ export async function ChecklistsView({ id, embedded = false, archiveFilter = "ac
     notFound();
   }
 
-  const { data: sections } = await supabase.from("itp_sections").select("id").eq("itp_id", id);
+  const { data: sections } = await loaded(supabase.from("itp_sections").select("id").eq("itp_id", id), "the ITP sections");
   const sectionIds = (sections ?? []).map((s) => s.id);
 
-  const { data: items } = await supabase
+  const { data: items } = await loaded(supabase
     .from("itp_items")
     .select("id, item_number, activity")
     .in("section_id", sectionIds.length > 0 ? sectionIds : ["00000000-0000-0000-0000-000000000000"])
     .eq("evidence_type", 1)
-    .order("item_number");
+    .order("item_number"), "the ITP activities");
 
   const itemIds = (items ?? []).map((i) => i.id);
-  const { data: templates } = await supabase
+  const { data: templates } = await loaded(supabase
     .from(CHECKLIST_TEMPLATES_TABLE)
     .select("id, itp_item_id, checklist_number")
     .in("itp_item_id", itemIds.length > 0 ? itemIds : ["00000000-0000-0000-0000-000000000000"])
-    .returns<Pick<ChecklistTemplateRow, "id" | "itp_item_id" | "checklist_number">[]>();
+    .returns<Pick<ChecklistTemplateRow, "id" | "itp_item_id" | "checklist_number">[]>(), "the checklists");
 
   // Archived checklists are hidden (their activity row too) unless the Archived filter is on.
   const archivedIds = await loadArchivedTemplateIds(supabase);
@@ -95,12 +96,12 @@ export async function ChecklistsView({ id, embedded = false, archiveFilter = "ac
   const templateIds = (templates ?? []).map((t) => t.id);
   const { data: inspectionRecords } =
     templateIds.length > 0
-      ? await supabase
+      ? await loaded(supabase
           .from("inspection_records")
           .select("checklist_template_id, overall_result, created_at")
           .in("checklist_template_id", templateIds)
           .order("created_at", { ascending: false })
-          .returns<{ checklist_template_id: string | null; overall_result: string | null; created_at: string }[]>()
+          .returns<{ checklist_template_id: string | null; overall_result: string | null; created_at: string }[]>(), "the inspection records")
       : { data: [] as { checklist_template_id: string | null; overall_result: string | null; created_at: string }[] };
 
   const latestByTemplateId = new Map<string, string | null>();

@@ -20,6 +20,7 @@ import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
 import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
+import { loaded } from "@/lib/errors/load-error";
 
 // Outstanding (open / resolved) items are always loaded — they block the Data Book and are the
 // working set. Only the CLOSED history is windowed ("Load more"), newest first.
@@ -62,25 +63,31 @@ export async function PunchListView({
   ] =
     await Promise.all([
       isAdminStaff(session) ? Promise.resolve(true) : hasPermission(session.userId, "close_punch_item", projectId),
-      supabase
+      loaded(supabase
         .from("projects")
         .select("id, name, project_number, organizations(name)")
         .eq("id", projectId)
-        .maybeSingle<{ id: string; name: string; project_number: string; organizations: { name: string } | null }>(),
-      punch()
-        .select(PUNCH_COLUMNS)
-        .eq("project_id", projectId)
-        .neq("status", "closed")
-        .order("created_at", { ascending: false })
-        .limit(OUTSTANDING_CAP)
-        .returns<RawPunchRow[]>(),
-      punch()
-        .select(PUNCH_COLUMNS)
-        .eq("project_id", projectId)
-        .eq("status", "closed")
-        .order("created_at", { ascending: false })
-        .limit(closedLimit)
-        .returns<RawPunchRow[]>(),
+        .maybeSingle<{ id: string; name: string; project_number: string; organizations: { name: string } | null }>(), "this project"),
+      loaded(
+        punch()
+          .select(PUNCH_COLUMNS)
+          .eq("project_id", projectId)
+          .neq("status", "closed")
+          .order("created_at", { ascending: false })
+          .limit(OUTSTANDING_CAP)
+          .returns<RawPunchRow[]>(),
+        "the punch list"
+      ),
+      loaded(
+        punch()
+          .select(PUNCH_COLUMNS)
+          .eq("project_id", projectId)
+          .eq("status", "closed")
+          .order("created_at", { ascending: false })
+          .limit(closedLimit)
+          .returns<RawPunchRow[]>(),
+        "the closed punch items"
+      ),
       punch().select("id", { count: "exact", head: true }).eq("project_id", projectId).eq("status", "closed"),
       supabase
         .from("project_parties")
@@ -107,8 +114,8 @@ export async function PunchListView({
   let resolvedCount: number;
   if (listHitCap(outstanding, OUTSTANDING_CAP)) {
     const [{ count: openTotal }, { count: resolvedTotal }] = await Promise.all([
-      punch().select("id", { count: "exact", head: true }).eq("project_id", projectId).neq("status", "closed"),
-      punch().select("id", { count: "exact", head: true }).eq("project_id", projectId).eq("status", "resolved"),
+      loaded(punch().select("id", { count: "exact", head: true }).eq("project_id", projectId).neq("status", "closed"), "the punch list counts"),
+      loaded(punch().select("id", { count: "exact", head: true }).eq("project_id", projectId).eq("status", "resolved"), "the punch list counts"),
     ]);
     openCount = openTotal ?? 0;
     resolvedCount = resolvedTotal ?? 0;

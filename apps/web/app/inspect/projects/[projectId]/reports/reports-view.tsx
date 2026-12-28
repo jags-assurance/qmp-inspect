@@ -12,6 +12,7 @@ import { PageGuide } from "@/components/domain/page-guide";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/ui/responsive-table";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
+import { loaded } from "@/lib/errors/load-error";
 
 interface HandoverAttentionRow {
   id: string;
@@ -69,11 +70,11 @@ export async function ReportsView({ projectId, embedded = false }: { projectId: 
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
 
-  const { data: project } = await supabase
+  const { data: project } = await loaded(supabase
     .from("projects")
     .select("id, project_number, name, organization_id, organizations(name)")
     .eq("id", projectId)
-    .maybeSingle<ProjectSummary>();
+    .maybeSingle<ProjectSummary>(), "this project");
 
   if (!project) notFound();
 
@@ -87,12 +88,12 @@ export async function ReportsView({ projectId, embedded = false }: { projectId: 
 
   const [reportPacks, { data: itps }, { data: handoverAttentionRows }] = await Promise.all([
     listMonthlyReportPacks(project.organization_id),
-    supabase
+    loaded(supabase
       .from("itps")
       .select("id, itp_number, title, status")
       .eq("project_id", projectId)
       .order("itp_number")
-      .returns<ItpSummary[]>(),
+      .returns<ItpSummary[]>(), "the project ITPs"),
     // "Needs attention" — a handover certificate missing its package file (a pre-fix legacy row;
     // issuing one without a package is blocked server-side now, see issueHandoverAction) is
     // otherwise only ever surfaced on the client-facing Handover Portal — merged onto this hub too

@@ -32,6 +32,7 @@ import { TransmittalSection } from "@/components/domain/transmittal-section";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
 import { buttonVariants } from "@/components/ui/button";
+import { loaded } from "@/lib/errors/load-error";
 
 const STATUS_TONE: Record<DataBookStatus, "neutral" | "warning" | "success"> = {
   draft: "neutral",
@@ -91,7 +92,7 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
 
-  const { data: project } = await supabase
+  const { data: project } = await loaded(supabase
     .from("projects")
     .select("id, name, project_number, site_location, country, start_date, end_date, status, organization_id, organizations(name)")
     .eq("id", projectId)
@@ -106,7 +107,7 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
       status: string | null;
       organization_id: string;
       organizations: { name: string } | null;
-    }>();
+    }>(), "this project");
 
   if (!project) notFound();
 
@@ -133,12 +134,12 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
       return null;
     }),
     computeDataBookDisciplineBreakdown(projectId),
-    supabase
+    loaded(supabase
       .from(DATA_BOOKS_TABLE)
       .select("*")
       .eq("project_id", projectId)
       .order("created_at", { ascending: false })
-      .returns<DataBookRow[]>(),
+      .returns<DataBookRow[]>(), "the data books"),
     // Paged: PostgREST caps one response at 1000 rows, which silently truncated this list.
     fetchAll<OpenPunchItemPreview>((from, to) =>
       supabase
@@ -161,19 +162,19 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
       .order("party_type")
       .returns<{ id: string; name: string; party_type: string; is_active: boolean }[]>(),
     // Counts only (head requests) - the full ncr / punch lists are never loaded into this page.
-    supabase
+    loaded(supabase
       .from(NCRS_TABLE)
       .select("id", { count: "exact", head: true })
       .eq("project_id", projectId)
-      .or("severity.is.null,severity.neq.observation"),
-    supabase
+      .or("severity.is.null,severity.neq.observation"), "the NCR and punch counts"),
+    loaded(supabase
       .from(NCRS_TABLE)
       .select("id", { count: "exact", head: true })
       .eq("project_id", projectId)
       .or("severity.is.null,severity.neq.observation")
-      .eq("status", "closed"),
-    supabase.from(PUNCH_LIST_ITEMS_TABLE).select("id", { count: "exact", head: true }).eq("project_id", projectId),
-    supabase.from(PUNCH_LIST_ITEMS_TABLE).select("id", { count: "exact", head: true }).eq("project_id", projectId).eq("status", "closed"),
+      .eq("status", "closed"), "the NCR and punch counts"),
+    loaded(supabase.from(PUNCH_LIST_ITEMS_TABLE).select("id", { count: "exact", head: true }).eq("project_id", projectId), "the NCR and punch counts"),
+    loaded(supabase.from(PUNCH_LIST_ITEMS_TABLE).select("id", { count: "exact", head: true }).eq("project_id", projectId).eq("status", "closed"), "the NCR and punch counts"),
   ]);
 
   if (!readiness) {

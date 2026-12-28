@@ -1,3 +1,5 @@
+import { withFailureDigest } from "@/lib/errors/load-error";
+
 /**
  * Hosted PostgREST caps every response at 1000 rows (max_rows) and a plain `.select()` just stops
  * there without an error, so any list or aggregate built from one query silently under-counts on a
@@ -25,7 +27,7 @@ export async function fetchAll<T>(
   const out: T[] = [];
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await build(from, from + pageSize - 1);
-    if (error) throw new Error(`Query failed: ${error.message}`);
+    if (error) throw withFailureDigest(new Error(`Query failed: ${error.message}`), { error });
     const page = data ?? [];
     out.push(...page);
     if (page.length < pageSize) return out;
@@ -49,7 +51,7 @@ export async function fetchInChunksStrict<T, Id>(
   const out: T[] = [];
   for (const chunk of chunkIds(ids, size)) {
     const { data, error } = await run(chunk);
-    if (error) throw new Error(`Query failed: ${error.message}`);
+    if (error) throw withFailureDigest(new Error(`Query failed: ${error.message}`), { error });
     out.push(...(data ?? []));
   }
   return out;

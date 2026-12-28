@@ -57,6 +57,7 @@ import { Card } from "@/components/ui/section";
 import { DescriptionList } from "@/components/ui/description-list";
 import { Disclosure } from "@/components/ui/disclosure";
 import { formatDate, formatDateTime } from "@/lib/dates/format";
+import { loaded } from "@/lib/errors/load-error";
 
 export const maxDuration = 300;
 
@@ -73,7 +74,7 @@ export default async function InspectionRecordPage({ params }: { params: Promise
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
 
-  const { data: record } = await supabase
+  const { data: record } = await loaded(supabase
     .from(INSPECTION_RECORDS_TABLE)
     .select(
       "id, record_number, project_id, itp_item_id, project_name, itp_number, activity, location, client_name, applicable_standard, governing_drawing_reference, governing_drawing_revision, inspection_date, overall_result, notes, narrative, inspector_signature, checklist_template_id, inspector_id, signed_by_name, signed_at, witness_name, witness_signature, users!inspection_records_inspector_id_fkey(full_name)"
@@ -108,7 +109,7 @@ export default async function InspectionRecordPage({ params }: { params: Promise
         witness_name: string | null;
         witness_signature: string | null;
       }
-    >();
+    >(), "this inspection");
 
   if (!record) notFound();
   const templateId = record.checklist_template_id;
@@ -201,7 +202,7 @@ export default async function InspectionRecordPage({ params }: { params: Promise
           .then(({ data, error }) => (error ? null : (data?.version ?? null)))
       : null,
     getLatestInspectionReportPdf(id),
-    supabase
+    loaded(supabase
       .from(CHECKLIST_RESPONSES_TABLE)
       .select("checklist_item_id, result, comment, checklist_items(item_number, description, is_mandatory)")
       .eq("inspection_record_id", id)
@@ -209,26 +210,26 @@ export default async function InspectionRecordPage({ params }: { params: Promise
         (Pick<ChecklistResponseRow, "checklist_item_id" | "result" | "comment"> & {
           checklist_items: { item_number: string; description: string; is_mandatory: boolean } | null;
         })[]
-      >(),
+      >(), "the inspection answers"),
     (async () => {
-      const { data: photos } = await supabase
+      const { data: photos } = await loaded(supabase
         .from(INSPECTION_PHOTOS_TABLE)
         .select("id, storage_path, caption, checklist_item_id")
         .eq("inspection_record_id", id)
-        .returns<Pick<InspectionPhotoRow, "id" | "storage_path" | "caption" | "checklist_item_id">[]>();
+        .returns<Pick<InspectionPhotoRow, "id" | "storage_path" | "caption" | "checklist_item_id">[]>(), "the inspection photos");
       // Perf: one batched Storage call for every photo's signed URL instead of each <PhotoThumbnail>
       // fetching its own client-side (see lib/storage/signed-urls.ts's doc comment).
       const photoUrls = await getSignedPhotoUrls(supabase, "inspection-evidence", (photos ?? []).map((p) => p.storage_path));
       return { photos, photoUrls };
     })(),
     (async () => {
-      const { data: allIrns } = await supabase
+      const { data: allIrns } = await loaded(supabase
         .from(IRNS_TABLE)
         .select("id, irn_number, release_date, voided_at, void_reason")
         .eq("inspection_record_id", id)
         .order("voided_at", { ascending: true, nullsFirst: true })
         .order("created_at", { ascending: false })
-        .returns<Pick<IrnRow, "id" | "irn_number" | "release_date" | "voided_at" | "void_reason">[]>();
+        .returns<Pick<IrnRow, "id" | "irn_number" | "release_date" | "voided_at" | "void_reason">[]>(), "the release notes");
       const live = (allIrns ?? []).find((i) => !i.voided_at);
       return { allIrns, latestIrnPdf: live ? await getLatestIrnPdf(live.id) : null };
     })(),

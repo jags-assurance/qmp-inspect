@@ -15,6 +15,7 @@ import { PageGuide } from "@/components/domain/page-guide";
 import { OrgFilter } from "./org-filter";
 import { orgFilterOptionsFrom } from "@/lib/projects/open-counts";
 import { getTranslator } from "@/lib/i18n/server";
+import { loaded } from "@/lib/errors/load-error";
 
 export const maxDuration = 300;
 
@@ -52,7 +53,7 @@ export default async function ProjectsPage({
     return q;
   };
   const withClosedAt = "id, project_number, name, site_location, status, end_date, closed_at, organization_id, organizations(name)";
-  const firstTry = await buildProjectsQuery(withClosedAt).returns<ProjectRow[]>();
+  const firstTry = await loaded(buildProjectsQuery(withClosedAt).returns<ProjectRow[]>(), "the projects");
   const projectsError = firstTry.error;
   let allVisible = firstTry.data;
   if (projectsError && isMissingSchemaError(projectsError)) {

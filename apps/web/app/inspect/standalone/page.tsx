@@ -16,6 +16,7 @@ import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
 import { withActiveProject } from "@/lib/projects/active-project";
 import { getActiveProjectId } from "@/lib/projects/active-project-server";
+import { loaded } from "@/lib/errors/load-error";
 
 export const maxDuration = 300;
 
@@ -94,16 +95,16 @@ export default async function StandaloneAssignmentsPage({
     tableQuery = tableQuery.or(`assignment_number.ilike.%${q}%,equipment_description.ilike.%${q}%`);
   }
 
-  const { data: projectOptions } = await supabase
+  const { data: projectOptions } = await loaded(supabase
     .from("projects")
     .select("id, project_number, name")
     .order("name")
-    .returns<{ id: string; project_number: string; name: string }[]>();
+    .returns<{ id: string; project_number: string; name: string }[]>(), "the projects");
   const statusCounts = await Promise.all(
     ["draft", "conditional_open", "completed"].map(async (st) => {
       let c = untypedFrom(supabase, "standalone_assignments").select("id", { count: "exact", head: true }).eq("status", st);
       if (projectId) c = c.eq("project_id", projectId);
-      const { count } = await c;
+      const { count } = await loaded(c, "the standalone inspection counts");
       return count ?? 0;
     })
   );
@@ -129,8 +130,8 @@ export default async function StandaloneAssignmentsPage({
 
   const offset = (page - 1) * STANDALONE_TABLE_PAGE_SIZE;
   const [{ count: totalCount }, { data: assignments }] = await Promise.all([
-    countQuery,
-    (sortKey === "oldest"
+    loaded(countQuery, "the standalone inspection count"),
+    loaded((sortKey === "oldest"
       ? tableQuery.order("created_at", { ascending: true })
       : sortKey === "date"
         ? tableQuery.order("assignment_date", { ascending: false, nullsFirst: false })
@@ -139,7 +140,7 @@ export default async function StandaloneAssignmentsPage({
           : tableQuery.order("created_at", { ascending: false })
     )
       .range(offset, offset + STANDALONE_TABLE_PAGE_SIZE - 1)
-      .returns<StandaloneAssignmentListRow[]>(),
+      .returns<StandaloneAssignmentListRow[]>(), "the standalone inspections"),
   ]);
 
   return (

@@ -98,6 +98,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Card } from "@/components/ui/section";
+import { loadError } from "@/lib/errors/load-error";
 
 const STATUS_TONE: Record<string, "success" | "warning" | "neutral" | "gold"> = {
   draft: "neutral",
@@ -242,7 +243,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
 
   // A failed read (statement timeout, connection error) is not "not found": surface it so the error page
   // offers a retry instead of telling the user a valid ITP does not exist.
-  if (itpError) throw new Error(`Could not load the ITP: ${itpError.message}`);
+  if (itpError) throw loadError("the ITP", { error: itpError });
   if (!itp) {
     if (embedded) {
       return (
@@ -437,8 +438,8 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
 
   // R54-R56 expected records: fetched separately from the Promise.all above since it needs the
   // item ids that come out of the `sections` query first.
-  if (sectionsError) throw new Error(`Could not load the ITP sections: ${sectionsError.message}`);
-  if (partiesError) throw new Error(`Could not load the project parties: ${partiesError.message}`);
+  if (sectionsError) throw loadError("the ITP sections", { error: sectionsError });
+  if (partiesError) throw loadError("the project parties", { error: partiesError });
   const allItemIds = (sections ?? []).flatMap((s) => (s.itp_items ?? []).map((it) => it.id));
 
   // Everything below needs only `allItemIds` (or nothing), so it runs as ONE parallel wave. These used
@@ -543,8 +544,8 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
   ]);
 
   // A failed read must not render as an empty H/W/R/S grid or sign-off state.
-  if (interventionsError) throw new Error(`Could not load the ITP intervention grid: ${interventionsError.message}`);
-  if (signoffsError) throw new Error(`Could not load the ITP sign-off progress: ${signoffsError.message}`);
+  if (interventionsError) throw loadError("the ITP intervention grid", { error: interventionsError });
+  if (signoffsError) throw loadError("the ITP sign-off progress", { error: signoffsError });
 
   const expectedRecordsByItem = new Map<string, ActivityExpectedRecordRow[]>();
   for (const record of expectedRecords ?? []) {
@@ -846,7 +847,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
   const strictMode = (await sequencingPromise).data?.itp_sequencing_mode === "strict";
   const inspectionRes = inspectionRecordsPromise ? await inspectionRecordsPromise : null;
   // A failed read must not show "inspection not started" for work that has been done.
-  if (inspectionRes?.error) throw new Error(`Could not load the inspection records: ${inspectionRes.error.message}`);
+  if (inspectionRes?.error) throw loadError("the inspection records", { error: inspectionRes.error });
   const inspectionsByItem = new Map<string, { overall_result: string | null }[]>();
   for (const r of inspectionRes?.data ?? []) {
     const list = inspectionsByItem.get(r.itp_item_id) ?? [];

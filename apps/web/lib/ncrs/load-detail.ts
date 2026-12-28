@@ -12,6 +12,7 @@ import { partyUserIds, projectPeople, userNames } from "@/lib/ncrs/recipients";
 import { isMissingSchemaError } from "@/lib/offline/missing-schema";
 import { DEFAULT_ROOT_CAUSE_CATEGORIES } from "@/lib/ncrs/extended";
 import { getSignedPhotoUrls } from "@/lib/storage/signed-urls";
+import { loadError } from "@/lib/errors/load-error";
 
 export interface NcrDetail {
   id: string;
@@ -138,7 +139,7 @@ export async function loadNcrDetail(id: string): Promise<NcrDetailData | null> {
   }
 
   // A failed query (timeout, transient database error) must not look like a missing NCR.
-  if (ncrError) throw new Error(`Could not load this NCR: ${ncrError.message}`);
+  if (ncrError) throw loadError("this NCR", { error: ncrError });
   if (!ncr) return null;
 
   const [latestNcrPdf, latestCloseoutCertificate] = await Promise.all([

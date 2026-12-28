@@ -23,13 +23,17 @@ export interface ItpRow {
   revision: number;
   phase: string;
   projects: { name: string } | null;
-  /** Activity sign-off summary (see lib/itps/progress.ts); absent when the ITP has no sign-off rows. */
-  progress?: ActivityProgress;
+  /** Activity sign-off summary (see lib/itps/progress.ts); absent when the ITP has no sign-off rows,
+   *  null when it could not be loaded. */
+  progress?: ActivityProgress | null;
 }
 
 /** "X of Y activities fully signed off" + thin progress bar + outstanding sign-off count. */
-function ProgressCell({ progress }: { progress?: ActivityProgress }) {
+function ProgressCell({ progress }: { progress?: ActivityProgress | null }) {
   const tl = useTranslate();
+  if (progress === null) {
+    return <span className="text-xs text-muted"><Tx>Progress could not be loaded. Reload to try again.</Tx></span>;
+  }
   if (!progress || progress.total === 0) {
     return <span className="text-xs text-muted"><Tx>No sign-off points</Tx></span>;
   }

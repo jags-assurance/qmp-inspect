@@ -25,6 +25,7 @@ import { PageGuide } from "@/components/domain/page-guide";
 import { getDataBookReadiness } from "@/lib/databook/readiness-cached";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
+import { loaded } from "@/lib/errors/load-error";
 
 function formatPercent(value: number | null): string {
   return value === null ? "—" : `${Math.round(value)}%`;
@@ -235,11 +236,11 @@ export async function KpisView({ projectId, embedded = false }: { projectId: str
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
 
-  const { data: project } = await supabase
+  const { data: project } = await loaded(supabase
     .from("projects")
     .select("id, project_number, name, created_at, organizations(name)")
     .eq("id", projectId)
-    .maybeSingle<{ id: string; project_number: string; name: string; created_at: string; organizations: { name: string } | null }>();
+    .maybeSingle<{ id: string; project_number: string; name: string; created_at: string; organizations: { name: string } | null }>(), "this project");
 
   if (!project) notFound();
 

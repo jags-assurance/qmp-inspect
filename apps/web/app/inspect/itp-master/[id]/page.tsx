@@ -20,6 +20,7 @@ import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
 import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
+import { loaded } from "@/lib/errors/load-error";
 
 const EVIDENCE_LABEL: Record<number, string> = {
   1: "Checklist",
@@ -51,22 +52,22 @@ export default async function MasterTemplateDetailPage({ params }: { params: Pro
 
   const supabase = await createSupabaseServerClient();
 
-  const { data: template } = await supabase
+  const { data: template } = await loaded(supabase
     .from(ITP_MASTER_TEMPLATES_TABLE)
     .select("id, title, industry, applicable_standard, discipline_id, version, is_active, master_disciplines(name)")
     .eq("id", id)
-    .maybeSingle<ItpMasterTemplateRow & { master_disciplines: { name: string } | null }>();
+    .maybeSingle<ItpMasterTemplateRow & { master_disciplines: { name: string } | null }>(), "this master ITP");
 
   if (!template) notFound();
 
-  const { data: sections } = await supabase
+  const { data: sections } = await loaded(supabase
     .from(ITP_MASTER_SECTIONS_TABLE)
     .select(
       "id, section_number, title, itp_master_items(id, item_number, activity, acceptance_criteria, evidence_type, sort_order)"
     )
     .eq("template_id", id)
     .order("section_number")
-    .returns<SectionWithItems[]>();
+    .returns<SectionWithItems[]>(), "the master ITP sections");
 
   const allMasterItemIds = (sections ?? []).flatMap((s) => (s.itp_master_items ?? []).map((i) => i.id));
   const { data: defaultRows } = allMasterItemIds.length

@@ -29,6 +29,7 @@ import { STATUS_LABEL } from "./ncr-shared";
 import { getTranslator } from "@/lib/i18n/server";
 import { withActiveProject } from "@/lib/projects/active-project";
 import { getActiveProjectId } from "@/lib/projects/active-project-server";
+import { loaded } from "@/lib/errors/load-error";
 
 export const maxDuration = 300;
 
@@ -159,10 +160,10 @@ export default async function NcrsPage({
       },
       fetchStatRows
     ),
-    countQuery,
-    (applyNcrSort(tableQuery, sp.sort) as typeof tableQuery)
+    loaded(countQuery, "the NCR count"),
+    loaded((applyNcrSort(tableQuery, sp.sort) as typeof tableQuery)
       .range(offset, offset + NCR_TABLE_PAGE_SIZE - 1)
-      .returns<NcrRegisterRow[]>(),
+      .returns<NcrRegisterRow[]>(), "the NCR register"),
     unownedCountPromise,
     unownedObservationsPromise,
   ]);
