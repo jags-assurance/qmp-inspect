@@ -7,6 +7,7 @@ import { updateProjectDetailsAction, type UpdateProjectDetailsState } from "@/li
 import { Button } from "@/components/ui/button";
 import { TimeZonePicker } from "@/components/domain/timezone-picker";
 import { Tx } from "@/components/domain/tx";
+import { MoreDetails } from "@/components/domain/more-details";
 import { FieldError } from "@/components/ui/field-error";
 import { useTranslate } from "@/lib/i18n/locale-context";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
@@ -63,14 +64,6 @@ export function EditProjectDetailsForm({ project }: { project: EditableProject }
             <input name="site_location" defaultValue={project.site_location ?? ""} className={inputClass} />
           </label>
           <label className="text-sm text-ink">
-            <Tx>Country</Tx>
-            <input name="country" defaultValue={project.country ?? ""} className={inputClass} />
-          </label>
-          <label className="text-sm text-ink">
-            <Tx>Contract number</Tx>
-            <input name="contract_number" defaultValue={project.contract_number ?? ""} className={inputClass} />
-          </label>
-          <label className="text-sm text-ink">
             <Tx>Site time zone</Tx>
             <TimeZonePicker blankLabel={tl("Keep current")} defaultValue={project.timezone ?? ""} className={inputClass} />
             <FieldError message={state.fieldErrors?.timezone} />
@@ -86,6 +79,20 @@ export function EditProjectDetailsForm({ project }: { project: EditableProject }
               <input type="date" max="9999-12-31" name="end_date" defaultValue={project.end_date ?? ""} aria-invalid={state.fieldErrors?.end_date ? true : undefined} className={inputClass} />
               <FieldError message={state.fieldErrors?.end_date} />
             </label>
+          </div>
+          <div className="sm:col-span-2">
+            <MoreDetails label="Show more (country, contract number)" bare className="mt-0">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-sm text-ink">
+                <Tx>Country</Tx>
+                <input name="country" defaultValue={project.country ?? ""} className={inputClass} />
+              </label>
+              <label className="text-sm text-ink">
+                <Tx>Contract number</Tx>
+                <input name="contract_number" defaultValue={project.contract_number ?? ""} className={inputClass} />
+              </label>
+              </div>
+            </MoreDetails>
           </div>
           <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
             <Button type="submit" disabled={pending}>

@@ -13,6 +13,7 @@ import { FormMessage } from "@/components/ui/form-message";
 import { FormField } from "@/components/ui/form-field";
 import { TimeZonePicker } from "@/components/domain/timezone-picker";
 import { Tx } from "@/components/domain/tx";
+import { MoreDetails } from "@/components/domain/more-details";
 import { useTranslate } from "@/lib/i18n/locale-context";
 import { useAvailability } from "@/lib/hooks/use-availability";
 import { useKeepFormValues } from "@/lib/hooks/use-keep-form-values";
@@ -142,16 +143,6 @@ export function NewProjectForm({
       <Section title={<Tx>Schedule and site</Tx>} bodyClassName="space-y-4">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div>
-          <FormField label="Country (optional)">
-            <input name="country" placeholder={tl("e.g. United Arab Emirates")} className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm" />
-          </FormField>
-        </div>
-        <div>
-          <FormField label="Contract number (optional)">
-            <input name="contract_number" placeholder={tl("e.g. C-2026-014")} className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm" />
-          </FormField>
-        </div>
-        <div>
           <FormField label="Start date (optional)">
             <input name="start_date" type="date" max="9999-12-31" className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm" />
           </FormField>
@@ -160,11 +151,6 @@ export function NewProjectForm({
         <div>
           <FormField label="End date (optional)" error={state.fieldErrors?.end_date}>
             <input name="end_date" type="date" max="9999-12-31" className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm" />
-          </FormField>
-        </div>
-        <div>
-          <FormField label="Site time zone (optional)" hint={<Tx>Used for the site dates on this project&apos;s records. Left blank, it uses the default (UTC).</Tx>}>
-            <TimeZonePicker blankLabel={tl("Default (UTC)")} className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm" />
           </FormField>
         </div>
         <div>
@@ -184,6 +170,25 @@ export function NewProjectForm({
         <textarea id="locations" name="locations" rows={3} placeholder={"Block A\nBlock B\nPump house"} className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm" />
         <p className="mt-1 text-xs text-muted"><Tx>These appear in the location dropdown when an inspection is started on this project.</Tx></p>
       </div>
+      <MoreDetails label="Show more (country, contract number, time zone)" bare className="mt-0">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
+            <FormField label="Country (optional)">
+              <input name="country" placeholder={tl("e.g. United Arab Emirates")} className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm" />
+            </FormField>
+          </div>
+          <div>
+            <FormField label="Contract number (optional)">
+              <input name="contract_number" placeholder={tl("e.g. C-2026-014")} className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm" />
+            </FormField>
+          </div>
+          <div>
+            <FormField label="Site time zone (optional)" hint={<Tx>Used for the site dates on this project&apos;s records. Left blank, it uses the default (UTC).</Tx>}>
+              <TimeZonePicker blankLabel={tl("Default (UTC)")} className="mt-1 w-full min-h-11 rounded-md border border-control-border bg-surface px-3 py-2 text-base outline-none focus:border-burgundy focus:ring-2 focus:ring-burgundy/30 sm:text-sm" />
+            </FormField>
+          </div>
+        </div>
+      </MoreDetails>
       </Section>
 
       {staffUsers.length > 0 && (
