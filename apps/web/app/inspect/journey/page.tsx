@@ -37,15 +37,22 @@ export default async function JourneyPage({ searchParams }: { searchParams: Prom
   const supabase = await createSupabaseServerClient();
 
   const admin = isAdminStaff(session);
-  const { data: orgs, error: orgsError } = admin
-    ? await supabase
+  // The organisation list (admins) and the login's own parties (everyone else) don't depend on each other.
+  const [{ data: orgs, error: orgsError }, { data: ownParties }, activeId] = await Promise.all([
+    admin
+    ? supabase
         .from("organizations")
         .select("id, name")
         .eq("is_active", true)
         .order("created_at", { ascending: false })
         .limit(200)
         .returns<{ id: string; name: string }[]>()
-    : { data: [] as { id: string; name: string }[] };
+    : { data: [] as { id: string; name: string }[], error: null },
+    admin
+      ? { data: [] as { id: string; party_type: string }[] }
+      : supabase.from("project_parties").select("id, party_type").eq("user_id", session.userId).returns<{ id: string; party_type: string }[]>(),
+    getActiveProjectId(),
+  ]);
   const orgList = orgs ?? [];
   if (admin && orgsError) {
     return (
@@ -70,9 +77,6 @@ export default async function JourneyPage({ searchParams }: { searchParams: Prom
   const projectList = projs ?? [];
 
   // Which journey this login follows.
-  const { data: ownParties } = admin
-    ? { data: [] as { id: string; party_type: string }[] }
-    : await supabase.from("project_parties").select("id, party_type").eq("user_id", session.userId).returns<{ id: string; party_type: string }[]>();
   const partyIds = (ownParties ?? []).map((p) => p.id);
   const role: JourneyRole = admin
     ? "admin"
@@ -83,7 +87,6 @@ export default async function JourneyPage({ searchParams }: { searchParams: Prom
         : ownParties?.[0]?.party_type === "tpi_lab"
           ? "tpi"
           : "contractor";
-  const activeId = await getActiveProjectId();
   const project = projectList.find((p) => p.id === sp.project) ?? projectList.find((p) => p.id === activeId) ?? projectList[0] ?? null;
   const pid = project?.id ?? null;
   // Reads that failed (a slow database) read as 0; count them so the page can say so instead of showing a step as not done.
@@ -159,29 +162,28 @@ export default async function JourneyPage({ searchParams }: { searchParams: Prom
       : bookRows.length
         ? "draft"
         : "none";
-  let handoverIssued = false;
-  let handoverAcknowledged = false;
-  if (bookRows.length) {
-    const { data: certs } = await supabase
-      .from("handover_certificates")
-      .select("acknowledged_at")
-      .in("data_book_id", bookRows.map((b) => b.id))
-      .returns<{ acknowledged_at: string | null }[]>();
-    handoverIssued = (certs ?? []).length > 0;
-    handoverAcknowledged = (certs ?? []).some((c) => c.acknowledged_at);
-  }
-  let firstApprovedItpId: string | null = null;
-  if (pid && approved > 0) {
-    const { data } = await supabase
-      .from("itps")
-      .select("id")
-      .eq("project_id", pid)
-      .in("status", ["approved", "client_accepted"])
-      .order("created_at")
-      .limit(1)
-      .maybeSingle<{ id: string }>();
-    firstApprovedItpId = data?.id ?? null;
-  }
+  const [{ data: certs }, { data: firstApproved }] = await Promise.all([
+    bookRows.length
+      ? supabase
+          .from("handover_certificates")
+          .select("acknowledged_at")
+          .in("data_book_id", bookRows.map((b) => b.id))
+          .returns<{ acknowledged_at: string | null }[]>()
+      : { data: [] as { acknowledged_at: string | null }[] },
+    pid && approved > 0
+      ? supabase
+          .from("itps")
+          .select("id")
+          .eq("project_id", pid)
+          .in("status", ["approved", "client_accepted"])
+          .order("created_at")
+          .limit(1)
+          .maybeSingle<{ id: string }>()
+      : { data: null },
+  ]);
+  const handoverIssued = (certs ?? []).length > 0;
+  const handoverAcknowledged = (certs ?? []).some((c) => c.acknowledged_at);
+  const firstApprovedItpId: string | null = firstApproved?.id ?? null;
 
   const facts: JourneyFacts = {
     organisationId: org?.id ?? null,

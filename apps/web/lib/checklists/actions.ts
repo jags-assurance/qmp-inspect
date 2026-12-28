@@ -11,6 +11,7 @@ import { BACKGROUND_JOBS_TABLE } from "@/lib/reports/types";
 import { isTeamLeadForProject } from "@/lib/teams/helpers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { evaluateRegisterGate, structuredResponseColumns } from "@/lib/registers/server-check";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -713,6 +714,27 @@ async function buildGeofenceColumns(
   };
 }
 
+/**
+ * Phase 3 versioning: the template version and item set frozen onto a record at start. Best-effort: null
+ * when either read fails or the columns do not exist yet (migration 20261106000100 not applied), and the
+ * record is then created without them.
+ */
+async function loadVersionColumns(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  templateId: string
+): Promise<{ checklist_template_version: number; checklist_items_snapshot: ReturnType<typeof buildItemsSnapshot> } | null> {
+  const [{ data: tplVersion, error: tplVersionError }, { data: snapItems }] = await Promise.all([
+    supabase.from(CHECKLIST_TEMPLATES_TABLE).select("version").eq("id", templateId).maybeSingle<{ version: number }>(),
+    supabase
+      .from(CHECKLIST_ITEMS_TABLE)
+      .select("id, item_number, description, is_mandatory, sort_order, acceptance_criteria, evidence_type")
+      .eq("template_id", templateId)
+      .returns<ChecklistItemRow[]>(),
+  ]);
+  if (tplVersionError || !tplVersion || !snapItems) return null;
+  return { checklist_template_version: tplVersion.version, checklist_items_snapshot: buildItemsSnapshot(snapItems) };
+}
+
 export async function startInspectionAction(
   _prev: StartInspectionState,
   formData: FormData
@@ -731,47 +753,76 @@ export async function startInspectionAction(
   if (rawLocation.length > 500) return { error: "The location is too long." };
 
   const supabase = await createSupabaseServerClient();
+  const session = await requireSession();
+
+  // Perf: every check below only READS, and each needs nothing but the form's ids (or one read chained
+  // before it), so they all start together instead of as ~15 round trips in a row. The results are still
+  // judged one by one in a fixed order underneath, and nothing is written until every check has passed.
+  const projectPromise = Promise.resolve(
+    supabase
+      .from("projects")
+      .select("organization_id, enforce_hold_blocks_start, organizations(name)")
+      .eq("id", projectId)
+      .maybeSingle<{ organization_id: string; enforce_hold_blocks_start: boolean; organizations: { name: string } | null }>()
+  ).then(({ data }) => data);
+
+  const [project, presetNames, canExecute, { data: gate }, { data: review, error: reviewError }, { data: passed }, { data: openDraft }, holdReleased] =
+    await Promise.all([
+      projectPromise,
+      projectPromise.then(async (proj) =>
+        rawLocation && proj ? (await getLocationPresetsForProject(supabase, proj.organization_id, projectId)).map((p) => p.name) : []
+      ),
+      canExecuteItpItem(supabase, itpItemId),
+      supabase
+        .from(CHECKLIST_TEMPLATES_TABLE)
+        .select("id, itp_item_id, itp_items(activity, itp_sections(itps(status, itp_number, projects(id, name))))")
+        .eq("id", templateId)
+        .maybeSingle<{
+          id: string;
+          itp_item_id: string | null;
+          itp_items: { activity: string; itp_sections: { itps: { status: string; itp_number: string; projects: { id: string; name: string } | null } | null } | null } | null;
+        }>(),
+      // Read apart from the gate above so a database without the AI review columns (20261114000102) still works.
+      supabase
+        .from(CHECKLIST_TEMPLATES_TABLE)
+        .select("ai_generated, ai_confirmed_at")
+        .eq("id", templateId)
+        .maybeSingle<{ ai_generated: boolean; ai_confirmed_at: string | null }>(),
+      supabase
+        .from(INSPECTION_RECORDS_TABLE)
+        .select("id, record_number, irns(id, voided_at)")
+        .eq("itp_item_id", itpItemId)
+        .in("overall_result", ["pass", "partial"])
+        .returns<{ id: string; record_number: string; irns: { id: string; voided_at: string | null }[] | null }[]>(),
+      supabase
+        .from(INSPECTION_RECORDS_TABLE)
+        .select("id")
+        .eq("itp_item_id", itpItemId)
+        .eq("checklist_template_id", templateId)
+        .is("overall_result", null)
+        .limit(1)
+        .maybeSingle<{ id: string }>(),
+      projectPromise.then((proj) => (proj?.enforce_hold_blocks_start ? canCompleteInspection(itpItemId) : true)),
+    ]);
+
   // Location is one lat/lng pair, or one of the project's location presets — never a free place name.
-  let location: string | null = null;
-  {
-    let presetNames: string[] = [];
-    if (rawLocation) {
-      const { data: proj } = await supabase.from("projects").select("organization_id").eq("id", projectId).maybeSingle<{ organization_id: string }>();
-      if (proj) presetNames = (await getLocationPresetsForProject(supabase, proj.organization_id, projectId)).map((p) => p.name);
-    }
-    const norm = normaliseLocation(rawLocation, presetNames);
-    if ("error" in norm) return { error: norm.error };
-    location = norm.value;
-    if (!location) return { error: "A location is required to start the inspection — use live GPS or choose one of the project's locations." };
-  }
-  if (!(await canExecuteItpItem(supabase, itpItemId))) {
+  const norm = normaliseLocation(rawLocation, presetNames);
+  if ("error" in norm) return { error: norm.error };
+  const location = norm.value;
+  if (!location) return { error: "A location is required to start the inspection — use live GPS or choose one of the project's locations." };
+
+  if (!canExecute) {
     return { error: "Only JAGS staff or the party assigned to this activity can start a field inspection." };
   }
 
   // Server-side integrity: the template, activity and project must actually belong together (the
   // hidden form fields are client-supplied), and the ITP must be approved/accepted before work
   // starts — the same gate activity sign-off uses.
-  const { data: gate } = await supabase
-    .from(CHECKLIST_TEMPLATES_TABLE)
-    .select("id, itp_item_id, itp_items(activity, itp_sections(itps(status, itp_number, projects(id, name))))")
-    .eq("id", templateId)
-    .maybeSingle<{
-      id: string;
-      itp_item_id: string | null;
-      itp_items: { activity: string; itp_sections: { itps: { status: string; itp_number: string; projects: { id: string; name: string } | null } | null } | null } | null;
-    }>();
   if (!gate || gate.itp_item_id !== itpItemId || gate.itp_items?.itp_sections?.itps?.projects?.id !== projectId) {
     return { error: "This checklist does not belong to that activity or project." };
   }
-  {
-    // AI-generated checklists are drafts until staff confirm them (20261114000102).
-    const { data: review, error: reviewError } = await supabase
-      .from(CHECKLIST_TEMPLATES_TABLE)
-      .select("ai_generated, ai_confirmed_at")
-      .eq("id", templateId)
-      .maybeSingle<{ ai_generated: boolean; ai_confirmed_at: string | null }>();
-    if (!reviewError && review && !canStartFromTemplate(review)) return { error: AI_DRAFT_START_BLOCK_MESSAGE };
-  }
+  // AI-generated checklists are drafts until staff confirm them (20261114000102).
+  if (!reviewError && review && !canStartFromTemplate(review)) return { error: AI_DRAFT_START_BLOCK_MESSAGE };
   const itpNumber = gate.itp_items?.itp_sections?.itps?.itp_number ?? "";
   const activity = gate.itp_items?.activity ?? "";
   const projectName = gate.itp_items?.itp_sections?.itps?.projects?.name ?? "";
@@ -783,33 +834,15 @@ export async function startInspectionAction(
 
   // An activity that already passed and carries a live IRN is released: it is amended by re-opening
   // that inspection (audited, voids the IRN), not by quietly starting a second one beside it.
-  {
-    const { data: passed } = await supabase
-      .from(INSPECTION_RECORDS_TABLE)
-      .select("id, record_number, irns(id, voided_at)")
-      .eq("itp_item_id", itpItemId)
-      .in("overall_result", ["pass", "partial"])
-      .returns<{ id: string; record_number: string; irns: { id: string; voided_at: string | null }[] | null }[]>();
-    const released = (passed ?? []).find((r) => (r.irns ?? []).some((i) => !i.voided_at));
-    if (released) {
-      return { error: `This activity already passed and was released (${released.record_number}). Re-open that inspection to amend it instead of starting a new one.` };
-    }
+  const released = (passed ?? []).find((r) => (r.irns ?? []).some((i) => !i.voided_at));
+  if (released) {
+    return { error: `This activity already passed and was released (${released.record_number}). Re-open that inspection to amend it instead of starting a new one.` };
   }
 
   // Resume rather than create a second draft for the same activity.
-  {
-    const { data: openDraft } = await supabase
-      .from(INSPECTION_RECORDS_TABLE)
-      .select("id")
-      .eq("itp_item_id", itpItemId)
-      .eq("checklist_template_id", templateId)
-      .is("overall_result", null)
-      .limit(1)
-      .maybeSingle<{ id: string }>();
-    if (openDraft) {
-      revalidatePath(`/inspect/checklists/${templateId}`);
-      return { error: null };
-    }
+  if (openDraft) {
+    revalidatePath(`/inspect/checklists/${templateId}`);
+    return { error: null };
   }
 
   // R71: "Hold (H): work is genuinely held for that party until they respond/release. A hold point
@@ -827,105 +860,65 @@ export async function startInspectionAction(
   // on: not every project's process needs the software to hold the START of work, so a JAGS Admin
   // can opt a specific project out — the completion-time check right below stays in effect either
   // way, so a Hold is never entirely unenforced.
-  const { data: projectSettings } = await supabase
-    .from("projects")
-    .select("enforce_hold_blocks_start")
-    .eq("id", projectId)
-    .maybeSingle<{ enforce_hold_blocks_start: boolean }>();
-
-  if (projectSettings?.enforce_hold_blocks_start && !(await canCompleteInspection(itpItemId))) {
+  if (!holdReleased) {
     return { error: "This activity has an open Hold — the assigned party must release it before the inspection can start." };
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const { data: project } = await supabase
-    .from("projects")
-    .select("organization_id, organizations(name)")
-    .eq("id", projectId)
-    .maybeSingle<{ organization_id: string; organizations: { name: string } | null }>();
-
-  // R64/R103/R125: freeze client name, applicable standard, and the governing drawing (if this
-  // activity has one linked — see itp_items.governing_drawing_document_id) onto the record at
-  // creation, same as project_name/itp_number/activity above — best-effort, all nullable, never
-  // blocks starting the inspection.
-  const { data: itpItemForHeader } = await supabase
-    .from("itp_items")
-    .select(
-      "governing_drawing_document_id, itp_sections(itps(applicable_standard)), governing_drawing:vault_documents!governing_drawing_document_id(title, document_reference, revision)"
-    )
-    .eq("id", itpItemId)
-    .maybeSingle<{
-      governing_drawing_document_id: string | null;
-      itp_sections: { itps: { applicable_standard: string | null } | null } | null;
-      governing_drawing: { title: string; document_reference: string | null; revision: string } | null;
-    }>();
-
-  // Atomic per-ITP counter, same reasoning as checklist_number above — a plain count-then-insert
-  // would let two inspectors starting a field inspection at the same moment collide on the same
-  // INSP suffix.
-  let seq: number;
-  try {
-    seq = await nextSequenceNumber(supabase, {
-      organizationId: project?.organization_id ?? "",
-      projectId,
-      seqKey: `inspection:${itpNumber}`,
-    });
-  } catch (err) {
-    if (err instanceof NumberingError) return { error: err.message };
-    throw err;
-  }
+  // Every gate has passed: allocate the record number, and read what gets frozen onto the record beside it.
+  const sequence = { organizationId: project?.organization_id ?? "", projectId, seqKey: `inspection:${itpNumber}` };
+  const [seqResult, { data: itpItemForHeader }, { count: priorAttempts }, versionColumns, geoColumns] = await Promise.all([
+    // Atomic per-ITP counter, same reasoning as checklist_number above — a plain count-then-insert
+    // would let two inspectors starting a field inspection at the same moment collide on the same
+    // INSP suffix.
+    nextSequenceNumber(supabase, sequence).then(
+      (value) => ({ value }),
+      (err: unknown) => {
+        if (err instanceof NumberingError) return { error: err.message };
+        throw err;
+      }
+    ),
+    // R64/R103/R125: freeze client name, applicable standard, and the governing drawing (if this
+    // activity has one linked — see itp_items.governing_drawing_document_id) onto the record at
+    // creation, same as project_name/itp_number/activity above — best-effort, all nullable, never
+    // blocks starting the inspection.
+    supabase
+      .from("itp_items")
+      .select(
+        "governing_drawing_document_id, itp_sections(itps(applicable_standard)), governing_drawing:vault_documents!governing_drawing_document_id(title, document_reference, revision)"
+      )
+      .eq("id", itpItemId)
+      .maybeSingle<{
+        governing_drawing_document_id: string | null;
+        itp_sections: { itps: { applicable_standard: string | null } | null } | null;
+        governing_drawing: { title: string; document_reference: string | null; revision: string } | null;
+      }>(),
+    // Per-ACTIVITY attempt count (distinct from the ITP-wide sequence above) — drives the PDF's Document
+    // Control "REV" field. Read-then-insert is fine here (unlike the shared seq counter): a double
+    // count on a rare concurrent double-click just produces the same revision number twice, which is
+    // cosmetic, not a collision on a unique record_number.
+    supabase.from(INSPECTION_RECORDS_TABLE).select("id", { count: "exact", head: true }).eq("itp_item_id", itpItemId),
+    loadVersionColumns(supabase, templateId),
+    // S4-17: accuracy / time / soft geofence result. Best-effort: columns exist only after
+    // 20261110000200; without them the record is created exactly as before.
+    buildGeofenceColumns(supabase, projectId, location, formData),
+  ]);
+  if ("error" in seqResult) return { error: seqResult.error };
+  const seq = seqResult.value;
   // Hands the number back when the record is not created (B3: a failed save leaves no gap).
-  const releaseInspectionNumber = () =>
-    releaseSequence(supabase, {
-      organizationId: project?.organization_id ?? "",
-      projectId,
-      seqKey: `inspection:${itpNumber}`,
-      value: seq,
-    });
+  const releaseInspectionNumber = () => releaseSequence(supabase, { ...sequence, value: seq });
 
-  // Per-ACTIVITY attempt count (distinct from the ITP-wide `seq` above) — drives the PDF's Document
-  // Control "REV" field. Read-then-insert is fine here (unlike the shared seq counter): a double
-  // count on a rare concurrent double-click just produces the same revision number twice, which is
-  // cosmetic, not a collision on a unique record_number.
-  const { count: priorAttempts } = await supabase
-    .from(INSPECTION_RECORDS_TABLE)
-    .select("id", { count: "exact", head: true })
-    .eq("itp_item_id", itpItemId);
-
-  // Phase 3 versioning: freeze the template version and its item set onto the record at start.
-  // Best-effort: if the template/item read fails or the columns do not exist yet (migration
-  // 20261106000100 not applied) the record is created without them, exactly as before.
-  let versionColumns: { checklist_template_version: number; checklist_items_snapshot: ReturnType<typeof buildItemsSnapshot> } | null = null;
-  {
-    const { data: tplVersion, error: tplVersionError } = await supabase
-      .from(CHECKLIST_TEMPLATES_TABLE)
-      .select("version")
-      .eq("id", templateId)
-      .maybeSingle<{ version: number }>();
-    if (!tplVersionError && tplVersion) {
-      const { data: snapItems } = await supabase
-        .from(CHECKLIST_ITEMS_TABLE)
-        .select("id, item_number, description, is_mandatory, sort_order, acceptance_criteria, evidence_type")
-        .eq("template_id", templateId)
-        .returns<ChecklistItemRow[]>();
-      if (snapItems) versionColumns = { checklist_template_version: tplVersion.version, checklist_items_snapshot: buildItemsSnapshot(snapItems) };
-    }
-  }
-
+  const recordNumber = `${itpNumber}-INSP-${seq}`;
   const recordInsert = {
     project_id: projectId,
     itp_item_id: itpItemId,
     checklist_template_id: templateId,
-    record_number: `${itpNumber}-INSP-${seq}`,
+    record_number: recordNumber,
     revision: priorAttempts ?? 0,
     project_name: projectName,
     itp_number: itpNumber,
     activity,
-    location: location || null,
-    inspector_id: user?.id ?? null,
+    location,
+    inspector_id: session.userId,
     client_name: project?.organizations?.name ?? null,
     applicable_standard: itpItemForHeader?.itp_sections?.itps?.applicable_standard ?? null,
     governing_drawing_reference: itpItemForHeader?.governing_drawing
@@ -933,16 +926,15 @@ export async function startInspectionAction(
       : null,
     governing_drawing_revision: itpItemForHeader?.governing_drawing?.revision ?? null,
   };
-  // S4-17: accuracy / time / soft geofence result. Best-effort: columns exist only after
-  // 20261110000200; without them the record is created exactly as before.
-  const geoColumns = await buildGeofenceColumns(supabase, projectId, location ?? "", formData);
   const extraColumns = { ...(versionColumns ?? {}), ...(geoColumns ?? {}) };
-  let { error } = await supabase.from(INSPECTION_RECORDS_TABLE).insert(Object.keys(extraColumns).length ? { ...recordInsert, ...extraColumns } : recordInsert);
+  const insertRecord = (row: Record<string, unknown>) =>
+    supabase.from(INSPECTION_RECORDS_TABLE).insert(row as never).select("id").single<{ id: string }>();
+  let { data: started, error } = await insertRecord({ ...recordInsert, ...extraColumns });
   if (error && geoColumns && isMissingSchemaError(error)) {
-    ({ error } = await supabase.from(INSPECTION_RECORDS_TABLE).insert(versionColumns ? { ...recordInsert, ...versionColumns } : recordInsert));
+    ({ data: started, error } = await insertRecord({ ...recordInsert, ...(versionColumns ?? {}) }));
   }
   if (error && versionColumns && isMissingSchemaError(error)) {
-    ({ error } = await supabase.from(INSPECTION_RECORDS_TABLE).insert(recordInsert));
+    ({ data: started, error } = await insertRecord(recordInsert));
   }
 
   if (error) {
@@ -967,43 +959,35 @@ export async function startInspectionAction(
     return { error: "Could not start the inspection. Check you have permission and try again." };
   }
 
-  if (project?.organization_id) {
-    try {
-      await recordAuditEvent(supabase, {
-        organizationId: project.organization_id,
-        projectId,
-        entityType: "inspection_record",
-        entityId: itpItemId,
-        action: "started",
-        actorId: user?.id ?? null,
-        summary: `Inspection started: ${activity} (${itpNumber})`,
-      });
-    } catch {
-      // Best-effort — see lib/audit/log.ts's doc comment.
-    }
-  }
-
-  // Tell the project's responsible person / JAGS staff the work has started (deduped, best-effort).
-  {
-    const { data: started } = await supabase
-      .from(INSPECTION_RECORDS_TABLE)
-      .select("id, record_number")
-      .eq("itp_item_id", itpItemId)
-      .eq("checklist_template_id", templateId)
-      .is("overall_result", null)
-      .limit(1)
-      .maybeSingle<{ id: string; record_number: string }>();
-    if (started) {
-      await notifyInspectionStarted(supabase, {
-        organizationId: project?.organization_id,
-        projectId,
-        recordId: started.id,
-        recordNumber: started.record_number,
-        activity,
-        actorId: user?.id ?? null,
-      });
-    }
-  }
+  // The audit entry and the "work has started" notices are best-effort follow-ups to a record that already
+  // exists, so they run once the response has been sent instead of holding up the inspector.
+  const startedId = started?.id;
+  after(async () => {
+    await Promise.all([
+      project?.organization_id
+        ? recordAuditEvent(supabase, {
+            organizationId: project.organization_id,
+            projectId,
+            entityType: "inspection_record",
+            entityId: itpItemId,
+            action: "started",
+            actorId: session.userId,
+            summary: `Inspection started: ${activity} (${itpNumber})`,
+          })
+        : null,
+      // The project's responsible person / JAGS staff (deduped).
+      startedId
+        ? notifyInspectionStarted(supabase, {
+            organizationId: project?.organization_id,
+            projectId,
+            recordId: startedId,
+            recordNumber,
+            activity,
+            actorId: session.userId,
+          })
+        : null,
+    ]);
+  });
 
   revalidatePath(`/inspect/checklists/${templateId}`);
   return { error: null };

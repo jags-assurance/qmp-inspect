@@ -46,24 +46,26 @@ export default async function NcrsPage({
   const page = Math.max(1, Number(pageParam ?? "1") || 1);
   const supabase = await createSupabaseServerClient();
 
-  const disciplines = await getActiveMasterDisciplines();
-
   // NCRs don't carry a discipline_id column of their own — they only reach one through the
   // (optional, nullable) itp_item_id link to itp_items.discipline_id. So the filter is applied as
   // an id allowlist, same shape as apps/web/app/inspect/itps/page.tsx: resolve the matching
   // itp_item ids first, then .in() the NCR query by those. An NCR raised standalone (no
   // itp_item_id) simply never matches a discipline filter — it's still shown in the unfiltered
   // register, never excluded from that.
-  let itpItemIdFilter: string[] | null = null;
-  if (disciplineId) {
-    const { data: taggedItems } = await supabase
-      .from("itp_items")
-      .select("id")
-      .eq("discipline_id", disciplineId)
-      .returns<{ id: string }[]>();
-
-    itpItemIdFilter = (taggedItems ?? []).map((i) => i.id);
-  }
+  // The discipline list, that id allowlist and the project's time zone don't depend on each other.
+  const [disciplines, itpItemIdFilter, filterTz] = await Promise.all([
+    getActiveMasterDisciplines(),
+    disciplineId
+      ? supabase
+          .from("itp_items")
+          .select("id")
+          .eq("discipline_id", disciplineId)
+          .returns<{ id: string }[]>()
+          .then(({ data }): string[] | null => (data ?? []).map((i) => i.id))
+      : null,
+    // A single-project view judges overdue on that project's site day; the cross-project register uses the env site zone.
+    projectId ? fetchProjectTimeZone(supabase, projectId) : null,
+  ]);
 
   // Round-table performance finding: this used to fetch every matching NCR's full row (with two
   // joins) just to compute stat-card totals and feed the table, which then filtered/paginated all
@@ -101,8 +103,6 @@ export default async function NcrsPage({
   if (itpItemIdFilter) {
     statsQuery = itpItemIdFilter.length === 0 ? statsQuery.eq("id", "00000000-0000-0000-0000-000000000000") : statsQuery.in("itp_item_id", itpItemIdFilter);
   }
-  // A single-project view judges overdue on that project's site day; the cross-project register uses the env site zone.
-  const filterTz = projectId ? await fetchProjectTimeZone(supabase, projectId) : null;
   statsQuery = applyNcrFilters(statsQuery, { ...sp, status: undefined, overdue: undefined }, session.userId, filterTz);
   const STATUSES = ["open", "in_progress", "pending_verification", "closed"] as const;
   countQuery = applyNcrFilters(countQuery, sp, session.userId, filterTz);

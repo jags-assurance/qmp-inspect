@@ -47,35 +47,36 @@ export default async function ItpsPage({
   // Platform-Only client — see itps/new/page.tsx's doc comment): show "+ New ITP" to a non-staff
   // user too if they're eligible on at least one project — mirrors the same eligibility check there
   // so the button never appears somewhere the page itself would then redirect away from.
-  let canCreateItp = session.isJagsStaff;
-  if (!canCreateItp) {
-    const { data: eligibleParties } = await supabase
-      .from("project_parties")
-      .select(
-        "project_id, party_type, projects!inner(allow_client_itp_creation, allow_contractor_itp_creation, organizations(engagement_scope))"
-      )
-      .in("party_type", ["client", "subcontractor", "main_contractor"])
-      .eq("is_active", true)
-      .eq("user_id", session.userId)
-      .returns<
-        {
-          project_id: string;
-          party_type: "client" | "subcontractor" | "main_contractor";
-          projects: {
-            allow_client_itp_creation: boolean;
-            allow_contractor_itp_creation: boolean;
-            organizations: { engagement_scope: string } | null;
-          } | null;
-        }[]
-      >();
-    canCreateItp = (eligibleParties ?? []).some((p) =>
-      p.party_type === "client"
-        ? p.projects?.allow_client_itp_creation ||
-          p.projects?.organizations?.engagement_scope === "self_managed" ||
-          p.projects?.organizations?.engagement_scope === "client_managed"
-        : p.projects?.allow_contractor_itp_creation
-    );
-  }
+  const canCreateItpPromise: Promise<boolean> = session.isJagsStaff
+    ? Promise.resolve(true)
+    : (async () => {
+        const { data: eligibleParties } = await supabase
+          .from("project_parties")
+          .select(
+            "project_id, party_type, projects!inner(allow_client_itp_creation, allow_contractor_itp_creation, organizations(engagement_scope))"
+          )
+          .in("party_type", ["client", "subcontractor", "main_contractor"])
+          .eq("is_active", true)
+          .eq("user_id", session.userId)
+          .returns<
+            {
+              project_id: string;
+              party_type: "client" | "subcontractor" | "main_contractor";
+              projects: {
+                allow_client_itp_creation: boolean;
+                allow_contractor_itp_creation: boolean;
+                organizations: { engagement_scope: string } | null;
+              } | null;
+            }[]
+          >();
+        return (eligibleParties ?? []).some((p) =>
+          p.party_type === "client"
+            ? p.projects?.allow_client_itp_creation ||
+              p.projects?.organizations?.engagement_scope === "self_managed" ||
+              p.projects?.organizations?.engagement_scope === "client_managed"
+            : p.projects?.allow_contractor_itp_creation
+        );
+      })();
 
   // Discipline-based routing (Reqs R32): filter the register down to ITPs that have at least one
   // activity tagged with the selected discipline, rather than filtering activities within an ITP —
@@ -85,7 +86,8 @@ export default async function ItpsPage({
   // `disciplines` (for the filter dropdown) and `taggedItems` (for the id filter) don't depend on
   // each other's results — only the later ITP queries depend on taggedItems — so they're fetched
   // together instead of waterfalled.
-  const [disciplines, { data: taggedItems, error: taggedError }] = await Promise.all([
+  const [canCreateItp, disciplines, { data: taggedItems, error: taggedError }] = await Promise.all([
+    canCreateItpPromise,
     getActiveMasterDisciplines(),
     disciplineId
       ? supabase

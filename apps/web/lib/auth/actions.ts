@@ -23,6 +23,20 @@ export interface SignInState {
 
 const TOO_MANY_ATTEMPTS = "Too many attempts. Wait a few minutes and try again, or use Forgot password.";
 
+/**
+ * Where "/" would send this login (same rule as app/page.tsx), so signing in lands there directly instead of
+ * paying for one more full page request. Falls back to "/" when the profile can't be read.
+ */
+async function homePathFor(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, userId: string): Promise<string> {
+  const { data } = await supabase
+    .from("users")
+    .select("is_jags_staff, staff_role")
+    .eq("id", userId)
+    .maybeSingle<{ is_jags_staff: boolean; staff_role: string | null }>();
+  if (!data) return "/";
+  return data.is_jags_staff && data.staff_role !== "inspector" ? "/platform" : "/inspect";
+}
+
 export async function signInAction(_prev: SignInState, formData: FormData): Promise<SignInState> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
@@ -57,17 +71,19 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
     return { error: "Invalid email or password." };
   }
 
-  await clearAttempts("signin", email);
   const userId = data.user.id;
-  // Audit the sign-in without delaying the redirect; failures are logged by recordAuditEvent.
+  // Forgive earlier failures and audit the sign-in without delaying the redirect; both log their own errors.
   after(() =>
-    recordAuditEvent(supabase, {
-      entityType: "auth",
-      entityId: userId,
-      action: "sign_in",
-      actorId: userId,
-      summary: "Signed in",
-    })
+    Promise.all([
+      clearAttempts("signin", email),
+      recordAuditEvent(supabase, {
+        entityType: "auth",
+        entityId: userId,
+        action: "sign_in",
+        actorId: userId,
+        summary: "Signed in",
+      }),
+    ])
   );
 
   const next = safeNextPath(String(formData.get("next") ?? "/"));
@@ -76,7 +92,7 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
     const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     if (needsMfaChallenge(aal)) redirect(mfaChallengePath(next));
   }
-  redirect(next);
+  redirect(next === "/" ? await homePathFor(supabase, userId) : next);
 }
 
 export interface RequestPasswordResetState {

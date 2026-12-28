@@ -72,14 +72,16 @@ export async function canExecuteItpItem(
   const session = await requireSession();
   if (session.isJagsStaff) return true;
 
-  const { data: stakeholderParties } = await supabase
-    .from("activity_party_intervention")
-    .select("project_parties(id, user_id, party_type, is_active)")
-    .eq("itp_item_id", itpItemId)
-    .returns<{ project_parties: { id: string; user_id: string | null; party_type: string; is_active: boolean } | null }[]>();
-
-  const projectId = await findProjectIdForItpItem(supabase, itpItemId);
-  const executingPartyTypes = projectId ? await getExecutingPartyTypes(supabase, projectId) : new Set<string>();
+  const [{ data: stakeholderParties }, executingPartyTypes] = await Promise.all([
+    supabase
+      .from("activity_party_intervention")
+      .select("project_parties(id, user_id, party_type, is_active)")
+      .eq("itp_item_id", itpItemId)
+      .returns<{ project_parties: { id: string; user_id: string | null; party_type: string; is_active: boolean } | null }[]>(),
+    findProjectIdForItpItem(supabase, itpItemId).then((projectId) =>
+      projectId ? getExecutingPartyTypes(supabase, projectId) : new Set<string>()
+    ),
+  ]);
 
   const eligible = (stakeholderParties ?? []).filter(
     (row) => row.project_parties?.is_active && executingPartyTypes.has(row.project_parties.party_type)

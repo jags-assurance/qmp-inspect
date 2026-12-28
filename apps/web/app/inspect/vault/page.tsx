@@ -39,12 +39,36 @@ export default async function VaultPage({
   const { project: projectId } = withActiveProject(await searchParams, await getActiveProjectId());
   const supabase = await createSupabaseServerClient();
 
-  const { data: projects } = await supabase
-    .from("projects")
-    .select("id, project_number, name")
-    .order("created_at", { ascending: false })
-    .limit(500) // picker options only; a portfolio beyond this uses ?project=
-    .returns<ProjectOption[]>();
+  const loadFolders = (id: string) =>
+    supabase
+      .from(VAULT_FOLDERS_TABLE)
+      .select("id, project_id, folder_key, name, created_at")
+      .eq("project_id", id)
+      .order("folder_key")
+      .returns<VaultFolderRow[]>();
+  // A Self-Managed / Client-Managed organisation manages its own categories.
+  const loadCanManageCategories = async (id: string) => {
+    if (isAdminStaff(session)) return true;
+    const { data: proj } = await supabase
+      .from("projects")
+      .select("organizations(engagement_scope)")
+      .eq("id", id)
+      .maybeSingle<{ organizations: { engagement_scope: string } | null }>();
+    const scope = proj?.organizations?.engagement_scope;
+    return scope === "self_managed" || scope === "client_managed";
+  };
+  const loadSelected = (id: string) => Promise.all([loadCanManageCategories(id), loadFolders(id)]);
+
+  // A project already chosen (link or header picker) loads beside the picker list instead of after it.
+  const [{ data: projects }, preselected] = await Promise.all([
+    supabase
+      .from("projects")
+      .select("id, project_number, name")
+      .order("created_at", { ascending: false })
+      .limit(500) // picker options only; a portfolio beyond this uses ?project=
+      .returns<ProjectOption[]>(),
+    projectId ? loadSelected(projectId) : null,
+  ]);
 
   const selectedProject = projectId || projects?.[0]?.id || null;
 
@@ -56,23 +80,8 @@ export default async function VaultPage({
   const pendingByFolder = new Map<string, number>();
   let folderNameById = new Map<string, string>();
   if (selectedProject) {
-    if (isAdminStaff(session)) {
-      canManageCategories = true;
-    } else {
-      const { data: proj } = await supabase
-        .from("projects")
-        .select("organizations(engagement_scope)")
-        .eq("id", selectedProject)
-        .maybeSingle<{ organizations: { engagement_scope: string } | null }>();
-      const scope = proj?.organizations?.engagement_scope;
-      canManageCategories = scope === "self_managed" || scope === "client_managed";
-    }
-    const { data: folderRows } = await supabase
-      .from(VAULT_FOLDERS_TABLE)
-      .select("id, project_id, folder_key, name, created_at")
-      .eq("project_id", selectedProject)
-      .order("folder_key")
-      .returns<VaultFolderRow[]>();
+    const [canManage, { data: folderRows }] = preselected ?? (await loadSelected(selectedProject));
+    canManageCategories = canManage;
 
     const folderIds = (folderRows ?? []).map((f) => f.id);
     // Counts need every non-superseded document but only two narrow columns, read in pages (a plain

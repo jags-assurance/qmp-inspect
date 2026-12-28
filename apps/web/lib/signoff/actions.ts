@@ -666,11 +666,27 @@ export async function canCompleteInspection(itpItemId: string): Promise<boolean>
 
   // Fails CLOSED: if the organisation, its levels or the sign-off rows cannot be read (RLS or a query
   // error), the Hold is treated as not released rather than silently letting the work through.
-  const { data: itemContext, error: ctxError } = await supabase
-    .from("itp_items")
-    .select("itp_sections(itps(projects(organization_id)))")
-    .eq("id", itpItemId)
-    .maybeSingle<{ itp_sections: { itps: { projects: { organization_id: string } | null } | null } | null }>();
+  // Perf: an activity has only a handful of sign-off rows, so they are read beside the organisation lookup
+  // and narrowed to the blocking levels here, instead of waiting for those levels to be known first.
+  const [{ data: itemContext, error: ctxError }, { data: allProgress, error: holdError }, { data: allAssigned, error: assignedError }] =
+    await Promise.all([
+      supabase
+        .from("itp_items")
+        .select("itp_sections(itps(projects(organization_id)))")
+        .eq("id", itpItemId)
+        .maybeSingle<{ itp_sections: { itps: { projects: { organization_id: string } | null } | null } | null }>(),
+      supabase
+        .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
+        .select("project_party_id, intervention, status")
+        .eq("itp_item_id", itpItemId)
+        .returns<Pick<ActivitySignoffProgressRow, "project_party_id" | "intervention" | "status">[]>(),
+      // A blocking level assigned to a party with NO progress row must still hold.
+      supabase
+        .from("activity_party_intervention")
+        .select("project_party_id, intervention")
+        .eq("itp_item_id", itpItemId)
+        .returns<{ project_party_id: string; intervention: string }[]>(),
+    ]);
   if (ctxError) return false;
 
   const organizationId = itemContext?.itp_sections?.itps?.projects?.organization_id;
@@ -684,29 +700,16 @@ export async function canCompleteInspection(itpItemId: string): Promise<boolean>
     .returns<{ code: string }[]>();
   if (levelError) return false;
 
-  const blockingCodes = (blockingLevels ?? []).map((l) => l.code);
-  if (blockingCodes.length === 0) return true;
+  const blockingCodes = new Set((blockingLevels ?? []).map((l) => l.code));
+  if (blockingCodes.size === 0) return true;
 
-  const [{ data: holds, error: holdError }, { data: assigned, error: assignedError }] = await Promise.all([
-    supabase
-      .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
-      .select("project_party_id, intervention, status")
-      .eq("itp_item_id", itpItemId)
-      .in("intervention", blockingCodes)
-      .returns<Pick<ActivitySignoffProgressRow, "project_party_id" | "intervention" | "status">[]>(),
-    // A blocking level assigned to a party with NO progress row must still hold.
-    supabase
-      .from("activity_party_intervention")
-      .select("project_party_id, intervention")
-      .eq("itp_item_id", itpItemId)
-      .in("intervention", blockingCodes)
-      .returns<{ project_party_id: string; intervention: string }[]>(),
-  ]);
   if (holdError || assignedError) return false;
+  const holds = (allProgress ?? []).filter((h) => blockingCodes.has(h.intervention));
+  const assigned = (allAssigned ?? []).filter((a) => blockingCodes.has(a.intervention));
 
-  const signed = new Set((holds ?? []).filter((h) => h.status === "signed_off").map((h) => `${h.project_party_id}:${h.intervention}`));
-  const everyProgressSigned = (holds ?? []).every((h) => h.status === "signed_off");
-  const everyAssignedHasSigned = (assigned ?? []).every((a) => signed.has(`${a.project_party_id}:${a.intervention}`));
+  const signed = new Set(holds.filter((h) => h.status === "signed_off").map((h) => `${h.project_party_id}:${h.intervention}`));
+  const everyProgressSigned = holds.every((h) => h.status === "signed_off");
+  const everyAssignedHasSigned = assigned.every((a) => signed.has(`${a.project_party_id}:${a.intervention}`));
   return everyProgressSigned && everyAssignedHasSigned;
 }
 

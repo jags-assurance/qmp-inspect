@@ -63,11 +63,10 @@ export default async function StartWorkPage({
   const assignedFilter = parseAssignedFilter(sp.assigned);
 
   const supabase = await createSupabaseServerClient();
-  // Independent of everything below, so it starts now (it reuses the cached archived-id read).
-    const archivedIds = await loadArchivedTemplateIds(supabase);
   const templateSelect = (withAssignee: boolean) =>
     `id, checklist_number, itp_item_id, itp_items(id, item_number, activity, planned_date, ${withAssignee ? "assigned_to_user_id, " : ""}itp_sections(itps(id, itp_number, status, projects(id, name, organization_id, enforce_hold_blocks_start))))`;
-  const [firstTemplates, { data: records }] = await Promise.all([
+  const [archivedIds, firstTemplates, { data: records }] = await Promise.all([
+    loadArchivedTemplateIds(supabase),
     supabase.from(CHECKLIST_TEMPLATES_TABLE).select(templateSelect(true)).limit(1000).returns<TemplateRow[]>(),
     supabase
       .from(INSPECTION_RECORDS_TABLE)

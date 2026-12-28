@@ -8,6 +8,8 @@ Decision (owner): production stays on the Supabase **Free plan**, in the same pr
    (Database, Disk IO budget) after a week of real use; upgrade when the budget chart dips below about 20%.
 3. **Indexes.** `20261213000100_itp_detail_perf.sql` and `20261214000200_prod_indexes.sql` add the remaining indexes.
    `20261214000100_journey_facts.sql` replaces about 25 count queries on the Workflow page with one function.
+   `20261228000100_rls_read_policy_perf.sql` makes the slowest row-access rules (activities, sign-offs, vault documents)
+   check access once per query instead of once per row. Who can see what does not change.
 4. **Caching already in the app:** organisation chrome (2 min), licence map, master disciplines (5 min), header project
    list, and terminology (1 hour, expired immediately when an Admin saves a change).
 5. **Slow queries.** Every month, open Query Performance, sort by total time, and fix anything in the top 10.

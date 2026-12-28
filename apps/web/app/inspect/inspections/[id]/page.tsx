@@ -111,18 +111,139 @@ export default async function InspectionRecordPage({ params }: { params: Promise
     >();
 
   if (!record) notFound();
-  const canIssueIrn = await canExecuteItpItem(supabase, record.itp_item_id);
-  // Correction requests (M7): who may ask, and the list the viewer is allowed to see (RLS).
-  const correctionRows = await listCorrectionRequestsForRecord(supabase, record.id);
-  const requesterNames = new Map<string, string>();
-  if (correctionRows.length > 0) {
-    const { data: names } = await directoryClient(supabase)
-      .from("users")
-      .select("id, full_name")
-      .in("id", [...new Set(correctionRows.map((c) => c.requested_by))])
-      .returns<{ id: string; full_name: string | null }[]>();
-    for (const n of names ?? []) requesterNames.set(n.id, n.full_name ?? "Unknown");
-  }
+  const templateId = record.checklist_template_id;
+
+  // Perf: everything on this page needs only the record above, so it all loads together instead of as ~18
+  // round trips in a row. A read that needs another's result is chained onto just that one.
+  const [
+    canIssueIrn,
+    { correctionRows, requesterNames },
+    { data: linkedNcrs },
+    { extra, extraError, reviewerName },
+    { commentRows, commentsError, commentProjectStatus },
+    templateVersion,
+    latestReportPdf,
+    { data: responses },
+    { photos, photoUrls },
+    { allIrns, latestIrnPdf },
+    { data: linkedDocRows },
+    numericValues,
+    numericSpecs,
+    amendments,
+    responseHistory,
+  ] = await Promise.all([
+    canExecuteItpItem(supabase, record.itp_item_id),
+    // Correction requests (M7): who may ask, and the list the viewer is allowed to see (RLS).
+    (async () => {
+      const correctionRows = await listCorrectionRequestsForRecord(supabase, record.id);
+      const requesterNames = new Map<string, string>();
+      if (correctionRows.length > 0) {
+        const { data: names } = await directoryClient(supabase)
+          .from("users")
+          .select("id, full_name")
+          .in("id", [...new Set(correctionRows.map((c) => c.requested_by))])
+          .returns<{ id: string; full_name: string | null }[]>();
+        for (const n of names ?? []) requesterNames.set(n.id, n.full_name ?? "Unknown");
+      }
+      return { correctionRows, requesterNames };
+    })(),
+    // Real FK linkage now that createNcrAction persists it (see lib/ncrs/actions.ts) — surfaces any
+    // NCR raised directly from this record, both ways, instead of relying on someone finding it by
+    // matching free text in the NCR register.
+    supabase
+      .from("ncrs")
+      .select("id, ncr_number, severity, status")
+      .eq("inspection_record_id", record.id)
+      .returns<{ id: string; ncr_number: string; severity: string; status: string }[]>(),
+    // Versioning + review columns come from later migrations (20261106000100/200), so they are read
+    // separately and best-effort: on a database without them everything below simply stays hidden.
+    (async () => {
+      const { data: extra, error: extraError } = await supabase
+        .from(INSPECTION_RECORDS_TABLE)
+        .select("checklist_template_version, review_status, reviewed_by, reviewed_at, review_comment, signed_by_user_id")
+        .eq("id", id)
+        .maybeSingle<{
+          checklist_template_version: number | null;
+          review_status: ReviewStatus | null;
+          reviewed_by: string | null;
+          reviewed_at: string | null;
+          review_comment: string | null;
+          signed_by_user_id: string | null;
+        }>();
+      const reviewerName = extra?.reviewed_by
+        ? ((await supabase.from("users").select("full_name").eq("id", extra.reviewed_by).maybeSingle<{ full_name: string }>()).data?.full_name ?? null)
+        : null;
+      return { extra, extraError, reviewerName };
+    })(),
+    // Reviewer comment threads (20261120000100): completed inspections only, hidden on a database
+    // without the table. An unexpected read failure also hides the section rather than failing the page.
+    (async () => {
+      if (!record.overall_result) return { commentRows: null, commentsError: null, commentProjectStatus: null };
+      const [{ data: commentRows, error: commentsError }, { data: commentProject }] = await Promise.all([
+        supabase
+        .from(INSPECTION_COMMENTS_TABLE)
+        .select(
+          "id, project_id, inspection_record_id, parent_id, author_id, body, created_at, edited_at, resolved_at, resolved_by, users!inspection_comments_author_id_fkey(full_name)"
+        )
+        .eq("inspection_record_id", record.id)
+        .order("created_at", { ascending: true })
+        .returns<InspectionCommentRow[]>(),
+        supabase.from("projects").select("status").eq("id", record.project_id).maybeSingle<{ status: string | null }>(),
+      ]);
+      return { commentRows, commentsError, commentProjectStatus: commentProject?.status ?? null };
+    })(),
+    templateId
+      ? supabase
+          .from(CHECKLIST_TEMPLATES_TABLE)
+          .select("version")
+          .eq("id", templateId)
+          .maybeSingle<{ version: number | null }>()
+          .then(({ data, error }) => (error ? null : (data?.version ?? null)))
+      : null,
+    getLatestInspectionReportPdf(id),
+    supabase
+      .from(CHECKLIST_RESPONSES_TABLE)
+      .select("checklist_item_id, result, comment, checklist_items(item_number, description, is_mandatory)")
+      .eq("inspection_record_id", id)
+      .returns<
+        (Pick<ChecklistResponseRow, "checklist_item_id" | "result" | "comment"> & {
+          checklist_items: { item_number: string; description: string; is_mandatory: boolean } | null;
+        })[]
+      >(),
+    (async () => {
+      const { data: photos } = await supabase
+        .from(INSPECTION_PHOTOS_TABLE)
+        .select("id, storage_path, caption, checklist_item_id")
+        .eq("inspection_record_id", id)
+        .returns<Pick<InspectionPhotoRow, "id" | "storage_path" | "caption" | "checklist_item_id">[]>();
+      // Perf: one batched Storage call for every photo's signed URL instead of each <PhotoThumbnail>
+      // fetching its own client-side (see lib/storage/signed-urls.ts's doc comment).
+      const photoUrls = await getSignedPhotoUrls(supabase, "inspection-evidence", (photos ?? []).map((p) => p.storage_path));
+      return { photos, photoUrls };
+    })(),
+    (async () => {
+      const { data: allIrns } = await supabase
+        .from(IRNS_TABLE)
+        .select("id, irn_number, release_date, voided_at, void_reason")
+        .eq("inspection_record_id", id)
+        .order("voided_at", { ascending: true, nullsFirst: true })
+        .order("created_at", { ascending: false })
+        .returns<Pick<IrnRow, "id" | "irn_number" | "release_date" | "voided_at" | "void_reason">[]>();
+      const live = (allIrns ?? []).find((i) => !i.voided_at);
+      return { allIrns, latestIrnPdf: live ? await getLatestIrnPdf(live.id) : null };
+    })(),
+    supabase
+      .from(INSPECTION_EVIDENCE_DOCUMENTS_TABLE)
+      .select("id, vault_document_id, checklist_item_id, vault_documents(title, document_reference, status)")
+      .eq("inspection_record_id", id)
+      .returns<LinkedDocumentRow[]>(),
+    // S4-20: measured readings (best-effort: empty until 20261113000500 is applied).
+    loadNumericValues(supabase, id),
+    templateId ? loadNumericSpecsForTemplate(supabase, templateId) : new Map(),
+    listInspectionAmendments(id),
+    listResponseHistory(supabase, id),
+  ]);
+
   const correctionViews = correctionRows.map((c) => ({
     id: c.id,
     reason: c.reason,
@@ -133,63 +254,16 @@ export default async function InspectionRecordPage({ params }: { params: Promise
   }));
   const missingSignature = Boolean(record.overall_result) && (!record.inspector_signature || !record.signed_at);
 
-  // Real FK linkage now that createNcrAction persists it (see lib/ncrs/actions.ts) — surfaces any
-  // NCR raised directly from this record, both ways, instead of relying on someone finding it by
-  // matching free text in the NCR register.
-  const { data: linkedNcrs } = await supabase
-    .from("ncrs")
-    .select("id, ncr_number, severity, status")
-    .eq("inspection_record_id", record.id)
-    .returns<{ id: string; ncr_number: string; severity: string; status: string }[]>();
-
-  // Versioning + review columns come from later migrations (20261106000100/200), so they are read
-  // separately and best-effort: on a database without them everything below simply stays hidden.
-  const { data: extra, error: extraError } = await supabase
-    .from(INSPECTION_RECORDS_TABLE)
-    .select("checklist_template_version, review_status, reviewed_by, reviewed_at, review_comment, signed_by_user_id")
-    .eq("id", id)
-    .maybeSingle<{
-      checklist_template_version: number | null;
-      review_status: ReviewStatus | null;
-      reviewed_by: string | null;
-      reviewed_at: string | null;
-      review_comment: string | null;
-      signed_by_user_id: string | null;
-    }>();
   const reviewSupported = !extraError && !!extra;
 
-  // Reviewer comment threads (20261120000100): completed inspections only, hidden on a database
-  // without the table. An unexpected read failure also hides the section rather than failing the page.
   let commentThreads: CommentThread[] | null = null;
   let commentsOpen = false;
-  if (record.overall_result) {
-    const { data: commentRows, error: commentsError } = await supabase
-      .from(INSPECTION_COMMENTS_TABLE)
-      .select(
-        "id, project_id, inspection_record_id, parent_id, author_id, body, created_at, edited_at, resolved_at, resolved_by, users!inspection_comments_author_id_fkey(full_name)"
-      )
-      .eq("inspection_record_id", record.id)
-      .order("created_at", { ascending: true })
-      .returns<InspectionCommentRow[]>();
-    if (!commentsError) {
-      commentThreads = groupThreads(commentRows ?? []);
-      const { data: commentProject } = await supabase.from("projects").select("status").eq("id", record.project_id).maybeSingle<{ status: string | null }>();
-      commentsOpen = commentPostBlocker({ overallResult: record.overall_result, projectStatus: commentProject?.status ?? null }) === null;
-    }
+  if (record.overall_result && !commentsError) {
+    commentThreads = groupThreads(commentRows ?? []);
+    commentsOpen = commentPostBlocker({ overallResult: record.overall_result, projectStatus: commentProjectStatus }) === null;
   }
   const reviewStatus = extra?.review_status ?? null;
-  const reviewerName = extra?.reviewed_by
-    ? ((await supabase.from("users").select("full_name").eq("id", extra.reviewed_by).maybeSingle<{ full_name: string }>()).data?.full_name ?? null)
-    : null;
-  let currentTemplateVersion: number | null = null;
-  if (record.checklist_template_id && extra?.checklist_template_version != null) {
-    const { data: tpl, error: tplError } = await supabase
-      .from(CHECKLIST_TEMPLATES_TABLE)
-      .select("version")
-      .eq("id", record.checklist_template_id)
-      .maybeSingle<{ version: number | null }>();
-    currentTemplateVersion = tplError ? null : (tpl?.version ?? null);
-  }
+  const currentTemplateVersion = extra?.checklist_template_version != null ? templateVersion : null;
   const staleWarning = staleSnapshotWarning(extra?.checklist_template_version, currentTemplateVersion);
   const blocker = reviewSupported
     ? reviewBlocker({
@@ -203,56 +277,14 @@ export default async function InspectionRecordPage({ params }: { params: Promise
     : null;
   const reviewBadge = reviewStatusLabel(reviewStatus);
 
-  const latestReportPdf = await getLatestInspectionReportPdf(id);
-
-  const [{ data: responses }, { data: photos }, { data: allIrns }, { data: linkedDocRows }] = await Promise.all([
-    supabase
-      .from(CHECKLIST_RESPONSES_TABLE)
-      .select("checklist_item_id, result, comment, checklist_items(item_number, description, is_mandatory)")
-      .eq("inspection_record_id", id)
-      .returns<
-        (Pick<ChecklistResponseRow, "checklist_item_id" | "result" | "comment"> & {
-          checklist_items: { item_number: string; description: string; is_mandatory: boolean } | null;
-        })[]
-      >(),
-    supabase
-      .from(INSPECTION_PHOTOS_TABLE)
-      .select("id, storage_path, caption, checklist_item_id")
-      .eq("inspection_record_id", id)
-      .returns<Pick<InspectionPhotoRow, "id" | "storage_path" | "caption" | "checklist_item_id">[]>(),
-    supabase
-      .from(IRNS_TABLE)
-      .select("id, irn_number, release_date, voided_at, void_reason")
-      .eq("inspection_record_id", id)
-      .order("voided_at", { ascending: true, nullsFirst: true })
-      .order("created_at", { ascending: false })
-      .returns<Pick<IrnRow, "id" | "irn_number" | "release_date" | "voided_at" | "void_reason">[]>(),
-    supabase
-      .from(INSPECTION_EVIDENCE_DOCUMENTS_TABLE)
-      .select("id, vault_document_id, checklist_item_id, vault_documents(title, document_reference, status)")
-      .eq("inspection_record_id", id)
-      .returns<LinkedDocumentRow[]>(),
-  ]);
   const linkedDocsByItem = groupLinkedDocumentsByItem(linkedDocRows ?? []);
-  // S4-20: measured readings (best-effort: empty until 20261113000500 is applied).
-  const numericValues = await loadNumericValues(supabase, id);
-  const numericSpecs = record.checklist_template_id ? await loadNumericSpecsForTemplate(supabase, record.checklist_template_id) : new Map();
 
   const irnList = allIrns ?? [];
   const liveIrn = irnList.find((i) => !i.voided_at) ?? null;
   // Only a live IRN is "the" IRN; voided ones are history and the issue form returns.
   const irn = liveIrn;
   const voidedIrns = irnList.filter((i) => i.voided_at);
-
-  const latestIrnPdf = irn ? await getLatestIrnPdf(irn.id) : null;
-
-  const amendments = await listInspectionAmendments(id);
-  const responseHistory = await listResponseHistory(supabase, id);
   const historyByItem = groupHistoryByItem(responseHistory);
-
-  // Perf: one batched Storage call for every photo's signed URL instead of each <PhotoThumbnail>
-  // fetching its own client-side (see lib/storage/signed-urls.ts's doc comment).
-  const photoUrls = await getSignedPhotoUrls(supabase, "inspection-evidence", (photos ?? []).map((p) => p.storage_path));
   const itemLabelById = new Map(
     (responses ?? []).map((r) => [r.checklist_item_id, r.checklist_items ? `Item ${r.checklist_items.item_number} — ${r.checklist_items.description}` : null] as const)
   );
