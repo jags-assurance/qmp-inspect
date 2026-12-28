@@ -25,7 +25,7 @@ export const PAGE_HINTS = {
     steps: [
       'JAGS staff press "Notify" so the party knows it is their turn.',
       'The party presses "Sign off". JAGS staff can use "Sign off on behalf of this party", with a reason.',
-      'Under "Documents and records", press "Evidence documents", then "+ Link evidence document".',
+      'Under "Documents and records", open the documents button and press "+ Link evidence document".',
     ],
   },
   ncr: {
@@ -34,7 +34,7 @@ export const PAGE_HINTS = {
       'Fill in the root cause, corrective action and preventive action, then press "Save progress".',
       "Add at least one photo or document of the fix.",
       'Press "Send for verification". JAGS then checks the fix.',
-      'The verifier writes verification notes and presses "Verify and close NCR".',
+      'The verifier fills in "Verification of effectiveness" and presses "Verify and close NCR".',
     ],
   },
   punch: {

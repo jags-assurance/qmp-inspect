@@ -87,8 +87,8 @@ export function buildDataBookParts(args: {
       id: "part-c",
       title: "Part C — Records",
       rows: [
-        { no: "C1", title: "ITPs approved or accepted", ready: readiness.itps.ready, total: readiness.itps.total, href: `${base}/workspace`, external: true },
-        { no: "C2", title: "Completed checklists", ready: readiness.checklists.ready, total: readiness.checklists.total, href: "/inspect/checklists", external: true },
+        { no: "C1", title: "ITPs approved or accepted", ready: readiness.itps.ready, total: readiness.itps.total, href: `${base}?tab=itps`, external: true },
+        { no: "C2", title: "Completed checklists", ready: readiness.checklists.ready, total: readiness.checklists.total, href: `${base}?tab=itps`, external: true },
         { no: "C3", title: "Inspection records / IRNs issued", ready: readiness.inspectionRecords.ready, total: readiness.inspectionRecords.total, href: "/inspect/inspections", external: true },
         { no: "C4", title: "Materials and traceability — approved and released", ready: readiness.materialRegister.ready, total: readiness.materialRegister.total, href: `${reg}?reg=material`, external: true },
         { no: "C5", title: "Welding and joining — qualifications valid", ready: readiness.welderRegister.ready, total: readiness.welderRegister.total, href: `${reg}?reg=welder`, external: true },

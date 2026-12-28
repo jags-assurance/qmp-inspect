@@ -3,7 +3,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { buttonVariants } from "@/components/ui/button";
 import { Tx } from "@/components/domain/tx";
 import { T } from "@/components/domain/t";
-import { GuideHint, GuideSteps, GuideToggle } from "@/components/domain/guide-mode";
+import { GuideHint, GuideSteps, GuideToggle, WhenGuideOff } from "@/components/domain/guide-mode";
 import { cn } from "@/lib/cn";
 import type { NextStepItem, NextStepNotifyGroup } from "@/lib/dashboard/next-steps";
 import type { StageState } from "@/lib/itps/flow";
@@ -147,6 +147,7 @@ export function NextStepsCard({ items, total, notify = null, roleKey, isStaff }:
           <Link href="/inspect/itps" className="text-brand hover:underline"><T>See all ITPs</T></Link>
         </p>
       )}
+      <WhenGuideOff>
       <Disclosure variant="inline" summary={<T>How does this work?</T>} className="mt-3">
         <ol className="mt-2 list-decimal space-y-1 ps-5 text-sm text-muted">
           {how.map((line) => (
@@ -154,6 +155,7 @@ export function NextStepsCard({ items, total, notify = null, roleKey, isStaff }:
           ))}
         </ol>
       </Disclosure>
+      </WhenGuideOff>
     </section>
   );
 }

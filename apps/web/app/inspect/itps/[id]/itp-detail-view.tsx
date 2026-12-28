@@ -896,8 +896,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
     (canApproveItp && itp.status === "under_review" && !hasActiveReviewChain) ||
     (itp.status === "under_review" && (canApproveItp || session.isJagsStaff)) ||
     (session.isJagsStaff && hasPendingSignoffs) ||
-    canAccept ||
-    canPropose;
+    canAccept;
   const noActivitiesYet = (sections ?? []).every((s) => (s.itp_items ?? []).length === 0);
   const guideStep = itpGuideStep({ status: itp.status, canAccept, toNotify: hasPendingSignoffs, signoffsOpen: signoffComplete < signoffTotal });
   const contextLine = (
@@ -992,6 +991,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
           {itp.returned_at && <p className="mt-1 text-xs text-muted">{new Date(itp.returned_at).toLocaleString("en-GB")}</p>}
         </div>
       )}
+      <PageHint page="itp" className="mb-3" />
       <div className="mb-3 grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
       <Card className="space-y-3 !p-3 sm:!p-4">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
@@ -1069,7 +1069,6 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
       </Card>
 
       {!embedded && <GuideMarker process="itp" step={guideStep} skip={itpGuideSkip(itp.status, guideStep)} />}
-      <PageHint page="itp" />
       {showNextStep && (
         <section aria-label={tl("Next step")} className="rounded-lg border border-brand/30 bg-brand-soft/50 p-3 shadow-xs sm:p-4">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-brand"><T>Next step</T></h2>

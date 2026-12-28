@@ -127,7 +127,7 @@ export function CloseOutForm({
     !fields.correctiveAction.trim() && "corrective action",
     !fields2.preventive.trim() && "preventive action",
     photoCount === 0 && "a photo or linked document",
-    status === "pending_verification" && !fields.verificationNotes.trim() && "verification notes",
+    status === "pending_verification" && !fields.verificationNotes.trim() && "verification of effectiveness",
   ].filter(Boolean);
   /** The server refuses these people, whatever is filled in. */
   const someoneElseCloses = canClose && !isAdmin && (selfVerifyConflict || raisedByMe);
@@ -349,7 +349,7 @@ export function CloseOutForm({
                 : "This NCR has not been sent for verification, so it cannot be closed yet."
           }
           waitingOn={
-            someoneElseCloses
+            someoneElseCloses && status === "pending_verification"
               ? "A JAGS Admin, or someone else allowed to close NCRs"
               : status === "pending_verification"
                 ? undefined

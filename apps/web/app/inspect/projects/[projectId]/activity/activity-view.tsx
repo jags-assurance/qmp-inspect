@@ -98,7 +98,7 @@ function activityLink(kind: string, projectId: string): { href: string; label: s
   if (kind.startsWith("databook_")) return { href: `/inspect/projects/${projectId}/data-book`, label: "Data Book" };
   if (kind.startsWith("handover_")) return { href: "/inspect/handover", label: "Handover" };
   if (kind.startsWith("punch_")) return { href: `/inspect/projects/${projectId}/punch-list`, label: "Punch list" };
-  if (kind.startsWith("vault_")) return { href: `/inspect/vault/${projectId}`, label: "Vault" };
+  if (kind.startsWith("vault_")) return { href: `/inspect/vault?project=${projectId}`, label: "Vault" };
   return null;
 }
 

@@ -284,9 +284,9 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
     "Hold and witness points signed off",
   ]);
   const categoryGates = [
-    { label: "ITPs approved or accepted", cat: readiness.itps, href: `${base}/workspace` },
+    { label: "ITPs approved or accepted", cat: readiness.itps, href: `${base}?tab=itps` },
     { label: "Inspection records with issued IRN", cat: readiness.inspectionRecords, href: "/inspect/inspections" },
-    { label: "Checklists completed", cat: readiness.checklists, href: "/inspect/checklists" },
+    { label: "Checklists completed", cat: readiness.checklists, href: `${base}?tab=itps` },
     { label: "Calibration certificates in date", cat: readiness.calibrationRegister, href: `${base}/registers?reg=calibration` },
     { label: "Welder qualifications valid", cat: readiness.welderRegister, href: `${base}/registers?reg=welder` },
     { label: "Personnel certifications valid", cat: readiness.personnelRegister, href: `${base}/registers?reg=personnel` },
@@ -294,13 +294,13 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
     { label: "Standalone assignments cleared", cat: readiness.standaloneAssignments, href: "/inspect/standalone" },
     { label: "NCRs closed", cat: readiness.ncrs, href: "/inspect/ncrs" },
     { label: "ITP activities inspected and passed", cat: readiness.activitiesExecuted, href: "/inspect/inspections" },
-    { label: "Hold and witness points signed off", cat: readiness.holdPoints, href: `${base}/workspace` },
+    { label: "Hold and witness points signed off", cat: readiness.holdPoints, href: `${base}?tab=itps` },
   ].map((g) => ({
     label: g.label,
     // A core category with nothing in it is "not started", not "complete".
     ok: g.cat.percentage === 100 && !(CORE_GATE_LABELS.has(g.label) && g.cat.total === 0),
     detail: g.cat.total === 0 ? "No items yet" : `${g.cat.ready} of ${g.cat.total} (${g.cat.percentage}%)`,
-    missing: g.cat.total - g.cat.ready,
+    missing: g.cat.total === 0 ? "Nothing is recorded here yet" : `${g.cat.total - g.cat.ready} outstanding`,
     href: g.href,
   }));
   const gates = [
@@ -308,7 +308,7 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
       label: g.label,
       ok: g.ok,
       detail: g.detail,
-      fix: g.ok ? null : `${g.missing} outstanding`,
+      fix: g.ok ? null : g.missing,
       href: g.href,
     })),
     {

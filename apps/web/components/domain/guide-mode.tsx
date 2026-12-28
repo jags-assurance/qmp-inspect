@@ -84,6 +84,11 @@ export function GuideHint({ title, children, className = "" }: { title: string; 
   );
 }
 
+/** The opposite: for a folded explanation that the hint already gives while the guide is On. */
+export function WhenGuideOff({ children }: { children: ReactNode }) {
+  return useGuideMode().on ? null : children;
+}
+
 /** Numbered steps for a GuideHint, each naming the button to press. */
 export function GuideSteps({ steps }: { steps: string[] }) {
   return (
