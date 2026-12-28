@@ -1,7 +1,5 @@
 import { cookies } from "next/headers";
 import { activityHref } from "@/lib/audit/activity-href";
-import { GuideSwitch } from "@/components/domain/guide-switch";
-import { GUIDE_PREF_KEY, isGuideOn } from "@/lib/guide/pref";
 import { WhatNextCard } from "./what-next-card";
 import { requireSession, isAdminStaff } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -827,14 +825,11 @@ export default async function InspectDashboardPage() {
   // party queries near the top of this function (see the Promise.all there) — nothing left to
   // await for them here.
 
-  // Above the role's own dashboard, the same for everybody: the guide switch and what to do next.
+  // Above the role's own dashboard, the same for everybody: what to do next.
   const topCards = (
-    <>
-      <GuideSwitch initialOn={isGuideOn((await cookies()).get(GUIDE_PREF_KEY)?.value)} />
-      <Suspense fallback={null}>
-        <WhatNextCard />
-      </Suspense>
-    </>
+    <Suspense fallback={null}>
+      <WhatNextCard />
+    </Suspense>
   );
 
   if (!session.isJagsStaff) {

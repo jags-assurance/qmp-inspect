@@ -35,6 +35,15 @@ describe("branded email wrapper", () => {
     expect(html).toContain("automated message");
     expect(html).toContain("max-width:600px");
   });
+  it("shows the start of the text as the inbox preview, unless one is given", () => {
+    const preview = (html: string) => /<div style="display:none[^>]*>([^<]*)<\/div>/.exec(html)?.[1];
+    const base = { title: "T", appUrl: "https://app.example" };
+    expect(preview(renderBrandedEmailHtml({ ...base, bodyText: "  Line one\n\nline   two " }))).toBe("Line one line two");
+    expect(preview(renderBrandedEmailHtml({ ...base, bodyText: "x".repeat(300) }))).toHaveLength(110);
+    expect(preview(renderBrandedEmailHtml({ ...base, bodyText: "Body", preheader: "Given" }))).toBe("Given");
+    expect(preview(renderBrandedEmailHtml({ ...base, bodyText: "<b>" }))).toBe("&lt;b&gt;");
+    expect(preview(renderBrandedEmailHtml(base))).toBeUndefined();
+  });
   it("escapes org brand and title, and rejects unsafe URLs", () => {
     const html = renderBrandedEmailHtml({
       title: "<b>x</b>",

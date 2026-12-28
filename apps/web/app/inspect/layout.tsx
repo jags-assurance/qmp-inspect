@@ -9,7 +9,7 @@ import { applyTerms } from "@/lib/terminology/terms";
 import { TermsProvider } from "@/lib/terminology/terms-context";
 import { LocaleProvider } from "@/lib/i18n/locale-context";
 import { WorkGuide } from "@/components/domain/work-guide";
-import { GUIDE_PREF_KEY, isGuideOn } from "@/lib/guide/pref";
+import { GuideModeProvider } from "@/components/domain/guide-mode";
 import { guideRole } from "@/lib/guide/processes";
 import { AppShell, type NavItem } from "@/components/domain/app-shell";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -337,8 +337,10 @@ export default async function InspectLayout({ children }: { children: React.Reac
     >
       <TermsProvider overrides={termOverrides}>
         <LocaleProvider locale={locale}>
-          <WorkGuide role={guideRole(session, isAdminStaff(session))} initialOn={isGuideOn(cookieStore.get(GUIDE_PREF_KEY)?.value)} />
-          {children}
+          <GuideModeProvider>
+            <WorkGuide role={guideRole(session, isAdminStaff(session))} />
+            {children}
+          </GuideModeProvider>
         </LocaleProvider>
       </TermsProvider>
     </AppShell>

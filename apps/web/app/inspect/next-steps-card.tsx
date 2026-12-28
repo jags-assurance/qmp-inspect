@@ -3,6 +3,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { buttonVariants } from "@/components/ui/button";
 import { Tx } from "@/components/domain/tx";
 import { T } from "@/components/domain/t";
+import { GuideHint, GuideSteps, GuideToggle } from "@/components/domain/guide-mode";
 import { cn } from "@/lib/cn";
 import type { NextStepItem, NextStepNotifyGroup } from "@/lib/dashboard/next-steps";
 import type { StageState } from "@/lib/itps/flow";
@@ -65,8 +66,14 @@ export function NextStepsCard({ items, total, notify = null, roleKey, isStaff }:
     <section aria-label="Your sign-offs" className="mb-6 mt-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-base font-semibold text-ink"><T>Your sign-offs</T></h2>
-        {(items.length > 0 || notify) && <p className="text-xs text-muted"><T>Do these first.</T></p>}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {(items.length > 0 || notify) && <p className="text-xs text-muted"><T>Do these first.</T></p>}
+          <GuideToggle />
+        </div>
       </div>
+      <GuideHint title="Your guide: what to do here" className="mt-3">
+        <GuideSteps steps={[...how, "Press the green button on a step to open it. Turn the guide Off any time with the switch above."]} />
+      </GuideHint>
 
       {items.length === 0 && !notify ? (
         <p className="mt-3 flex items-center gap-2 text-sm text-ink">

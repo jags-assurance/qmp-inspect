@@ -51,7 +51,7 @@ export interface BrandedEmailParams {
   buttonLabel?: string;
   appUrl: string;
   brand?: EmailBrandOptions;
-  /** Hidden inbox preview text. */
+  /** Hidden inbox preview text. Left out: the start of bodyText. */
   preheader?: string;
 }
 
@@ -87,8 +87,9 @@ export function renderBrandedEmailHtml(params: BrandedEmailParams): string {
   const links = base
     ? `<a href="${escapeHtml(base)}/inspect/support" style="color:${EMAIL_BURGUNDY};">Help and support</a> &middot; <a href="${escapeHtml(base)}/privacy" style="color:${EMAIL_BURGUNDY};">Privacy</a> &middot; <a href="${escapeHtml(base)}/terms" style="color:${EMAIL_BURGUNDY};">Terms</a><br>`
     : "";
-  const pre = params.preheader
-    ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(params.preheader)}</div>`
+  const preview = params.preheader?.trim() || (params.bodyText ?? "").replace(/\s+/g, " ").trim().slice(0, 110);
+  const pre = preview
+    ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(preview)}</div>`
     : "";
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escapeHtml(params.title)}</title></head><body style="margin:0;padding:0;background-color:#f4f1f1;">${pre}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f1f1" style="background-color:#f4f1f1;"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;"><tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:18px 24px;border-bottom:4px solid ${EMAIL_BURGUNDY};">${header}</td></tr>${coBrand}<tr><td style="padding:28px 24px 16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#222222;background-color:#ffffff;"><h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:#222222;">${escapeHtml(params.title)}</h1>${bodyHtml}${button}</td></tr><tr><td style="padding:16px 24px 24px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b6b6b;border-top:1px solid #e6e0e0;background-color:#ffffff;">${links}This is an automated message from JAGS Assurance. Please do not reply to this email.</td></tr></table></td></tr></table></body></html>`;
 }
@@ -129,7 +130,6 @@ export function renderNotificationEmailHtml(params: {
     bodyText: params.body,
     link: params.link,
     buttonLabel: emailButtonLabel(params.link),
-    preheader: params.body ?? undefined,
     appUrl: params.appUrl,
     brand: params.brand,
   });

@@ -2,10 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { GUIDE_CHANGED_EVENT } from "@/lib/guide/pref";
 import { guideView, type GuideAction, type GuideRole } from "@/lib/guide/processes";
 import { useTranslate } from "@/lib/i18n/locale-context";
-import { setGuidePref } from "./guide-switch";
+import { useGuideMode } from "./guide-mode";
 import { Tx } from "./tx";
 
 const TIP = "data-guide-tip";
@@ -31,19 +30,13 @@ function findTarget(actions: GuideAction[]): { el: HTMLElement; say: string } | 
  * The step-by-step guide: a strip under the header that says which step this record is on, whose turn it is and what
  * to fill in, and a ring with a short label on the button to press next. Shows only on pages with a <GuideMarker>.
  */
-export function WorkGuide({ role, initialOn }: { role: GuideRole; initialOn: boolean }) {
+export function WorkGuide({ role }: { role: GuideRole }) {
   const tl = useTranslate();
   const pathname = usePathname();
-  const [on, setOn] = useState(initialOn);
+  const { on, setOn } = useGuideMode();
   const [marker, setMarker] = useState<Marker | null>(null);
   const [hasTarget, setHasTarget] = useState(false);
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    const onChange = (e: Event) => setOn((e as CustomEvent<boolean>).detail);
-    window.addEventListener(GUIDE_CHANGED_EVENT, onChange);
-    return () => window.removeEventListener(GUIDE_CHANGED_EVENT, onChange);
-  }, []);
 
   // Kept in a ref: the translate function is new on every render and must not restart the observer.
   const refreshRef = useRef(() => {});
@@ -133,7 +126,7 @@ export function WorkGuide({ role, initialOn }: { role: GuideRole; initialOn: boo
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-8 text-ink underline [@media(pointer:coarse)]:min-h-11">
               {open ? <Tx>Hide steps</Tx> : <Tx>All steps</Tx>}
             </button>
-            <button type="button" onClick={() => setGuidePref(false)} className="min-h-8 text-muted underline [@media(pointer:coarse)]:min-h-11" title={tl("You can turn it on again from the dashboard")}>
+            <button type="button" onClick={() => setOn(false)} className="min-h-8 text-muted underline [@media(pointer:coarse)]:min-h-11" title={tl("You can turn it on again from the dashboard")}>
               <Tx>Turn off</Tx>
             </button>
           </div>
