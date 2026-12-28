@@ -40,6 +40,10 @@ export function getSharedBrowser(): Promise<Browser> {
     const launched: Promise<Browser> = puppeteer
       .launch({
         headless: true,
+        // Puppeteer's own handlers kill Chrome the moment a signal arrives, which would break the jobs
+        // index.ts is waiting for. index.ts closes the browser itself once they are done.
+        handleSIGTERM: false,
+        handleSIGINT: false,
         args: ["--no-sandbox", "--disable-setuid-sandbox"],
         ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}),
       })

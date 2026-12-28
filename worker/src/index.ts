@@ -15,6 +15,7 @@ import { renderDataBookPdf } from "./jobs/renderDataBookPdf";
 import { renderNcrCloseoutPdf } from "./jobs/renderNcrCloseoutPdf";
 import { renderAuditTrailPdf } from "./jobs/renderAuditTrailPdf";
 import { closeSharedBrowser } from "./browserPool";
+import { drainJobs } from "./gracefulShutdown";
 import { jobAbortStorage, type JobAbortContext } from "./jobs/jobAbort";
 import { shouldRetry, MAX_JOB_ATTEMPTS, jobTimeoutMs } from "./jobs/retryPolicy";
 import { jobsTable, claimNextPendingJob, markCompleted, markFailed, markRetry, reclaimOrphanedJobs, touchStartedAt } from "./jobs/queue";
@@ -406,6 +407,7 @@ async function main() {
       idlePolls = 0;
       continue; // try to fill the next free slot straight away
     }
+    if (shuttingDown) break; // the signal arrived during the claim: do not start another sleep
     // At capacity there is nothing to poll for; sleep until a job finishes (or a short tick).
     const full = !canClaim(sched);
     idlePolls = full ? idlePolls : idlePolls + 1;
@@ -421,12 +423,20 @@ async function main() {
   }
 }
 
-// Railway sends SIGTERM on redeploy/restart. The shared Puppeteer browser (browserPool.ts) is the
+// Railway sends SIGTERM on redeploy/restart. Stop claiming, let running jobs finish (up to
+// SHUTDOWN_GRACE_MS), then exit. Railway's draining time must be longer than the grace period, or it
+// kills the process first. The shared Puppeteer browser (browserPool.ts) is the
 // one long-lived resource this process holds outside the poll loop itself — close it explicitly so
-// a redeploy doesn't leave an orphaned Chromium process behind, then exit. Best-effort: a job
-// mid-render at shutdown is already covered by reclaimOrphanedJobs() on the next worker startup.
+// a redeploy doesn't leave an orphaned Chromium process behind. A job still running when the grace
+// period ends (or parked, never started) is covered by reclaimOrphanedJobs() in the next worker.
 async function shutdown(signal: string): Promise<void> {
-  console.log(`[worker] Received ${signal}, shutting down.`);
+  if (shuttingDown) return; // a repeated signal must not cut the wait short
+  shuttingDown = true;
+  console.log(`[worker] Received ${signal}, shutting down; waiting for ${inflight.size} running job(s).`);
+  wake?.();
+  if (!(await drainJobs(loopStopped, inflight, SHUTDOWN_GRACE_MS))) {
+    console.warn(`[worker] ${inflight.size} job(s) still running after ${SHUTDOWN_GRACE_MS / 1000}s; exiting anyway.`);
+  }
   await closeSharedBrowser();
   process.exit(0);
 }
@@ -434,4 +444,4 @@ async function shutdown(signal: string): Promise<void> {
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
 
-main();
+const loopStopped = main();
