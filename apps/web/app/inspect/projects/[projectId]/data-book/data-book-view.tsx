@@ -1,4 +1,5 @@
 import { GuideMarker } from "@/components/domain/guide-marker";
+import { PageHint } from "@/components/domain/guide-mode";
 import { databookGuideStep } from "@/lib/guide/processes";
 import { formatLocationForDisplay } from "@/lib/checklists/location";
 import { notFound, redirect } from "next/navigation";
@@ -453,6 +454,7 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
         </div>
       </section>
 
+      <PageHint page="databook" className="mt-3" />
       <details className="mt-3 rounded-lg border border-border bg-surface px-4 py-2 text-sm">
         <summary className="flex min-h-9 cursor-pointer items-center font-medium text-ink [@media(pointer:coarse)]:min-h-11 focus:outline-none focus:ring-2 focus:ring-burgundy"><T>How this works</T></summary>
         <ul className="mt-2 list-disc space-y-1.5 ps-5 text-muted">

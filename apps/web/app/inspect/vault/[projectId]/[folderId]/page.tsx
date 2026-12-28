@@ -9,6 +9,8 @@ import { hasPermission } from "@/lib/rbac/permissions";
 import { VAULT_DOCUMENTS_TABLE, VAULT_FOLDERS_TABLE, type VaultFolderRow } from "@/lib/vault/types";
 import { VAULT_DOCUMENT_APPROVERS_TABLE } from "@/lib/vault/approval-types";
 import { VaultDocumentsTable, type VaultDocumentTableRow } from "./vault-documents-table";
+import { GuideMarker } from "@/components/domain/guide-marker";
+import { PageHint } from "@/components/domain/guide-mode";
 import { VaultUploadForm, type VaultUploadPrefill } from "./upload-form";
 import { loadVaultUploadLimitMb } from "@/lib/vault/upload-limit";
 
@@ -284,6 +286,8 @@ export default async function VaultFolderPage({
             />
           </div>
 
+          <GuideMarker process="vault" step="upload" />
+          <PageHint page="vault" />
           <VaultUploadForm
             key={prefill?.revisesDocumentId ?? "new"}
             projectId={projectId}

@@ -100,6 +100,7 @@ export function ApproveDocumentButton({
       ) : (
         <Button
           type="button"
+          data-guide="vault-approve"
           onClick={() => setAsking(true)}
           variant="outline" size="sm"
         >

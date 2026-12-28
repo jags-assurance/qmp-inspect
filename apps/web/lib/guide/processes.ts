@@ -293,6 +293,31 @@ const PROCESSES = {
       },
     ],
   },
+  vault: {
+    title: "Document",
+    done: "This document is approved.",
+    steps: [
+      {
+        id: "upload",
+        title: "Add the document",
+        who: "Anyone who may add documents to this folder",
+        roles: ["admin", "engineer", "contractor", "client", "tpi"],
+        say: "Choose the file and press Upload. Nothing else is required.",
+        actions: [
+          { target: "vault-upload", say: "Upload the chosen file" },
+          { target: "vault-choose", say: "First, choose the file" },
+        ],
+      },
+      {
+        id: "approve",
+        title: "Someone else approves it",
+        who: "A JAGS reviewer or a named approver, not the person who uploaded it",
+        roles: STAFF,
+        say: "Open the document, check it, then approve it with a short comment.",
+        actions: [{ target: "vault-approve", say: "Approve after checking it" }],
+      },
+    ],
+  },
 } satisfies Record<string, GuideProcess>;
 
 export type GuideProcessKey = keyof typeof PROCESSES;

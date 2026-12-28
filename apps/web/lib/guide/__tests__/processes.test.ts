@@ -14,7 +14,7 @@ import {
   punchGuideStep,
 } from "../processes";
 
-const KEYS = ["itp", "inspection", "ncr", "punch", "databook"];
+const KEYS = ["itp", "inspection", "ncr", "punch", "databook", "vault"];
 const ROOT = path.resolve(__dirname, "../../..");
 
 function sources(dir: string): string {

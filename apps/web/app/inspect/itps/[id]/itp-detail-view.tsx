@@ -34,6 +34,7 @@ import { notifyAllPendingForItpAction } from "@/lib/signoff/actions";
 import { ExportLink } from "@/components/domain/export-link";
 import type { InterventionLevel } from "@jags/shared-types";
 import { GuideMarker } from "@/components/domain/guide-marker";
+import { PageHint } from "@/components/domain/guide-mode";
 import { itpGuideSkip, itpGuideStep } from "@/lib/guide/processes";
 import { AddItemForm } from "./add-item-form";
 import { ActivityEvidenceToggle } from "./activity-evidence-toggle";
@@ -1068,6 +1069,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
       </Card>
 
       {!embedded && <GuideMarker process="itp" step={guideStep} skip={itpGuideSkip(itp.status, guideStep)} />}
+      <PageHint page="itp" />
       {showNextStep && (
         <section aria-label={tl("Next step")} className="rounded-lg border border-brand/30 bg-brand-soft/50 p-3 shadow-xs sm:p-4">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-brand"><T>Next step</T></h2>

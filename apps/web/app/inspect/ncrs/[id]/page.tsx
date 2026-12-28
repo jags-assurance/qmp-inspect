@@ -1,4 +1,5 @@
 import { GuideMarker } from "@/components/domain/guide-marker";
+import { PageHint } from "@/components/domain/guide-mode";
 import { ncrGuideStep } from "@/lib/guide/processes";
 import { BreadcrumbTail } from "@/components/domain/breadcrumb-context";
 import { notFound } from "next/navigation";
@@ -72,6 +73,7 @@ export default async function NcrDetailPage({ params, searchParams }: { params: 
           })}
         />
       )}
+      <PageHint page="ncr" className="mb-4" />
       <RealtimeRefresh table="ncrs" filter={`id=eq.${id}`} />
       {warning === "punch" && (
         <div role="alert" className="mt-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm text-ink">

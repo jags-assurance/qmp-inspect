@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { GUIDE_MODE_STORAGE_KEY, parseGuideMode, serializeGuideMode } from "@/lib/guide/guide-mode";
+import { PAGE_HINTS, type PageHintKey } from "@/lib/guide/hints";
 import { Tx } from "./tx";
 
 interface GuideMode {
@@ -91,5 +92,15 @@ export function GuideSteps({ steps }: { steps: string[] }) {
         <li key={step}><Tx>{step}</Tx></li>
       ))}
     </ol>
+  );
+}
+
+/** The numbered steps for one work page. */
+export function PageHint({ page, className }: { page: PageHintKey; className?: string }) {
+  const { title, steps } = PAGE_HINTS[page];
+  return (
+    <GuideHint title={title} className={className}>
+      <GuideSteps steps={steps} />
+    </GuideHint>
   );
 }

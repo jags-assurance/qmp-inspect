@@ -1,4 +1,5 @@
 import { GuideMarker } from "@/components/domain/guide-marker";
+import { PageHint } from "@/components/domain/guide-mode";
 import { guideRole, punchGuideStep } from "@/lib/guide/processes";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -200,6 +201,7 @@ export async function PunchListView({
         </p>
       )}
 
+      <PageHint page="punch" className="mt-4" />
       <div className="mt-6 flex flex-wrap items-start gap-3">
         <Disclosure variant="card" summary={<T>+ Add a punch item</T>} defaultOpen={rows.length === 0} className="w-full">
           <AddPunchItemForm projectId={projectId} projectParties={projectParties ?? []} />

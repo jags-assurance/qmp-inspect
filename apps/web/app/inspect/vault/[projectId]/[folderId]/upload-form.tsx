@@ -275,7 +275,7 @@ export function VaultUploadForm({
       >
         <p className="hidden text-sm text-ink md:block">{prefill ? "Drop the new file here" : "Drag and drop files here"}</p>
         <p className="mt-0.5 hidden text-xs text-muted md:block"><Tx>or</Tx></p>
-        <label htmlFor="file" className={buttonVariants({ variant: "outline", size: "lg", className: "mt-1 w-full cursor-pointer md:w-auto focus-within:outline" })}>
+        <label htmlFor="file" data-guide="vault-choose" className={buttonVariants({ variant: "outline", size: "lg", className: "mt-1 w-full cursor-pointer md:w-auto focus-within:outline" })}>
           <Tx>Choose file</Tx>{prefill ? "" : "s"}
         </label>
         <input
@@ -470,7 +470,7 @@ export function VaultUploadForm({
 
       {!duplicates && (
         <StickyActionBar inCard>
-        <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={uploading || rows.length === 0}>
+        <Button type="submit" size="lg" data-guide="vault-upload" className="w-full sm:w-auto" disabled={uploading || rows.length === 0}>
           {uploading
             ? `Uploading ${doneCount}/${rows.length}…`
             : prefill

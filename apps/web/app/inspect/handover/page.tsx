@@ -1,4 +1,5 @@
 import { GuideMarker } from "@/components/domain/guide-marker";
+import { PageHint } from "@/components/domain/guide-mode";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { formatLocationForDisplay } from "@/lib/checklists/location";
@@ -190,6 +191,7 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
         }
       />
 
+      <PageHint page="handover" className="mb-4" />
       <form method="get" className="flex flex-wrap items-end gap-3">
         <div>
           <label htmlFor="handover_status" className="block text-xs font-medium text-ink">

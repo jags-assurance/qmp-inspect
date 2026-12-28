@@ -1,4 +1,5 @@
 import { GuideMarker } from "@/components/domain/guide-marker";
+import { PageHint } from "@/components/domain/guide-mode";
 import { checklistGuideStep } from "@/lib/guide/processes";
 import { PROJECT_PARTY_MEMBERS_TABLE } from "@/lib/projects/party-access-types";
 import { notFound } from "next/navigation";
@@ -704,6 +705,8 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
           {session.isJagsStaff ? " Restore it under \"Edit checklist template\" to use it again." : ""}
         </p>
       )}
+
+      {canExecute && !archived && <PageHint page="checklist" className="mt-4" />}
 
       {aiDraft && <ConfirmAiChecklist templateId={template.id} canConfirm={session.isJagsStaff} />}
       {aiState === "confirmed" && (

@@ -5,6 +5,7 @@ import { InterventionSelect, type InterventionLevelOption } from "@/components/d
 import { SignoffCell } from "@/components/domain/signoff-cell";
 import { T } from "@/components/domain/t";
 import { Tx } from "@/components/domain/tx";
+import { PageHint } from "@/components/domain/guide-mode";
 import { evaluateNotice } from "@/lib/signoff/notice-check";
 import { nextNeed, partyState, summariseActivity, type ActivityStatus, type ChecklistInspectionState, type PartyState } from "@/lib/itps/workspace";
 import { buttonVariants } from "@/components/ui/button";
@@ -270,6 +271,8 @@ export function ActivityWorkspace({
                 >
                   <Tx>{need.text}</Tx>
                 </p>
+
+                <PageHint page="activity" />
 
                 {/* 2. What to check */}
                 <section aria-label="What to check">
