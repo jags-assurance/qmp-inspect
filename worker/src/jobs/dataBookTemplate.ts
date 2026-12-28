@@ -12,6 +12,18 @@
 // real project data — nothing here is illustrative placeholder text. Readiness figures mirror
 // apps/web/lib/databook/readiness.ts (the worker can't import it — see renderDataBookPdf.ts).
 
+import {
+  brandLogos,
+  cell,
+  docDate,
+  documentHtml,
+  esc as escapeHtml,
+  resultPanel,
+  sentenceCase,
+  signatureGrid,
+  type DocumentIdentity,
+} from "./documentDesign";
+
 export interface DataBookPdfCategory {
   label: string;
   ready: number;
@@ -39,6 +51,8 @@ export interface DataBookPdfIntervention {
   status: string;
   signedBy: string | null;
   signedAt: string | null;
+  /** True when JAGS staff signed for this party. */
+  onBehalf?: boolean;
 }
 
 export interface DataBookPdfActivity {
@@ -232,7 +246,7 @@ export interface DataBookPdfData {
 export interface DataBookPdfBranding {
   engagementMode: "jags_led" | "co_branded" | "white_label";
   logoUrl: string | null;
-  /** The organisation's own colours (co-branded / white-label only); replace the default navy table headers. */
+  /** The organisation's own colours (co-branded / white-label only); replace the JAGS colours. */
   brandPrimaryColor?: string | null;
   brandAccentColor?: string | null;
 }
@@ -243,15 +257,9 @@ const ISSUE_PURPOSE: Record<DataBookPdfData["status"], string> = {
   issued: "Final",
 };
 
-/** Footer/header wording — also used by renderDataBookPdf.ts for the Puppeteer page footer. */
-export function dataBookIssueLabel(status: DataBookPdfData["status"], conditional = false, reprint = false): string {
-  if (status === "issued") return `${conditional ? "FINAL — CONDITIONAL HANDOVER" : "FINAL"}${reprint ? " — REPRINT" : ""}`;
-  return status === "compiled" ? "FOR REVIEW — NOT ISSUED" : "DRAFT — NOT ISSUED";
-}
-
 /** An issued book that was compiled with outstanding items is a Conditional Handover, never an unqualified Final. */
 function issuePurpose(data: Pick<DataBookPdfData, "status" | "isConditional">): string {
-  return data.status === "issued" && data.isConditional ? "Final — Conditional handover" : ISSUE_PURPOSE[data.status];
+  return data.status === "issued" && data.isConditional ? "Final, conditional handover" : ISSUE_PURPOSE[data.status];
 }
 
 /** minor_ncr -> "Minor NCR". Observations stay out of readiness and the open-NCR exceptions count. */
@@ -262,34 +270,15 @@ function severityLabel(severity: string): string {
   return severity.replace(/_/g, " ");
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 /** A record number, linked to its filed vault document when there is one (printed as plain text otherwise). */
 function recordRef(recordNumber: string, url: string | null | undefined): string {
   const text = escapeHtml(recordNumber);
-  return url ? `<a class="reclink" href="${escapeHtml(url)}">${text}</a>` : text;
+  return url ? `<a href="${escapeHtml(url)}">${text}</a>` : text;
 }
 
-function cell(value: string | number | null | undefined): string {
-  return value === null || value === undefined || value === "" ? "&mdash;" : escapeHtml(String(value));
-}
 
-import { fmtDmy } from "./registerStatus";
-import { JAGS_LOGO_IMG } from "./jagsLogo";
-
-function fmtDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toISOString().slice(0, 10);
-}
+const fmtDate = docDate;
+const fmtDmy = docDate;
 
 function table(headers: string[], rows: string[][], widths?: string[], variant?: "sig"): string {
   const head = headers.map((h, i) => `<th${widths?.[i] ? ` style="width:${widths[i]}"` : ""}>${escapeHtml(h)}</th>`).join("");
@@ -301,31 +290,27 @@ function table(headers: string[], rows: string[][], widths?: string[], variant?:
  *  from the contents list so every heading, the index and cross-references use the same numbers. */
 let sectionNumbers: Record<string, string> = {};
 
+/** What supports a register and how it was checked: one compact note instead of two headed paragraphs. */
+function sectionNotes(evidence: string, check: string): string {
+  return `<div class="note"><b>Supporting evidence:</b> ${escapeHtml(evidence)}<br /><b>Acceptance check:</b> ${escapeHtml(check)}</div>`;
+}
+
 function numberedTitle(id: string, title: string): string {
   const n = sectionNumbers[id];
   return n ? `${n}. ${title}` : title;
 }
 
-function page(id: string, part: string, title: string, intro: string | null, body: string): string {
+function page(id: string, part: string, title: string, intro: string | null, body: string, follow = false): string {
   // `.mk` is an invisible 1px marker: the renderer reads it back from a first-pass PDF to learn which
   // physical page each section starts on, so the contents page can print real page numbers.
   return `
-  <section class="page" id="${id}">
+  <section class="page${follow ? " follow" : ""}" id="${id}">
     <span class="mk">§${id}§</span>
     <div class="part">${escapeHtml(part)}</div>
     <h1>${escapeHtml(numberedTitle(id, title))}</h1>
     ${intro ? `<p class="lead">${escapeHtml(intro)}</p>` : ""}
     ${body}
   </section>`;
-}
-
-function signLines(prepared: string | null, preparedAt: string | null, reviewed: string | null, reviewedAt: string | null, approver: string | null): string {
-  return `
-    <p class="sign">
-      Prepared or performed by: <b>${cell(prepared)}</b> &nbsp; Date: <b>${fmtDate(preparedAt)}</b><br />
-      Reviewed by: <b>${cell(reviewed)}</b> &nbsp; Date: <b>${fmtDate(reviewedAt)}</b><br />
-      Approver: <b>${approver ? escapeHtml(approver) : "Not performed"}</b>
-    </p>`;
 }
 
 const STATE_CLASS: Record<DataBookRecordState, string> = {
@@ -338,7 +323,7 @@ const STATE_CLASS: Record<DataBookRecordState, string> = {
 };
 
 function stateBadge(state: DataBookRecordState): string {
-  return `<span class="state ${STATE_CLASS[state]}">${escapeHtml(state)}</span>`;
+  return `<span class="nowrap ${STATE_CLASS[state]}">${escapeHtml(state)}</span>`;
 }
 
 function distinct(values: Array<string | null | undefined>): string | null {
@@ -346,30 +331,41 @@ function distinct(values: Array<string | null | undefined>): string | null {
   return v.length ? v.join(", ") : null;
 }
 
-const JAGS_BRAND_BLOCK = `${JAGS_LOGO_IMG}<div class="wordmark"><small>QMP INSPECT</small></div>`;
+const PARTY_LABEL: Record<string, string> = {
+  client: "Client",
+  jags: "Inspection body",
+  main_contractor: "Main contractor",
+  subcontractor: "Subcontractor",
+  tpi_lab: "Third-party inspection / laboratory",
+};
+const partyLabel = (type: string): string => PARTY_LABEL[type] ?? sentenceCase(type);
 
-/** See ncrTemplate.ts's renderBrandBlock — identical semantics. */
-function renderBrandBlock(data: DataBookPdfData): string {
-  const mode = data.branding?.engagementMode ?? "jags_led";
-  const logoUrl = data.branding?.logoUrl ?? null;
-  if (!logoUrl) return JAGS_BRAND_BLOCK;
-
-  const orgLogo = `<img class="org-logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(data.organizationName || "Client")} logo" />`;
-  if (mode === "white_label") return orgLogo;
-  if (mode === "co_branded") return `${JAGS_BRAND_BLOCK}<img class="org-logo org-logo-co-branded" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(data.organizationName || "Client")} logo" />`;
-  return JAGS_BRAND_BLOCK;
+/** Title block and footer of the book, the same as on every other document. */
+export function dataBookIdentity(data: DataBookPdfData, contentHash?: string): DocumentIdentity {
+  const status =
+    data.status === "issued" ? `${data.isConditional ? "Final, conditional" : "Final"}${data.reprint ? " (reprint)" : ""}` : data.status === "compiled" ? "For review, not issued" : "Draft, not issued";
+  return {
+    documentType: "Project Data Book",
+    subject: [data.organizationName, data.projectNumber, data.projectName].filter(Boolean).join(" · "),
+    docNo: data.bookNumber,
+    revision: String(data.bookRevision ?? 0),
+    date: bookIssueDate(data),
+    dateLabel: data.status === "issued" ? "Issue date" : "Compiled",
+    status,
+    organizationName: data.organizationName,
+    branding: data.branding,
+    contentHash,
+    generatedAt: data.generatedAt,
+  };
 }
 
-function renderPoweredByFooter(data: DataBookPdfData): string {
-  if ((data.branding?.engagementMode ?? "jags_led") !== "white_label") return "";
-  return '<div class="powered-by">Powered by JAGS Assurance</div>';
+function bookIssueDate(data: DataBookPdfData): string {
+  return docDate(data.status === "issued" ? (data.issuedDate ?? data.compiledAt ?? data.generatedAt) : (data.compiledAt ?? data.generatedAt));
 }
 
 export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<string, number> = {}): string {
-  const issueLabel = dataBookIssueLabel(data.status, !!data.isConditional, !!data.reprint);
-  const generatedAtLabel = data.generatedAt.toISOString().replace("T", " ").slice(0, 16) + " UTC";
-  const issueDate = fmtDate(data.status === "issued" ? (data.issuedDate ?? data.compiledAt ?? data.generatedAt.toISOString()) : (data.compiledAt ?? data.generatedAt.toISOString()));
-  const projectLabel = `${data.projectNumber} | ${data.projectName}`;
+  const issueDate = bookIssueDate(data);
+  const projectLabel = `${data.projectNumber}, ${data.projectName}`;
   const allActivities = data.itps.flatMap((itp) => itp.activities.map((a) => ({ itp, a })));
 
   // ── Master register totals (the reference's "Scenario totals" paragraph, from real data) ─────
@@ -392,27 +388,27 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
     registerChunks.push({ id: `register-${i / 10}`, from: i + 1, to: Math.min(i + 10, Math.max(allActivities.length, 1)) });
   }
   const toc: Array<[string, string]> = [
-    ["cover", "Data Book"],
+    ["cover", "Cover"],
     ["control", "Document control and authorization"],
-    ["revision", "Revision distribution and issue status"],
-    ["contents", "Contents and navigation"],
-    ["scope", "Scope terminology and configuration"],
+    ["revision", "Revision, distribution and issue status"],
+    ["contents", "Contents"],
+    ["scope", "Scope, terminology and configuration"],
     ["applicability", "Applicability and governing requirements"],
     ["schema", "Master record register and record schema"],
     ...registerChunks.map((c): [string, string] => [c.id, `Master record register entries ${String(c.from).padStart(2, "0")} to ${String(c.to).padStart(2, "0")}`]),
-    ...data.itps.map((itp, i): [string, string] => [itpSectionIds[i], `Inspection and testing records — ${itp.itpNumber}`]),
+    ...data.itps.map((itp, i): [string, string] => [itpSectionIds[i], `Inspection and testing records: ${itp.itpNumber}`]),
     ["materials", "Materials and traceability"],
     ["welding", "Welding and joining records"],
     ["calibration", "Calibration and regulated certificates"],
     ["personnel", "Personnel certifications"],
     ["standalone", "Standalone inspections and FAT"],
-    ["ncrs", "Nonconformance deviation and exceptions"],
+    ["ncrs", "Nonconformances, deviations and exceptions"],
     ["punch", "Mechanical completion and punch list"],
     ["readiness", "Readiness calculations and hard gates"],
     ["certification", "Final completeness certification"],
     ["acceptance", "Final acceptance and handover record"],
     ["manifest", "Issue manifest and transmittal"],
-    ...((data.earlierAttempts ?? []).length > 0 ? ([["attempts", "Appendix — Earlier failed inspection attempts"]] as Array<[string, string]>) : []),
+    ...((data.earlierAttempts ?? []).length > 0 ? ([["attempts", "Earlier failed inspection attempts"]] as Array<[string, string]>) : []),
   ];
   // Number the sections in contents order (the cover is unnumbered; the appendix is lettered).
   sectionNumbers = {};
@@ -428,21 +424,25 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
   const cover = `
   <section class="page cover" id="cover">
     <span class="mk">§cover§</span>
-    <div class="letterhead"><div class="brand">${renderBrandBlock(data)}</div></div>
-    <div class="part">${escapeHtml(data.organizationName ?? "JAGS ASSURANCE")}</div>
-    <h1 class="cover-title">Project Data Book</h1>
+    <div class="cover-head">
+      <div class="cover-logos">${brandLogos(data).map((l) => `<img src="${escapeHtml(l.src)}" alt="${escapeHtml(l.alt)}" />`).join("")}</div>
+      <div class="cover-client">${escapeHtml(data.organizationName ?? "JAGS Assurance")}</div>
+      <h1 class="cover-title">Project Data Book</h1>
+      <div class="cover-project">${escapeHtml(data.projectName)}</div>
+      <div class="cover-issue">${escapeHtml(issuePurpose(data))} issue &middot; ${escapeHtml(bookRevLabel(data))} &middot; ${escapeHtml(issueDate)}</div>
+    </div>
     <p class="lead">${escapeHtml(data.title)}. Controlled package of inspection, test and completion records with an index, traceability and release evidence.</p>
-    <h3>${escapeHtml(issuePurpose(data))} issue</h3>
     ${table(
-      ["Document control", "Value"],
+      ["Document control", ""],
       [
         ["Document number", escapeHtml(data.bookNumber)],
-        ["Revision and issue date", `${bookRevLabel(data)} | ${issueDate}`],
-        ["Project and package", `${escapeHtml(projectLabel)} | ${data.itps.map((i) => escapeHtml(i.itpNumber)).join(", ") || "no ITP"}`],
+        ["Revision and issue date", `${bookRevLabel(data)}, ${issueDate}`],
+        ["Project", escapeHtml(projectLabel)],
+        ["Inspection and test plans", data.itps.map((i) => escapeHtml(i.itpNumber)).join(", ") || "None"],
         ["Equipment scope", data.itps.map((i) => escapeHtml(i.title)).join("; ") || "—"],
         ["Records in book", `${planned} activity records across ${data.itps.length} ITP${data.itps.length === 1 ? "" : "s"}`],
         ["Volume", "1 of 1"],
-        ["Document owner", "Jags Assurance"],
+        ["Document owner", "JAGS Assurance"],
       ],
       ["32%", "68%"]
     )}
@@ -455,7 +455,6 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
           ? "FOR REVIEW — NOT ISSUED. Compiled for review; it becomes final only when issued. Unsigned fields and incomplete records are shown as such. This is not a certificate of completeness."
           : "DRAFT — NOT FOR ISSUE. Records are listed as they stand at generation time; unsigned fields and incomplete records are shown as such. This is not a certificate of completeness."
     }</p>
-    ${renderPoweredByFooter(data)}
   </section>`;
 
   const itpApprovalRows = data.itps.map((itp) => [
@@ -468,46 +467,48 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
 
   const control = page(
     "control",
-    "PART A  DOCUMENT CONTROL",
+    "Part A: document control",
     "Document control and authorization",
     "The cover identifies the book. This control sheet identifies the accountable organizations and the approval route.",
     `
     ${table(
-      ["Metadata field", "Value"],
+      ["Item", "Detail"],
       [
-        ["Client and project", `${cell(data.organizationName)} | ${escapeHtml(projectLabel)}`],
-        ["Site and jurisdiction", cell(data.siteLocation)],
-        ["EPC or EPCM and contractor", partyNames("main_contractor") || "—"],
-        ["Vendor and purchase order", [...new Set(data.materials.map((m) => m.po).filter(Boolean))].map((p) => escapeHtml(p as string)).join(", ") || "—"],
-        ["Area and system", "—"],
-        ["Package and asset identifiers", `${data.itps.length} ITP${data.itps.length === 1 ? "" : "s"}: ${data.itps.map((i) => escapeHtml(i.itpNumber)).join(", ") || "none"}`],
+        ["Client", cell(data.organizationName)],
+        ["Project", escapeHtml(projectLabel)],
+        ["Site", cell(data.siteLocation)],
+        ["Main contractor", partyNames("main_contractor") || "—"],
+        ...(data.materials.some((m) => m.po)
+          ? [["Purchase orders", [...new Set(data.materials.map((m) => m.po).filter(Boolean))].map((p) => escapeHtml(p as string)).join(", ")]]
+          : []),
+        ["Inspection and test plans", data.itps.map((i) => escapeHtml(i.itpNumber)).join(", ") || "None"],
         ["Scope boundary", data.itps.map((i) => escapeHtml(i.title)).join("; ") || "—"],
-        ["Language and classification", "English | Project distribution"],
+        ["Language and classification", "English; project distribution"],
         ["Requirements baseline", "Approved ITPs listed in Part C at their stated revision"],
       ],
       ["32%", "68%"]
     )}
-    <h3>Prepared reviewed and approved</h3>
+    <h3>Prepared, reviewed and approved</h3>
     ${table(
-      ["Function", "Name and title", "Decision and signature", "Date"],
+      ["Function", "Name", "Decision", "Date"],
       [
         ["Prepared by", cell(data.compiledBy), data.compiledBy ? "Compiled in QMP Inspect" : "Unsigned", fmtDate(data.compiledAt)],
         ["QA review", cell(distinct(data.itps.map((i) => i.reviewedBy))), data.itps.some((i) => i.reviewedBy) ? "Reviewed (ITP review step)" : "Not performed", fmtDate(data.itps.map((i) => i.reviewedAt).filter(Boolean).sort().pop() ?? null)],
         ["Technical review", cell(distinct(data.itps.map((i) => i.approvedBy))), data.itps.some((i) => i.approvedBy) ? "Approved (ITPs)" : "Not performed", fmtDate(data.itps.map((i) => i.approvedAt).filter(Boolean).sort().pop() ?? null)],
-        ["Contractor approval", cell(data.overrideBy), data.status === "issued" ? "Issued" : "Not performed", data.status === "issued" ? fmtDate(data.compiledAt) : "—"],
+        ["Release for handover", cell(data.issuedByName ?? data.overrideBy), data.status === "issued" ? "Issued" : "Not performed", data.status === "issued" ? issueDate : "—"],
         ["Client acceptance", cell(distinct(data.itps.map((i) => i.acceptedBy))), data.itps.some((i) => i.acceptedBy) ? "Accepted (ITPs)" : data.status === "issued" ? "Per handover record" : "Not requested", fmtDate(data.itps.map((i) => i.acceptedAt).filter(Boolean).sort().pop() ?? null)],
       ],
       ["24%", "28%", "30%", "18%"]
     )}
-    <h3>ITP approval chain — each ITP behind this book</h3>
+    <h3>Approval of each ITP behind this book</h3>
     ${itpApprovalRows.length > 0 ? table(["ITP", "Prepared by", "Reviewed", "Approved", "Client accepted"], itpApprovalRows) : "<p>No ITPs on this project.</p>"}
     <p class="small">Preparation, technical approval and client acceptance are separate decisions. Each records the person, role and date; a typed name alone is not verified approval.</p>`
   );
 
   const revision = page(
     "revision",
-    "PART A  DOCUMENT CONTROL",
-    "Revision distribution and issue status",
+    "Part A: document control",
+    "Revision, distribution and issue status",
     "Book revisions and individual record revisions are controlled independently. Issuing a new book must not rewrite the history of its source records.",
     `
     ${table(
@@ -519,7 +520,7 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
           `${escapeHtml(issuePurpose(data))} issue`,
           `${cell(data.compiledBy)}<br /><small>${fmtDate(data.compiledAt)}</small>`,
           `${cell(distinct(data.itps.map((i) => i.reviewedBy)))}<br /><small>${fmtDate(data.itps.map((i) => i.reviewedAt).filter(Boolean).sort().pop() ?? null)}</small>`,
-          `${cell(data.overrideBy ?? distinct(data.itps.map((i) => i.approvedBy)))}<br /><small>${data.status === "issued" ? fmtDate(data.compiledAt) : "—"}</small>`,
+          `${cell(data.issuedByName ?? data.overrideBy ?? distinct(data.itps.map((i) => i.approvedBy)))}<br /><small>${data.status === "issued" ? issueDate : "—"}</small>`,
           data.status === "issued" ? "Issued" : "Unsigned draft",
         ],
       ],
@@ -529,31 +530,31 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
     <p class="small">Written = who compiled the book. Checked = who reviewed the ITPs behind it. Approved = who released the book (the ITP approver until it is issued). Each prior revision keeps its own row in the revision register of the filed copy.</p>
     <h3>Distribution register</h3>
     ${table(
-      ["Recipient role", "Purpose", "Issue reference", "Receipt"],
+      ["Recipient", "Purpose", "Issue reference", "Received by / date"],
       data.parties.length > 0
         ? data.parties.map((p) => [
-            `${escapeHtml(p.name)}<br /><small>${escapeHtml(p.partyType.replace(/_/g, " "))}</small>`,
+            `${escapeHtml(p.name)}<br /><small>${escapeHtml(partyLabel(p.partyType))}</small>`,
             data.status === "issued" ? "Project handover issue" : "Review of output and records",
             data.status === "issued" ? escapeHtml(data.bookNumber) : "Not issued",
-            "[Acknowledgment]",
+            "&nbsp;",
           ])
         : [["—", "—", "Not issued", "Not applicable"]],
       ["30%", "30%", "20%", "20%"]
     )}
-    <h3>Independent status dimensions</h3>
+    <h3>Status of this book</h3>
     <ul>
       <li>Issue purpose: Draft, For Review, For Acceptance, Final or As-Built. <b>This book: ${escapeHtml(issuePurpose(data))}.</b></li>
-      <li>Record lifecycle: Draft, In review, Accepted, Rejected or Missing — the state column of the master register.</li>
-      <li>Review decision: Pending, Accepted, Accepted with Comments, Revise and Resubmit or Rejected — recorded per ITP review step and client acceptance.</li>
-      <li>Package gate: Not Ready, Ready for QA, Ready for Client, Ready for Release, Released or Superseded. <b>This book: ${data.isReady ? "Ready for release" : "Not ready — see Readiness calculations and hard gates"}.</b></li>
+      <li>Record state: Draft, In review, Accepted, Rejected or Missing, as shown in the master register.</li>
+      <li>Review decision: Pending, Accepted, Accepted with Comments, Revise and Resubmit or Rejected, recorded per ITP review step and client acceptance.</li>
+      <li>Package gate: Not Ready, Ready for QA, Ready for Client, Ready for Release, Released or Superseded. <b>This book: ${data.isReady ? "Ready for release" : "Not ready; see Readiness calculations and hard gates"}.</b></li>
     </ul>
     <p>Issue each version with a manifest and transmittal. Retain prior issues under the agreed retention policy. Printed copies are uncontrolled unless the project registers and controls them.</p>`
   );
 
   const contents = page(
     "contents",
-    "PART A  DOCUMENT CONTROL",
-    "Contents and navigation",
+    "Part A: document control",
+    "Contents",
     "This index is the reading route for the book. The master record register separately controls individual deliverables.",
     `<ol class="toc">${toc
       .map(([id, label]) => `<li><a href="#${id}"><span>${sectionNumbers[id] ? `${escapeHtml(sectionNumbers[id])}. ` : ""}${escapeHtml(label)}</span><i></i><b>${pageMap[id] ?? ""}</b></a></li>`)
@@ -563,46 +564,45 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
 
   const scope = page(
     "scope",
-    "PART A  DOCUMENT CONTROL",
-    "Scope terminology and configuration",
+    "Part A: document control",
+    "Scope, terminology and configuration",
     "One configurable evidence system. Core controls apply to every book; conditional sections appear when the project has records of that kind.",
     `${table(
       ["Term", "Meaning in this book"],
       [
         ["Data Book", "Controlled package of records with an index, traceability and release evidence."],
-        ["ITP", "Inspection and Test Plan — the approved list of activities, intervention points (H/W/R/S) and acceptance criteria."],
-        ["IRN", "Inspection Release Notice — issued once an inspection record is released."],
+        ["ITP", "Inspection and Test Plan: the approved list of activities, intervention points (H/W/R/S) and acceptance criteria."],
+        ["IRN", "Inspection Release Note, issued once an inspection record is released."],
         ["Record state", "Accepted = record exists with a pass result and an issued IRN. In review = record exists, release pending. Draft = record opened with no result. Rejected = failed result. Missing = no record yet."],
         ["Core and conditional", "ITP, register and readiness sections are core. Materials, welding, calibration, NCR and punch-list sections list whatever the project has recorded."],
       ],
       ["24%", "76%"]
     )}
-    <p>Unknown applicability is unresolved, not Not Applicable. A record that is missing is shown as missing — it is never hidden or counted as complete.</p>`
+    <p>Unknown applicability is unresolved, not Not Applicable. A record that is missing is shown as missing; it is never hidden or counted as complete.</p>`
   );
 
   const categoryRows: string[][] = [
-    ["Inspection and testing records (ITP activities)", String(allActivities.length), allActivities.length ? "Applicable" : "Unresolved", "Part C — Inspection and testing records"],
-    ["Materials and traceability", String(data.materials.length), data.materials.length ? "Applicable" : "No records yet", "Part C — Materials and traceability"],
-    ["Welding and joining (welder qualifications)", String(data.welders.length), data.welders.length ? "Applicable" : "No records yet", "Part C — Welding and joining records"],
-    ["Calibration and regulated certificates", String(data.calibrations.length), data.calibrations.length ? "Applicable" : "No records yet", "Part C — Calibration"],
-    ["Standalone inspections and FAT", String((data.standalone ?? []).length), (data.standalone ?? []).length ? "Applicable" : "No records yet", "Part C — Standalone inspections and FAT"],
-    ["Nonconformance, deviation and exceptions", String(data.ncrs.length), data.ncrs.length ? "Applicable" : "None raised", "Part C — Nonconformance"],
-    ["Mechanical completion and punch list", String(data.punchItems.length), data.punchItems.length ? "Applicable" : "None raised", "Part C — Mechanical completion"],
+    ["Inspection and testing records (ITP activities)", String(allActivities.length), allActivities.length ? "Applicable" : "Unresolved", "Part C: Inspection and testing records"],
+    ["Materials and traceability", String(data.materials.length), data.materials.length ? "Applicable" : "No records yet", "Part C: Materials and traceability"],
+    ["Welding and joining (welder qualifications)", String(data.welders.length), data.welders.length ? "Applicable" : "No records yet", "Part C: Welding and joining records"],
+    ["Calibration and regulated certificates", String(data.calibrations.length), data.calibrations.length ? "Applicable" : "No records yet", "Part C: Calibration"],
+    ["Standalone inspections and FAT", String((data.standalone ?? []).length), (data.standalone ?? []).length ? "Applicable" : "No records yet", "Part C: Standalone inspections and FAT"],
+    ["Nonconformance, deviation and exceptions", String(data.ncrs.length), data.ncrs.length ? "Applicable" : "None raised", "Part C: Nonconformance"],
+    ["Mechanical completion and punch list", String(data.punchItems.length), data.punchItems.length ? "Applicable" : "None raised", "Part C: Mechanical completion"],
   ];
   const applicability = page(
     "applicability",
-    "PART A  RESEARCH AND APPLICABILITY",
+    "Part A: document control",
     "Applicability and governing requirements",
     "Treat applicability as an approved decision against a requirement instance. Hiding a section is not evidence that the requirement was evaluated.",
     `${table(["Record category", "Records", "Applicability", "Where recorded"], categoryRows, ["38%", "10%", "18%", "34%"])}
-    <h3>Applicability decision record</h3>
-    <p>Requirement ID [ ] | Scope [ ] | Source and edition [ ] | Applicable / Not Applicable / Unresolved [ ] | Reason [ ] | Evidence [ ] | Decided by [ ] | Approved by [ ] | Date [ ]</p>
-    <p>Not Applicable removes an approved instance from the denominator and remains visible in the applicability register. A waiver, concession or deferred deliverable remains a distinct exception; it must not silently disappear from completeness reporting. Regulatory obligations cannot be waived by an ordinary project approver.</p>`
+    <p>"No records yet" means that no decision on applicability has been recorded, not that the requirement does not apply. Not Applicable removes an approved instance from the denominator and remains visible in the applicability register. A waiver, concession or deferred deliverable remains a distinct exception; it must not silently disappear from completeness reporting. Regulatory obligations cannot be waived by an ordinary project approver.</p>`,
+    true
   );
 
   const schema = page(
     "schema",
-    "PART B  EVIDENCE REGISTER",
+    "Part B: evidence register",
     "Master record register and record schema",
     "The register is the control point for every expected deliverable. A folder inventory cannot reveal records that were never submitted.",
     `${table(
@@ -617,7 +617,7 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
       ],
       ["24%", "76%"]
     )}
-    <p>Each row represents one expected deliverable instance — here one ITP activity. Requirements may need multiple records, and one record may satisfy several mapped requirements; relationships are stored, not duplicated as files. The following pages list the register in groups of ten; "Form page" is the page where that activity's record layout starts.</p>`
+    <p>Each row is one expected deliverable, here one ITP activity. Requirements may need multiple records, and one record may satisfy several mapped requirements. The following pages list the register in groups of ten; "Page" is where that activity's record starts.</p>`
   );
 
   // ── Part B — master register ────────────────────────────────────────────────────────────────
@@ -630,47 +630,58 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
     stateBadge(a.state),
     String(formPageOf(data.itps.indexOf(itp))),
   ]);
-  const registerTotals = `<p>Totals at generation: ${planned} planned records; ${accepted} accepted; ${inReview} in review; ${draft} draft; ${rejected} rejected; ${missing} missing. Records with a file or entry received: ${received} of ${planned} (${pct(received, planned)}). Accepted completeness: ${accepted} of ${planned} (${pct(accepted, planned)}). Book readiness: <b>${data.isReady ? "READY" : "NOT READY"}</b>.</p>`;
+  const registerTotals = `${table(
+    ["Planned", "Accepted", "In review", "Draft", "Rejected", "Missing"],
+    [[planned, accepted, inReview, draft, rejected, missing].map(String)]
+  )}<p>Records received: ${received} of ${planned} (${pct(received, planned)}). Accepted: ${accepted} of ${planned} (${pct(accepted, planned)}). Book readiness: <b>${data.isReady ? "Ready" : "Not ready"}</b>.</p>`;
   const registerPages = registerChunks.map((c) =>
     page(
       c.id,
-      "PART B  EVIDENCE REGISTER",
+      "Part B: evidence register",
       `Master record register entries ${String(c.from).padStart(2, "0")} to ${String(c.to).padStart(2, "0")}`,
-      `${data.status === "issued" ? "ISSUED RECORDS" : "WORKING DATA — NOT FINAL"} | All records link to ${projectLabel}.`,
-      `${registerRowsAll.length > 0 ? table(["Req", "Document", "Deliverable", "Rev", "State", "Form page"], registerRowsAll.slice(c.from - 1, c.to), ["7%", "22%", "42%", "6%", "13%", "10%"]) : "<p>No ITP activities on this project yet.</p>"}
-      ${registerTotals}`
+      `${data.status === "issued" ? "Issued records" : "Working data, not final"}. All records belong to ${projectLabel}.`,
+      `${registerRowsAll.length > 0 ? table(["Ref.", "Document", "Deliverable", "Rev", "State", "Page"], registerRowsAll.slice(c.from - 1, c.to), ["7%", "22%", "42%", "6%", "13%", "10%"]) : "<p>No ITP activities on this project yet.</p>"}
+      ${registerTotals}`,
+      true
     )
   );
 
-  // ── Part C — per-ITP inspection and test records ────────────────────────────────────────────
+  // ── Part C: per-ITP inspection and test records ────────────────────────────────────────────
   const itpPages = data.itps.map((itp, i) => {
     const rows = itp.activities.map((a) => {
       const intervention = a.interventions.length
         ? a.interventions
-            .map((iv) => `<div><b>${escapeHtml(iv.code)}</b> ${escapeHtml(iv.partyName)} — ${escapeHtml(iv.status.replace(/_/g, " "))}${iv.signedBy ? ` (${escapeHtml(iv.signedBy)}, ${fmtDate(iv.signedAt)})` : ""}</div>`)
+            .map((iv) => `<div><b>${escapeHtml(iv.code)}</b> ${escapeHtml(iv.partyName)}: ${iv.onBehalf ? "signed on behalf by JAGS" : escapeHtml(iv.status.replace(/_/g, " "))}${iv.signedBy ? ` (${escapeHtml(iv.signedBy)}, ${fmtDate(iv.signedAt)})` : ""}</div>`)
             .join("")
         : "<div>No intervention points</div>";
-      const criteria = a.criteria ? `<div>Criteria: ${escapeHtml(a.criteria)}</div>` : "";
-      const reference = a.reference ? `<div>Ref: ${escapeHtml(a.reference)}</div>` : "";
+      const criteria = a.criteria ? `<div><b>Criteria:</b> ${escapeHtml(a.criteria)}</div>` : "";
+      const reference = a.reference ? `<div class="muted">Ref: ${escapeHtml(a.reference)}</div>` : "";
       const evidence = a.recordNumber
-        ? `<div><b>${recordRef(a.recordNumber, a.reportUrl)}</b>${a.attempt ? ` (Attempt ${escapeHtml(a.attempt)})` : ""} — ${escapeHtml(a.result ?? "no result")}</div>${a.earlierFailedCount ? `<div>${a.earlierFailedCount} earlier failed attempt${a.earlierFailedCount === 1 ? "" : "s"} — see Appendix</div>` : ""}<div>${fmtDate(a.inspectionDate)}${a.inspector ? ` · ${escapeHtml(a.inspector)}` : ""}</div><div>${a.irnNumber ? `IRN ${escapeHtml(a.irnNumber)}` : "IRN not issued"}</div>`
+        ? `<div><b>${recordRef(a.recordNumber, a.reportUrl)}</b>${a.attempt ? ` (Attempt ${escapeHtml(a.attempt)})` : ""}</div><div>Result: ${escapeHtml(sentenceCase(a.result) || "none")}</div>${a.earlierFailedCount ? `<div>${a.earlierFailedCount} earlier failed attempt${a.earlierFailedCount === 1 ? "" : "s"}, see Appendix</div>` : ""}<div>${fmtDate(a.inspectionDate)}${a.inspector ? ` · ${escapeHtml(a.inspector)}` : ""}</div><div>${a.irnNumber ? `Release note ${escapeHtml(a.irnNumber)}` : "Release note not issued"}</div>`
         : "<div>No inspection record</div>";
-      return [`${escapeHtml(a.itemNumber)} ${escapeHtml(a.activity)}${reference}`, `${intervention}${criteria}`, `${evidence}<div>${stateBadge(a.state)}</div>`];
+      return [`<b>${escapeHtml(a.itemNumber)}</b> ${escapeHtml(a.activity)}${reference}`, `${intervention}${criteria}`, `${evidence}<div>${stateBadge(a.state)}</div>`];
     });
     return page(
       itpSectionIds[i],
-      "PART C  RECORDS",
+      "Part C: records",
       "Inspection and testing records",
       "Approved ITP activities are the source of expected evidence. Actual observations, results and releases are shown beside each activity.",
       `
-      <h3>Record header</h3>
-      <p class="header-line">${escapeHtml(itp.itpNumber)} Rev ${itp.revision} | ${escapeHtml(itp.title)} | Phase ${escapeHtml(itp.phase)} | Status ${escapeHtml(itp.status.replace(/_/g, " "))}${itp.standard ? ` | Standard ${escapeHtml(itp.standard)}` : ""}</p>
+      <table class="kv"><tbody>
+        <tr><th>ITP</th><td>${escapeHtml(itp.itpNumber)}, Rev ${itp.revision}</td></tr>
+        <tr><th>Title</th><td>${escapeHtml(itp.title)}</td></tr>
+        <tr><th>Phase</th><td>${escapeHtml(sentenceCase(itp.phase))}</td></tr>
+        <tr><th>Status</th><td>${escapeHtml(sentenceCase(itp.status))}</td></tr>
+        ${itp.standard ? `<tr><th>Standard</th><td>${escapeHtml(itp.standard)}</td></tr>` : ""}
+      </tbody></table>
       ${rows.length > 0 ? table(["ITP point", "Intervention and criteria", "Evidence or result"], rows, ["33%", "37%", "30%"]) : "<p>This ITP has no activities.</p>"}
-      <h3>Evidence to attach</h3>
-      <p>Approved ITP, inspection requests, hold/witness releases, measurements, test equipment calibration and release notices.</p>
-      <h3>Review and release check</h3>
-      <p>A missed hold point requires disposition. Record notification, attendance and any authorized waiver of an intervention separately.</p>
-      ${signLines(itp.preparedBy, null, itp.reviewedBy, itp.reviewedAt, itp.approvedBy ? `${itp.approvedBy} (${fmtDate(itp.approvedAt)})` : null)}`
+      ${sectionNotes("Approved ITP, inspection requests, hold and witness releases, measurements, test equipment calibration and release notes.", "A missed hold point requires disposition. Notification, attendance and any authorized waiver are recorded separately.")}
+      <h3>Approval of this ITP</h3>
+      ${signatureGrid([
+        { role: "Prepared by", name: itp.preparedBy, recorded: itp.preparedBy ? "Prepared electronically in QMP Inspect" : null },
+        { role: "Reviewed by", name: itp.reviewedBy, recorded: itp.reviewedBy ? "Reviewed electronically in QMP Inspect" : "Pending", tone: itp.reviewedBy ? "ok" : "warn", date: itp.reviewedAt },
+        { role: "Approved by", name: itp.approvedBy, recorded: itp.approvedBy ? "Approved electronically in QMP Inspect" : "Pending", tone: itp.approvedBy ? "ok" : "warn", date: itp.approvedAt },
+      ])}`
     );
   });
 
@@ -679,7 +690,7 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
     earlierAttempts.length > 0
       ? page(
           "attempts",
-          "APPENDIX",
+          "Appendix",
           "Earlier failed inspection attempts",
           "Failed attempts stay on record and filed in the Document Vault; the register above presents the final passing attempt of each activity.",
           table(
@@ -690,11 +701,12 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
               recordRef(e.recordNumber, e.reportUrl),
               fmtDate(e.inspectionDate),
               cell(e.inspector),
-              escapeHtml(e.result),
+              escapeHtml(sentenceCase(e.result)),
               e.supersededByRecordNumber ? escapeHtml(e.supersededByRecordNumber) : "Not yet passed",
             ]),
             ["24%", "8%", "17%", "11%", "14%", "8%", "18%"]
-          )
+          ),
+          true
         )
       : "";
 
@@ -711,12 +723,12 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
   ) =>
     page(
       id,
-      "PART C  RECORDS",
+      "Part C: records",
       title,
       intro,
-      `${tableHtml ?? (rows.length > 0 ? table(headers, rows) : `<p>${escapeHtml(emptyText)}</p>`)}
-      <h3>Evidence to attach</h3><p>${escapeHtml(evidence)}</p>
-      <h3>Review and release check</h3><p>${escapeHtml(check)}</p>`
+      `${tableHtml ?? (rows.length > 0 ? table(headers, rows) : `<p class="empty">${escapeHtml(emptyText)}</p>`)}
+      ${sectionNotes(evidence, check)}`,
+      true
     );
 
   const materials = registerPage(
@@ -731,7 +743,7 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
       cell(m.po),
       cell(m.certificate),
       escapeHtml(m.approval),
-      `${escapeHtml(m.receipt.replace(/_/g, " "))}${m.releasedAt ? `<br /><small>${fmtDmy(m.releasedAt)}</small>` : ""}`,
+      `${escapeHtml(sentenceCase(m.receipt))}${m.releasedAt ? `<br /><small>${fmtDmy(m.releasedAt)}</small>` : ""}`,
     ]),
     "No materials recorded in the project material register.",
     "MTC/MTR or material certificate, receiving inspection, heat/lot transfer record, PMI and substitutions.",
@@ -776,33 +788,37 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
     "Standalone inspections and FAT",
     "Factory acceptance tests, pre-shipment and other standalone inspections for this project, with their conclusion and clearance.",
     ["Assignment", "Type", "Equipment / serial", "Date", "Conclusion", "Clearance"],
-    (data.standalone ?? []).map((s) => [escapeHtml(s.number), escapeHtml(s.type), escapeHtml(s.equipment), fmtDmy(s.date), escapeHtml(s.conclusion), escapeHtml(s.clearance)]),
+    (data.standalone ?? []).map((s) => [escapeHtml(s.number), escapeHtml(sentenceCase(s.type)), escapeHtml(s.equipment), fmtDmy(s.date), escapeHtml(sentenceCase(s.conclusion)), escapeHtml(s.clearance)]),
     "No standalone inspections or FAT assignments on this project.",
     "Signed FAT / inspection report, measurements, photos and any clearance record.",
     "A conditional pass counts as complete only once clearance has been issued."
   );
 
   const ncrDetailLine = (n: DataBookPdfNcr): string => {
-    const part = (label: string, v: string | null | undefined) => `<strong>${label}:</strong> ${v && v.trim() ? escapeHtml(v) : "&mdash;"}`;
+    const lines: [string, string | null | undefined][] = [
+      ["Root cause", n.rootCause],
+      ["Corrective action", n.correctiveAction],
+      ["Preventive action", n.preventiveAction],
+      ["Verification", n.verificationNotes],
+      ["Closed by", n.closedByName],
+    ];
+    const filled = lines.filter(([, v]) => v && v.trim());
+    const files = n.evidenceCount ?? 0;
     return [
-      part("Root cause", n.rootCause),
-      part("Corrective", n.correctiveAction),
-      part("Preventive", n.preventiveAction),
-      part("Verification", n.verificationNotes),
-      part("Closed by", n.closedByName),
-      `<strong>Evidence:</strong> ${n.evidenceCount ?? 0} file${(n.evidenceCount ?? 0) === 1 ? "" : "s"}`,
-    ].join(" &middot; ");
+      ...(filled.length ? filled.map(([l, v]) => `<div><b>${l}:</b> ${escapeHtml(v as string)}</div>`) : ["<div>No close-out details recorded.</div>"]),
+      `<div><b>Evidence:</b> ${files} file${files === 1 ? "" : "s"}</div>`,
+    ].join("");
   };
   const ncrHeaders = ["NCR", "Description", "Severity", "Status", "Closed"];
-  const ncrTableHtml = `<table class="grid"><thead><tr>${ncrHeaders.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>${data.ncrs
+  const ncrTableHtml = `<table class="grid plain"><thead><tr>${ncrHeaders.map((h, i) => `<th style="width:${["20%", "44%", "13%", "11%", "12%"][i]}">${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>${data.ncrs
     .map(
       (n) =>
-        `<tr style="page-break-inside:avoid"><td>${escapeHtml(n.number)}</td><td>${escapeHtml(n.description)}</td><td>${escapeHtml(severityLabel(n.severity))}</td><td>${escapeHtml(n.status.replace(/_/g, " "))}</td><td>${fmtDate(n.closedAt)}</td></tr><tr style="page-break-inside:avoid"><td colspan="5" style="font-size:0.9em">${ncrDetailLine(n)}</td></tr>`
+        `<tr style="break-after:avoid"><td><b>${escapeHtml(n.number)}</b></td><td>${escapeHtml(n.description)}</td><td>${escapeHtml(severityLabel(n.severity))}</td><td>${escapeHtml(sentenceCase(n.status))}</td><td>${fmtDate(n.closedAt)}</td></tr><tr style="page-break-inside:avoid"><td colspan="5" class="detail">${ncrDetailLine(n)}</td></tr>`
     )
     .join("")}</tbody></table>`;
   const ncrs = registerPage(
     "ncrs",
-    "Nonconformance deviation and exceptions",
+    "Nonconformances, deviations and exceptions",
     "Every nonconformance raised on the project with its disposition. A book cannot be final while an NCR remains open.",
     ncrHeaders,
     [],
@@ -813,26 +829,28 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
   );
 
 
+  const punchHeaders = ["Priority", "Item", "Responsible", "Status", "Due", "Closed"];
+  const punchTableHtml = `<table class="grid plain"><thead><tr>${punchHeaders.map((h, i) => `<th style="width:${["9%", "41%", "20%", "8%", "11%", "11%"][i]}">${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>${data.punchItems
+    .map(
+      (p) =>
+        `<tr style="break-after:avoid"><td><b>${cell(p.priority)}</b></td><td>${escapeHtml(p.description)}</td><td>${cell(p.responsibleParty)}</td><td>${escapeHtml(sentenceCase(p.status))}</td><td>${fmtDate(p.dueDate)}</td><td>${fmtDate(p.closedAt)}</td></tr><tr><td colspan="6" class="detail">${[
+          p.source ? `<div><b>Source:</b> ${escapeHtml(sentenceCase(p.source))}</div>` : "",
+          p.location ? `<div><b>Location:</b> ${escapeHtml(p.location)}</div>` : "",
+          `<div><b>Closing evidence:</b> ${cell(p.closingEvidence)}</div>`,
+          `<div><b>Verification:</b> ${cell(p.verificationNotes)}${p.verifiedBy ? ` (${escapeHtml(p.verifiedBy)})` : ""}</div>`,
+        ].join("")}</td></tr>`
+    )
+    .join("")}</tbody></table>`;
   const punch = registerPage(
     "punch",
     "Mechanical completion and punch list",
     "Open punch-list items are completion exceptions; they must be verified closed or carried as listed conditions.",
-    ["Pri.", "Item", "Source", "Location", "Responsible", "Status", "Due", "Closed", "Closing evidence", "Verification (verifier)"],
-    data.punchItems.map((p) => [
-      cell(p.priority),
-      escapeHtml(p.description),
-      escapeHtml((p.source ?? "").replace(/_/g, " ")),
-      cell(p.location),
-      cell(p.responsibleParty),
-      escapeHtml(p.status),
-      fmtDate(p.dueDate),
-      fmtDate(p.closedAt),
-      cell(p.closingEvidence),
-      p.verificationNotes || p.verifiedBy ? `${escapeHtml(p.verificationNotes ?? "")}${p.verifiedBy ? ` <i>(${escapeHtml(p.verifiedBy)})</i>` : ""}` : cell(null),
-    ]),
+    punchHeaders,
+    [],
     "No punch-list items on this project.",
     "Resolver's closing evidence and the verifier's closure record for every item.",
-    `${data.openPunchItems} open item${data.openPunchItems === 1 ? "" : "s"} at generation; ${data.punchItems.filter((p) => p.status !== "closed").length} not yet verified closed.`
+    `${data.openPunchItems} open item${data.openPunchItems === 1 ? "" : "s"} at generation; ${data.punchItems.filter((p) => p.status !== "closed").length} not yet verified closed.`,
+    data.punchItems.length > 0 ? punchTableHtml : undefined
   );
 
   // ── Part D — release controls ───────────────────────────────────────────────────────────────
@@ -855,14 +873,17 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
       : "";
   const readiness = page(
     "readiness",
-    "PART D  RELEASE CONTROLS",
+    "Part D: release controls",
     "Readiness calculations and hard gates",
     "Completeness and readiness are shown together. A high percentage never hides an open exception.",
     `
-    <p><b>Overall completion ${data.overallPercentage}%</b> | Open punch-list items ${data.openPunchItems} | Book readiness <b>${data.isReady ? "READY FOR HANDOVER" : "NOT READY"}</b></p>
+    ${resultPanel(data.isReady ? "ok" : "bad", data.isReady ? "READY FOR HANDOVER" : "NOT READY", "Based on the categories below. A category with nothing to provide does not count against readiness.", [
+      ["Completion", `${data.overallPercentage}%`],
+      ["Open punch items", data.openPunchItems],
+    ])}
     ${table(
       ["Category", "Provided / Required", "Complete"],
-      data.categories.map((c) => [escapeHtml(c.label), `${c.ready} / ${c.total}`, `<b class="${c.percentage === 100 ? "okc" : c.percentage === 0 ? "badc" : "warnc"}">${c.percentage}%</b>`]),
+      data.categories.map((c) => [escapeHtml(c.label), `${c.ready} / ${c.total}`, c.total === 0 ? '<span class="muted">None required</span>' : `<span class="${c.percentage === 100 ? "ok" : c.percentage === 0 ? "bad" : "warn"}">${c.percentage}%</span>`]),
       ["60%", "22%", "18%"]
     )}
     <h3>Breakdown by service / discipline</h3>
@@ -885,61 +906,66 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
   );
 
   const openNcrCount = data.ncrs.filter((n) => n.status !== "closed" && n.severity !== "observation").length;
+  const openObservationCount = data.ncrs.filter((n) => n.status !== "closed" && n.severity === "observation").length;
+  const notAccepted = planned - accepted;
+  // The statement below must never read as made while the book is unissued or not ready.
+  const certificationNote =
+    data.status === "issued" ? "" : `<div class="alert">Not certified. This book has not been issued${data.isReady ? "" : " and is not ready"}; the statement below takes effect only when it is issued and signed.</div>`;
   const certRows: string[][] = [
-    ["Book", `${escapeHtml(data.bookNumber)} | ${escapeHtml(projectLabel)}`],
+    ["Book", `${escapeHtml(data.bookNumber)}, ${escapeHtml(projectLabel)}`],
     ["Applicable records", `${planned}`],
-    ["Accepted records", `${accepted} of ${planned} | ${pct(accepted, planned)}`],
+    ["Accepted records", `${accepted} of ${planned} (${pct(accepted, planned)})`],
     ["Unresolved deliverables", `${inReview} in review; ${rejected} rejected; ${missing} missing; ${draft} draft`],
-    ["Open exceptions", `${data.punchItems.filter((p) => p.status !== "closed").length} punch item${data.punchItems.filter((p) => p.status !== "closed").length === 1 ? "" : "s"} not verified closed; ${openNcrCount} open NCR${openNcrCount === 1 ? "" : "s"}`],
-    ["Final issue decision", data.isReady && data.status === "issued" ? "READY | Issued" : data.isReady ? "READY | Awaiting issue" : "NOT READY | Certificate unsigned"],
+    ["Open exceptions", `${data.punchItems.filter((p) => p.status !== "closed").length} punch item${data.punchItems.filter((p) => p.status !== "closed").length === 1 ? "" : "s"} not verified closed; ${openNcrCount} open NCR${openNcrCount === 1 ? "" : "s"}${openObservationCount ? `; ${openObservationCount} open observation${openObservationCount === 1 ? "" : "s"}` : ""}`],
+    ["Final issue decision", data.status === "issued" ? (data.isConditional ? "Issued conditionally, with the listed items open" : "Ready, issued") : data.isReady ? "Ready, awaiting issue" : "Not ready, certificate unsigned"],
   ];
   const certification = page(
     "certification",
-    "PART D  RELEASE CONTROLS",
+    "Part D: release controls",
     "Final completeness certification",
     "This certification is a form generated after rule checks and attested only by authorized reviewers against the same frozen issue.",
     `
-    ${table(["Certification field", "Outcome"], certRows, ["32%", "68%"])}
-    <h3>Certification wording for a complete issue</h3>
-    <p>We confirm that the records listed in the identified issue manifest have been checked against the approved requirements baseline; applicable requirements are satisfied by the accepted current evidence; required approvals are recorded; and no unresolved item prohibits this release. This statement applies only to the named scope and frozen issue.</p>
-    <p>If outstanding items are permitted by the contract, issue a separately titled Conditional Handover Record listing every condition.</p>
-    ${table(
-      ["Attestation", "Name and authority", "Signature and date"],
-      [
-        ["Compiled by", cell(data.compiledBy), data.compiledBy ? `${fmtDate(data.compiledAt)}` : "Unsigned"],
-        ["QA verified by", "&nbsp;", "Unsigned"],
-        data.status === "issued"
-          ? ["Release approved by", cell(data.issuedByName ?? data.overrideBy), `Issued ${fmtDate(data.issuedDate ?? data.compiledAt)}`]
-          : ["Release approved by", cell(data.overrideBy), "Unsigned"],
-        ["Client accepted (if required)", "&nbsp;", "Unsigned"],
-      ],
-      ["30%", "40%", "30%"],
-      "sig"
-    )}
-    <p class="small">The software supplies calculations and evidence links. Only an authorized person can make an attestation.</p>`
+    ${table(["Certification", "Outcome"], certRows, ["32%", "68%"])}
+    <h3>Certification statement</h3>
+    ${certificationNote}
+    <p>We confirm that the records listed in the identified issue manifest have been checked against the approved requirements baseline; applicable requirements are satisfied by the accepted current evidence; required approvals are recorded; and no unresolved item prohibits this release${data.isConditional ? ", apart from the open conditions listed in this book" : ""}.${notAccepted > 0 ? ` <b>Exception: ${notAccepted} of the ${planned} listed activities ${notAccepted === 1 ? "has" : "have"} no accepted inspection record in this issue and ${notAccepted === 1 ? "is" : "are"} not covered by this statement.</b>` : ""} This statement applies only to the named scope and frozen issue.</p>
+    <h3>Attestation</h3>
+    ${signatureGrid([
+      { role: "Compiled by", name: data.compiledBy, recorded: data.compiledBy && data.compiledAt ? "Compiled electronically in QMP Inspect" : null, date: data.compiledAt },
+      { role: "QA verified by", recorded: "No separate QA verification recorded; sign here if the contract requires one", tone: "muted" },
+      data.status === "issued"
+        ? { role: "Release approved by", name: data.issuedByName ?? data.overrideBy, recorded: data.issuedByName || data.overrideBy ? "Issued electronically in QMP Inspect" : null, date: data.issuedDate ?? data.compiledAt }
+        : { role: "Release approved by", recorded: "Pending issue", tone: "warn" },
+    ])}
+    <p class="small" style="margin-top:6px">The software supplies calculations and evidence links. Only an authorized person can make an attestation.</p>`
   );
 
   const acceptance = page(
     "acceptance",
-    "PART D  RELEASE CONTROLS",
+    "Part D: release controls",
     "Final acceptance and handover record",
     "Record the receiving party's decision for a defined scope and issue. Acceptance conditions and contract consequences must be explicit.",
     `
-    <h3>Record header</h3>
-    <p class="header-line">Book ${escapeHtml(data.bookNumber)} | ${escapeHtml(projectLabel)} | ${escapeHtml(issuePurpose(data))} issue ${bookRevLabel(data)}</p>
     ${table(
-      ["Acceptance field", "Entry"],
+      ["Handover", "Entry"],
       [
-        ["Scope", `${data.itps.length} ITP${data.itps.length === 1 ? "" : "s"}, ${planned} records, issue ${bookRevLabel(data)}`],
-        ["Decision", data.status === "issued" ? (data.isConditional ? "Issued as a Conditional handover — client acceptance of the conditions pending" : "Issued — see signed acceptance") : "Not requested — book not issued"],
+        ["Data book", `${escapeHtml(data.bookNumber)} ${bookRevLabel(data)}, ${escapeHtml(issuePurpose(data))} issue`],
+        ["Project", escapeHtml(projectLabel)],
+        ["Scope", `${data.itps.length} ITP${data.itps.length === 1 ? "" : "s"}, ${planned} records`],
+        ["Decision", data.status === "issued" ? (data.isConditional ? "Issued as a conditional handover; client acceptance of the conditions pending" : "Issued to the client for acceptance") : "Not requested; the book has not been issued"],
         ["Conditions", data.overrideReason ? escapeHtml(data.overrideReason) : "None recorded"],
-        ["Custody and effective date", "&nbsp;"],
         ["Handover certificate", data.handoverCertificate.ready > 0 ? "Issued" : "Not issued"],
-        ["Signatures", "Contractor authorized approval and client/operator acceptance evidence — unsigned in a draft"],
       ],
       ["30%", "70%"]
     )}
-    <p>${data.isReady ? "All gating categories complete." : "Decision: NOT READY — no acceptance signature is valid or supplied."} Conditional acceptance is not final complete status.</p>`
+    <p>${data.isConditional ? "Issued with the listed conditions open." : data.isReady ? "All gating categories complete." : "Not ready: no acceptance signature is valid or supplied."} Conditional acceptance is not final completion.</p>
+    <h3>Handover and acceptance</h3>
+    ${signatureGrid([
+      data.status === "issued"
+        ? { role: "Handed over by", organisation: "JAGS Assurance", name: data.issuedByName, recorded: "Issued electronically in QMP Inspect", date: data.issuedDate }
+        : { role: "Handed over by", organisation: "JAGS Assurance", recorded: "Pending issue", tone: "warn" },
+      { role: "Accepted for the client", organisation: data.organizationName, recorded: data.status === "issued" ? "See the handover certificate" : "Pending issue", tone: data.status === "issued" ? "muted" : "warn" },
+    ])}`
   );
 
   const manifestRows = allActivities.map(({ itp, a }, i) => [
@@ -948,132 +974,43 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
     `${escapeHtml(itp.itpNumber)} Rev ${itp.revision}`,
     a.attempt ? escapeHtml(a.attempt) : "&mdash;",
     stateBadge(a.state),
-    a.state === "Accepted" || a.state === "Accepted with comments" ? "Yes" : "Listed, not accepted",
+    a.state === "Accepted" || a.state === "Accepted with comments" ? "Yes" : "No",
     String(formPageOf(data.itps.indexOf(itp))),
   ]);
   const manifest = page(
     "manifest",
-    "PART D  RELEASE CONTROLS",
+    "Part D: release controls",
     "Issue manifest and transmittal",
     "Freeze each issued version with a manifest and transmittal. Pagination belongs to this export; it does not change a record's own identity.",
     `
-    <h3>Transmittal</h3>
     ${table(
-      ["Transmittal field", "Entry"],
+      ["Transmittal", "Entry"],
       [
         ["Issue reference", escapeHtml(data.bookNumber) + " " + bookRevLabel(data)],
         ["Issue purpose", escapeHtml(issuePurpose(data))],
         ["Issue date", issueDate],
-        ["Recipients", data.parties.map((p) => `${escapeHtml(p.name)} (${escapeHtml(p.partyType.replace(/_/g, " "))})`).join("; ") || "&mdash;"],
-        ["Volume and pages", "Volume 1 of 1"],
+        ["Recipients", data.parties.map((p) => `${escapeHtml(p.name)} (${escapeHtml(partyLabel(p.partyType))})`).join("; ") || "&mdash;"],
+        ["Volume", "1 of 1"],
         ["Superseded issue", data.bookRevision && data.bookRevision > 0 ? `${formatBookRevision(data.bookRevision - 1)} of this book` : "None"],
         ["Access and retention", "Project distribution; retained under the agreed project retention policy"],
       ],
       ["30%", "70%"]
     )}
     <h3>Manifest of records</h3>
-    ${manifestRows.length > 0 ? table(["Req", "Record", "ITP and revision", "Attempt", "State", "Counts as accepted", "Book page"], manifestRows, ["7%", "22%", "20%", "9%", "14%", "18%", "10%"]) : "<p>No records on this project.</p>"}
+    ${manifestRows.length > 0 ? table(["Ref.", "Record", "ITP and revision", "Attempt", "State", "Accepted", "Page"], manifestRows, ["7%", "22%", "20%", "9%", "14%", "18%", "10%"]) : "<p>No records on this project.</p>"}
     <ul>
       <li>Each inspection report is filed in the Document Vault as its own controlled original. This book is a viewing copy and does not alter or re-sign those originals.</li>
       <li>Failed earlier attempts stay filed and are listed in the appendix; the register shows the final attempt of each activity.</li>
-      <li>Release is blocked while any record is missing, rejected or unaccepted, or while an NCR or punch item is open, whatever the percentage shows.</li>
+      ${notAccepted > 0 ? `<li>${notAccepted} listed activit${notAccepted === 1 ? "y has" : "ies have"} no accepted record in this issue. ${notAccepted === 1 ? "It stays listed and is" : "They stay listed and are"} never counted as accepted.</li>` : ""}
     </ul>`
   );
 
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<title>${escapeHtml(data.bookNumber)}</title>
-<style>
-  @page { size: A4 portrait; margin: 15mm; }
-
-  :root {
-    --navy: ${safeHex(data.branding?.brandPrimaryColor) ?? "#173b53"};
-    --accent: ${safeHex(data.branding?.brandAccentColor) ?? "#173b53"};
-    --band: #f1f5f8;
-    --rule: #cfd8de;
-    --ink: #1c1c1e;
-    --success: #1f7a4d;
-    --warn: #a86b00;
-    --danger: #b3261e;
-  }
-
-  * { box-sizing: border-box; }
-
-  body {
-    margin: 0;
-    font-family: Calibri, "Segoe UI", Arial, Helvetica, sans-serif;
-    color: var(--ink);
-    background: #fff;
-    font-size: 10.5px;
-    line-height: 1.45;
-  }
-
-  ${data.status === "issued" ? "" : `body::before {
-    content: "${data.status === "compiled" ? "FOR REVIEW" : "DRAFT"}";
-    position: fixed; top: 42%; left: 0; right: 0; text-align: center;
-    font-size: 110px; font-weight: bold; letter-spacing: 8px;
-    color: rgba(23, 59, 83, 0.06); transform: rotate(-30deg); z-index: 0; pointer-events: none;
-  }`}
-
-  .page { break-before: page; position: relative; z-index: 1; }
-  .page:first-of-type { break-before: auto; }
-
-  .part { color: var(--navy); font-size: 8.5px; font-weight: bold; letter-spacing: 0.4px; text-transform: uppercase; margin-bottom: 4px; }
-  h1 { font-size: 24px; margin: 6px 0 10px 0; line-height: 1.15; }
-  h3 { font-size: 12px; margin: 16px 0 6px 0; }
-  .lead { font-size: 11px; margin: 0 0 12px 0; }
-  .small { font-size: 9px; color: #444; }
-  small { font-size: 8px; color: #666; }
-  .note { margin-top: 14px; font-weight: bold; }
-  .header-line { font-weight: bold; }
-  ul, ol { margin: 6px 0 10px 18px; padding: 0; }
-  li { margin-bottom: 3px; }
-
-  .cover-title { font-size: 34px; margin-top: 14px; }
-  .letterhead { display: flex; align-items: center; margin-bottom: 18px; }
-  .brand { display: flex; align-items: center; gap: 10px; }
-  .brand-mark {
-    width: 30px; height: 30px; border-radius: 50%; background: var(--navy); color: #fff;
-    font-weight: bold; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  }
-  .wordmark { font-size: 15px; font-weight: bold; color: var(--navy); letter-spacing: 0.5px; }
-  .wordmark small { display: block; font-size: 8px; font-weight: normal; letter-spacing: 1.5px; text-transform: uppercase; color: #666; }
-  .org-logo { max-height: 34px; max-width: 160px; object-fit: contain; }
-  .org-logo-co-branded { padding-left: 10px; border-left: 1px solid var(--rule); }
-  .powered-by { margin-top: 10px; font-size: 7px; color: #999; text-align: right; }
-
-  table.grid { width: 100%; border-collapse: collapse; font-size: 9.5px; margin: 6px 0 10px 0; }
-  table.grid th {
-    background: var(--navy); color: #fff; text-align: left; font-weight: bold; padding: 6px 8px;
-    border: 1px solid var(--navy); border-bottom: 3px solid var(--accent);
-  }
-  table.grid td { border: 1px solid var(--rule); padding: 5px 8px; vertical-align: top; }
-  table.grid tbody tr:nth-child(even) { background: var(--band); }
-  table.grid tr { break-inside: avoid; }
-  table.grid thead { display: table-header-group; }
-  table.grid td div + div { margin-top: 1px; }
-
-  .state { font-weight: bold; white-space: nowrap; }
-  .state.ok, .okc { color: var(--success); }
-  .state.warn, .warnc { color: var(--warn); }
-  .state.bad, .badc { color: var(--danger); }
-
-  .sign { margin-top: 12px; line-height: 1.8; break-inside: avoid; page-break-inside: avoid; }
-  h3 { break-after: avoid; page-break-after: avoid; }
-  table.grid.sig, section.cover table.grid, #control table.grid, #certification table.grid { break-inside: avoid; page-break-inside: avoid; }
-
-  ol.toc { list-style: none; margin: 8px 0; }
-  ol.toc li { padding: 6px 0; border-bottom: 1px dotted var(--rule); }
-  ol.toc a { color: var(--navy); text-decoration: none; display: flex; align-items: baseline; gap: 6px; }
-  ol.toc a i { flex: 1; border-bottom: 1px dotted #9aa8b2; transform: translateY(-3px); }
-  ol.toc a b { font-weight: normal; min-width: 18px; text-align: right; }
-  a.reclink { color: #6b1d2e; text-decoration: underline; }
-  .mk { position: absolute; font-family: "Courier New", monospace; font-variant-ligatures: none; font-size: 1px; line-height: 1px; color: #fff; }
-</style>
-</head>
-<body>
+  return documentHtml({
+    title: `${data.bookNumber} Project Data Book`,
+    branding: data.branding,
+    watermark: data.status === "issued" ? null : data.status === "compiled" ? "FOR REVIEW" : "DRAFT",
+    css: BOOK_CSS,
+    body: `
   ${cover}
   ${control}
   ${revision}
@@ -1094,13 +1031,36 @@ export function buildDataBookPdfHtml(data: DataBookPdfData, pageMap: Record<stri
   ${certification}
   ${acceptance}
   ${manifest}
-  ${attemptsAppendix}
-  <p class="small" style="text-align:right;margin-top:10px">Generated ${escapeHtml(generatedAtLabel)} &middot; Uncontrolled when printed</p>
-</body>
-</html>`;
+  ${attemptsAppendix}`,
+  });
 }
 
-/** Only a plain #rrggbb value is ever interpolated into the stylesheet. */
-function safeHex(value: string | null | undefined): string | null {
-  return value && /^#[0-9a-fA-F]{6}$/.test(value) ? value : null;
-}
+/** Only what a book needs on top of the shared design: section starts, the cover, contents and two-line entries. */
+const BOOK_CSS = `
+  .page { break-before: page; position: relative; }
+  .page:first-of-type { break-before: auto; }
+  /* Short sections share a sheet: one that fits is never split, one that does not starts on a new page. */
+  .page.follow { break-before: auto; break-inside: avoid; margin-top: 22px; }
+  .part { font-size: 8.5px; font-weight: bold; color: var(--muted); }
+  h1 { font-size: 17px; line-height: 1.25; margin: 2px 0 6px 0; padding-bottom: 5px; border-bottom: 1px solid var(--heading); color: var(--heading); break-after: avoid; }
+  .lead { margin-bottom: 10px; }
+  .empty { padding: 8px 10px; border: 1px solid var(--line); }
+  ul { margin: 6px 0 10px 16px; padding: 0; }
+  li { margin-bottom: 3px; }
+  table.grid td div + div { margin-top: 2px; }
+  table.grid.plain tbody tr:nth-child(even) { background: #fff; }
+  table.grid.plain td.detail { background: var(--tint); font-size: 9px; }
+  .cover-head { padding: 26px 0 22px 0; margin-bottom: 16px; text-align: center; border-bottom: 2px solid var(--accent); }
+  .cover-logos { display: flex; justify-content: center; align-items: center; gap: 36px; margin-bottom: 34px; }
+  .cover-logos img { max-height: 74px; max-width: 220px; object-fit: contain; }
+  .cover-client { font-size: 13px; font-weight: bold; }
+  h1.cover-title { font-size: 32px; margin: 8px 0; padding: 0; border: 0; }
+  .cover-project { font-size: 14px; }
+  .cover-issue { margin-top: 12px; font-size: 11px; color: var(--muted); }
+  .cover .note, .cover p.note { font-weight: bold; }
+  ol.toc { list-style: none; margin: 0 0 10px 0; padding: 0; }
+  ol.toc a { display: flex; align-items: baseline; gap: 6px; padding: 5px 0; color: var(--ink); text-decoration: none; }
+  ol.toc a i { flex: 1; border-bottom: 1px dotted #9d958d; transform: translateY(-3px); }
+  ol.toc a b { min-width: 18px; text-align: right; }
+  .mk { position: absolute; font-family: "Courier New", monospace; font-variant-ligatures: none; font-size: 1px; line-height: 1px; color: #fff; }
+`;

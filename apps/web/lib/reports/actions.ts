@@ -36,6 +36,7 @@ import { aggregateReportSummaryData } from "@/lib/reports/report-summary";
 import { recordAuditEvent } from "@/lib/audit/log";
 import { describeAuditFilters, parseAuditExportFilters } from "@/lib/audit/export";
 import { canRunStandaloneAssignment } from "@/lib/standalone/actions";
+import { downloadFileName } from "./download-name";
 
 /** Signed URL lifetime for generated PDFs (seconds): short, regenerated on every status poll / page load (E-11). */
 const PDF_URL_TTL_SECONDS = 600;
@@ -230,9 +231,9 @@ export async function listWeeklyReportPacks(organizationId: string): Promise<Wee
       const xlsxPath = xlsxPathFromPdfPath(job.result_storage_path);
       const [{ data: pdfSigned }, { data: pdfDownloadSigned }, { data: xlsxSigned }, { data: xlsxDownloadSigned }] = await Promise.all([
         supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(job.result_storage_path, 3600),
-        supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(job.result_storage_path, PDF_URL_TTL_SECONDS, { download: true }),
+        supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(job.result_storage_path, PDF_URL_TTL_SECONDS, { download: downloadFileName(job.result_storage_path) }),
         supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(xlsxPath, 3600),
-        supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(xlsxPath, PDF_URL_TTL_SECONDS, { download: true }),
+        supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(xlsxPath, PDF_URL_TTL_SECONDS, { download: downloadFileName(xlsxPath) }),
       ]);
       pdfUrl = pdfSigned?.signedUrl ?? null;
       pdfDownloadUrl = pdfDownloadSigned?.signedUrl ?? null;
@@ -328,7 +329,7 @@ export interface ItpPdfStatus {
   completedAt: string | null;
   /** Opens inline in a new tab (no Content-Disposition override) — the "View" option. */
   pdfUrl: string | null;
-  /** Same file, signed with { download: true } so Supabase sets Content-Disposition: attachment —
+  /** Same file, signed with { download: <file name> } so Supabase sets Content-Disposition: attachment —
    *  the "Download" option. A plain <a download> attribute doesn't reliably force a save-as dialog
    *  for a cross-origin URL like a Supabase signed URL (browsers ignore it off-origin), so the real
    *  distinction has to come from the response header, not the anchor tag. */
@@ -367,7 +368,7 @@ export async function getLatestItpPdf(itpId: string): Promise<ItpPdfStatus | nul
   if (latest.status === "completed" && latest.result_storage_path) {
     const [{ data: viewSigned }, { data: downloadSigned }] = await Promise.all([
       supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS),
-      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: true }),
+      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: downloadFileName(latest.result_storage_path) }),
     ]);
     pdfUrl = viewSigned?.signedUrl ?? null;
     downloadUrl = downloadSigned?.signedUrl ?? null;
@@ -476,7 +477,7 @@ export async function getLatestInspectionReportPdf(inspectionRecordId: string): 
   if (latest.status === "completed" && latest.result_storage_path) {
     const [{ data: viewSigned }, { data: downloadSigned }] = await Promise.all([
       supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS),
-      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: true }),
+      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: downloadFileName(latest.result_storage_path) }),
     ]);
     pdfUrl = viewSigned?.signedUrl ?? null;
     downloadUrl = downloadSigned?.signedUrl ?? null;
@@ -579,7 +580,7 @@ export async function getLatestFatReportPdf(assignmentId: string): Promise<FatRe
   if (latest.status === "completed" && latest.result_storage_path) {
     const [{ data: viewSigned }, { data: downloadSigned }] = await Promise.all([
       supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS),
-      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: true }),
+      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: downloadFileName(latest.result_storage_path) }),
     ]);
     pdfUrl = viewSigned?.signedUrl ?? null;
     downloadUrl = downloadSigned?.signedUrl ?? null;
@@ -670,7 +671,7 @@ export async function getLatestNcrPdf(ncrId: string): Promise<NcrPdfStatus | nul
   if (latest.status === "completed" && latest.result_storage_path) {
     const [{ data: viewSigned }, { data: downloadSigned }] = await Promise.all([
       supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS),
-      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: true }),
+      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: downloadFileName(latest.result_storage_path) }),
     ]);
     pdfUrl = viewSigned?.signedUrl ?? null;
     downloadUrl = downloadSigned?.signedUrl ?? null;
@@ -763,7 +764,7 @@ export async function getLatestIrnPdf(irnId: string): Promise<IrnPdfStatus | nul
   if (latest.status === "completed" && latest.result_storage_path) {
     const [{ data: viewSigned }, { data: downloadSigned }] = await Promise.all([
       supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS),
-      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: true }),
+      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: downloadFileName(latest.result_storage_path) }),
     ]);
     pdfUrl = viewSigned?.signedUrl ?? null;
     downloadUrl = downloadSigned?.signedUrl ?? null;
@@ -892,7 +893,7 @@ export async function getLatestDataBookPdf(dataBookId: string): Promise<DataBook
   if (latest.status === "completed" && latest.result_storage_path) {
     const [{ data: viewSigned }, { data: downloadSigned }] = await Promise.all([
       supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS),
-      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: true }),
+      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: downloadFileName(latest.result_storage_path) }),
     ]);
     pdfUrl = viewSigned?.signedUrl ?? null;
     downloadUrl = downloadSigned?.signedUrl ?? null;
@@ -1001,7 +1002,7 @@ export async function getLatestNcrCloseoutCertificate(ncrId: string, closedAt?: 
   if (latest.status === "completed" && latest.result_storage_path) {
     const [{ data: viewSigned }, { data: downloadSigned }] = await Promise.all([
       supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS),
-      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: true }),
+      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: downloadFileName(latest.result_storage_path) }),
     ]);
     pdfUrl = viewSigned?.signedUrl ?? null;
     downloadUrl = downloadSigned?.signedUrl ?? null;
@@ -1405,9 +1406,9 @@ export async function listMonthlyReportPacks(organizationId: string): Promise<Re
       const xlsxPath = xlsxPathFromPdfPath(job.result_storage_path);
       const [{ data: pdfSigned }, { data: pdfDownloadSigned }, { data: xlsxSigned }, { data: xlsxDownloadSigned }] = await Promise.all([
         supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(job.result_storage_path, 3600),
-        supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(job.result_storage_path, PDF_URL_TTL_SECONDS, { download: true }),
+        supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(job.result_storage_path, PDF_URL_TTL_SECONDS, { download: downloadFileName(job.result_storage_path) }),
         supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(xlsxPath, 3600),
-        supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(xlsxPath, PDF_URL_TTL_SECONDS, { download: true }),
+        supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(xlsxPath, PDF_URL_TTL_SECONDS, { download: downloadFileName(xlsxPath) }),
       ]);
       pdfUrl = pdfSigned?.signedUrl ?? null;
       pdfDownloadUrl = pdfDownloadSigned?.signedUrl ?? null;
@@ -1697,7 +1698,7 @@ export async function getLatestPortfolioSummaryPdf(): Promise<PortfolioSummaryPd
   if (latest.status === "completed" && latest.result_storage_path) {
     const [{ data: viewSigned }, { data: downloadSigned }] = await Promise.all([
       supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS),
-      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: true }),
+      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: downloadFileName(latest.result_storage_path) }),
     ]);
     pdfUrl = viewSigned?.signedUrl ?? null;
     downloadUrl = downloadSigned?.signedUrl ?? null;
@@ -1808,7 +1809,7 @@ export async function getLatestAuditTrailPdf(projectId: string): Promise<AuditTr
   if (latest.status === "completed" && latest.result_storage_path) {
     const [{ data: viewSigned }, { data: downloadSigned }] = await Promise.all([
       supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS),
-      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: true }),
+      supabase.storage.from(GENERATED_DOCUMENTS_BUCKET).createSignedUrl(latest.result_storage_path, PDF_URL_TTL_SECONDS, { download: downloadFileName(latest.result_storage_path) }),
     ]);
     pdfUrl = viewSigned?.signedUrl ?? null;
     downloadUrl = downloadSigned?.signedUrl ?? null;

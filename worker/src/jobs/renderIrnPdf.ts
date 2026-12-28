@@ -1,16 +1,15 @@
 import { resolveInspectionFilingContext } from "./vaultFilingContext";
-import { getSharedBrowser } from "../browserPool";
-import { withBidi } from "./bidi";
 import { supabase } from "../supabase";
-import { buildIrnPdfHtml, type IrnPdfData } from "./irnTemplate";
-import type { IrnApproval } from "./irnTemplate";
+import { irnIdentity, buildIrnPdfHtml, type IrnPdfData } from "./irnTemplate";
 import type { RenderIrnPdfPayload } from "./types";
 import { uploadGeneratedFile, buildGeneratedPath, resolveNextRevision, assertIrnFileable } from "./vaultAutoFile";
 import { canFileApproved, findFiledByHash, hashTag, sourceHash, uploadAndFile } from "./generatedDocument";
 import { buildVerifyUrl, qrDataUri } from "./verification";
 import { getOrgBranding } from "./orgBranding";
-import { recordRenderedPdfHash, sealFooterSpan } from "./integritySeal";
-import { setHtmlContentAndSettle } from "./renderHtml";
+import { recordRenderedPdfHash } from "./integritySeal";
+import { DOCUMENT_DESIGN_VERSION } from "./documentDesign";
+import { loadPartySignatureCards } from "./signatureCards";
+import { printDocument } from "./printDocument";
 
 const GENERATED_DOCUMENTS_BUCKET = "generated-documents";
 
@@ -96,49 +95,7 @@ export async function renderIrnPdf(payload: RenderIrnPdfPayload): Promise<{ resu
       }>(),
   ]);
 
-  const PARTY_BOXES: { type: string; label: string }[] = [
-    { type: "client", label: "CLIENT REPRESENTATIVE" },
-    { type: "main_contractor", label: "MAIN CONTRACTOR" },
-    { type: "subcontractor", label: "SUBCONTRACTOR" },
-    { type: "tpi_lab", label: "TPI / LAB" },
-  ];
-  const { data: partyRowsRaw } = await supabase
-    .from("project_parties")
-    .select("id, name, party_type")
-    .eq("project_id", record.project_id)
-    .returns<{ id: string; name: string; party_type: string }[]>();
-  const partyRows = partyRowsRaw ?? [];
-  let signoffRows: { project_party_id: string; signed_off_at: string | null; signed_off_by: string | null }[] = [];
-  if (record.itp_item_id) {
-    const { data } = await supabase
-      .from("activity_signoff_progress" as never)
-      .select("project_party_id, signed_off_at, signed_off_by")
-      .eq("itp_item_id", record.itp_item_id)
-      .order("signed_off_at", { ascending: false })
-      .returns<{ project_party_id: string; signed_off_at: string | null; signed_off_by: string | null }[]>();
-    signoffRows = (data ?? []).filter((r) => r.signed_off_at);
-  }
-  const signerIds = [...new Set(signoffRows.map((r) => r.signed_off_by).filter((x): x is string => Boolean(x)))];
-  const signerNames = new Map<string, string>();
-  if (signerIds.length) {
-    const { data: us } = await supabase.from("users").select("id, full_name").in("id", signerIds).returns<{ id: string; full_name: string }[]>();
-    for (const u of us ?? []) signerNames.set(u.id, u.full_name);
-  }
-  const approvals: IrnApproval[] = [];
-  for (const box of PARTY_BOXES) {
-    const parties = partyRows.filter((p) => p.party_type === box.type);
-    if (parties.length === 0) continue;
-    const ids = new Set(parties.map((p) => p.id));
-    // signoffRows are ordered latest first, so find() picks the most recent sign-off deterministically.
-    const so = signoffRows.find((r) => ids.has(r.project_party_id));
-    approvals.push({
-      label: box.label,
-      organisation: parties.map((p) => p.name).join(", "),
-      signerName: so?.signed_off_by ? signerNames.get(so.signed_off_by) ?? null : null,
-      signatureDataUri: null,
-      date: so?.signed_off_at ? so.signed_off_at.slice(0, 10) : null,
-    });
-  }
+  const approvals = await loadPartySignatureCards(supabase, record.project_id, record.itp_item_id);
 
   const validSig = (s: string | null): string | null =>
     s && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : null;
@@ -173,7 +130,7 @@ export async function renderIrnPdf(payload: RenderIrnPdfPayload): Promise<{ resu
   // Same source content as an already-filed copy: return that file instead of minting an identical new
   // controlled revision on every click (live IRNs only).
   const fingerprint = sourceHash({ ...templateData, generatedAt: null, revision: null });
-  const tag = hashTag(fingerprint);
+  const tag = hashTag(sourceHash({ fingerprint, design: DOCUMENT_DESIGN_VERSION }));
   if (!isVoidCopy) {
     const existing = await findFiledByHash(supabase, record.project_id, "certificates", irn.irn_number, tag);
     if (existing) return { resultStoragePath: existing };
@@ -185,31 +142,7 @@ export async function renderIrnPdf(payload: RenderIrnPdfPayload): Promise<{ resu
 
   const html = buildIrnPdfHtml(templateData);
 
-  const browser = await getSharedBrowser();
-  const page = await browser.newPage();
-  let pdfBuffer: Buffer;
-  try {
-    await setHtmlContentAndSettle(page, withBidi(html));
-    pdfBuffer = Buffer.from(
-      await page.pdf({
-        format: "A4",
-        landscape: false,
-        printBackground: true,
-        preferCSSPageSize: true,
-        margin: { top: "12mm", right: "15mm", bottom: "18mm", left: "15mm" },
-        displayHeaderFooter: true,
-        headerTemplate: "<div></div>",
-        footerTemplate: `
-          <div style="width:100%;font-size:7.5px;color:#666;padding:0 15mm;display:flex;justify-content:space-between;font-family:Arial,Helvetica,sans-serif;">
-            <span>Generated by QMP Inspect — JAGS Assurance</span>
-            ${sealFooterSpan(fingerprint)}
-            <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>
-          </div>`,
-      })
-    );
-  } finally {
-    await page.close();
-  }
+  const pdfBuffer = await printDocument(html, irnIdentity(templateData, fingerprint));
 
   const storagePath = buildGeneratedPath(`irns/${irn.id}`, isVoidCopy ? `${irn.irn_number}-VOID` : irn.irn_number, revision, Date.now(), tag);
 

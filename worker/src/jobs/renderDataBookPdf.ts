@@ -1,11 +1,8 @@
 import { strictPercentage, isCategoryComplete } from "../readinessMath";
-import { getSharedBrowser } from "../browserPool";
-import { withBidi } from "./bidi";
 import { supabase } from "../supabase";
 import {
   buildDataBookPdfHtml,
-  dataBookIssueLabel,
-  bookRevLabel,
+  dataBookIdentity,
   type DataBookPdfActivity,
   type DataBookPdfCategory,
   type DataBookPdfData,
@@ -18,13 +15,12 @@ import { getOrgBranding } from "./orgBranding";
 import { autoFileVaultDocument, uploadGeneratedFile, buildGeneratedPath, shouldFileDataBook } from "./vaultAutoFile";
 import { createHash } from "node:crypto";
 import { removeGeneratedFile, sourceHash } from "./generatedDocument";
-import { sealFooterSpan } from "./integritySeal";
 import { PermanentJobError } from "./jobAbort";
 import { vaultDocumentUrl } from "./linkedDocuments";
 import { decideIssuedRender, describeReprintCheck, mayRecordCertifiedHash } from "./dataBookFreeze";
-import { assertBookWithinLimits, escapeHtml, stripGeneratedPrefix, fetchAllIn, fetchAllPages, fetchCountedRegisterRows, normaliseOverrideItems, registerAsOf } from "./dataBookHelpers";
+import { assertBookWithinLimits, stripGeneratedPrefix, fetchAllIn, fetchAllPages, fetchCountedRegisterRows, normaliseOverrideItems, registerAsOf } from "./dataBookHelpers";
 import { calibrationLabel, calibrationStatus, personnelStatus, qualificationLabel, welderStatus } from "./registerStatus";
-import { setHtmlContentAndSettle } from "./renderHtml";
+import { printDocument } from "./printDocument";
 import { attemptLetterFor, selectFinalAndEarlierAttempts } from "./vaultFiling";
 
 const GENERATED_DOCUMENTS_BUCKET = "generated-documents";
@@ -660,9 +656,10 @@ async function gatherDataBookContent(projectId: string, asOf: Date, extraUserIds
   records.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
 
   const partyIds = [...new Set(signoffs.map((s) => s.project_party_id))];
-  const parties = await fetchAllIn<{ id: string; name: string }>("project_parties", partyIds, (ids, f, t) =>
-    supabase.from("project_parties").select("id, name").in("id", ids).order("id").range(f, t).returns<{ id: string; name: string }[]>()
+  const parties = await fetchAllIn<{ id: string; name: string; party_type: string }>("project_parties", partyIds, (ids, f, t) =>
+    supabase.from("project_parties").select("id, name, party_type").in("id", ids).order("id").range(f, t).returns<{ id: string; name: string; party_type: string }[]>()
   );
+  const partyType = new Map(parties.map((p) => [p.id, p.party_type]));
   const partyName = new Map(parties.map((p) => [p.id, p.name]));
   const projectPartyRows = await fetchAllPages<{ id: string; name: string; party_type: string }>("project_parties (project)", (f, t) =>
     supabase
@@ -683,9 +680,10 @@ async function gatherDataBookContent(projectId: string, asOf: Date, extraUserIds
   for (const p of punchRows) if (p.closed_by) userIds.add(p.closed_by);
   for (const r of records) if (r.inspector_id) userIds.add(r.inspector_id);
   for (const id of extraUserIds) userIds.add(id);
-  const users = await fetchAllIn<{ id: string; full_name: string }>("users", [...userIds], (ids, f, t) =>
-    supabase.from("users").select("id, full_name").in("id", ids).order("id").range(f, t).returns<{ id: string; full_name: string }[]>()
+  const users = await fetchAllIn<{ id: string; full_name: string; is_jags_staff: boolean }>("users", [...userIds], (ids, f, t) =>
+    supabase.from("users").select("id, full_name, is_jags_staff").in("id", ids).order("id").range(f, t).returns<{ id: string; full_name: string; is_jags_staff: boolean }[]>()
   );
+  const staffIds = new Set(users.filter((u) => u.is_jags_staff).map((u) => u.id));
   const nameById = new Map(users.map((u) => [u.id, u.full_name]));
   const name = (id: string | null) => (id ? (nameById.get(id) ?? null) : null);
 
@@ -796,6 +794,7 @@ async function gatherDataBookContent(projectId: string, asOf: Date, extraUserIds
             status: s.status,
             signedBy: name(s.signed_off_by),
             signedAt: s.signed_off_at,
+            onBehalf: s.status === "signed_off" && !!s.signed_off_by && staffIds.has(s.signed_off_by) && partyType.get(s.project_party_id) !== "jags",
           })),
         recordNumber: rec?.record_number ?? null,
         result: rec?.overall_result ?? null,
@@ -820,7 +819,7 @@ async function gatherDataBookContent(projectId: string, asOf: Date, extraUserIds
       reviewedAt: itp.reviewed_at,
       approvedBy: name(itp.approved_by),
       approvedAt: itp.approved_at,
-      acceptedBy: name(itp.client_accepted_by),
+      acceptedBy: itp.client_accepted_by && staffIds.has(itp.client_accepted_by) ? `${name(itp.client_accepted_by) ?? "JAGS staff"} (JAGS, on behalf of the client)` : name(itp.client_accepted_by),
       acceptedAt: itp.client_accepted_at,
       activities,
     };
@@ -910,37 +909,6 @@ async function gatherDataBookContent(projectId: string, asOf: Date, extraUserIds
  * on the job row. Mirrors renderNcrPdf.ts's structure exactly, for Data Book data instead of NCR
  * data.
  */
-/** Prints the book. Shared by both passes so the page count of pass 1 matches the final PDF. */
-async function printBookPdf(html: string, footerLabel: string, bookNumber: string, revisionLabel: string, contentHash: string): Promise<Buffer> {
-  const browser = await getSharedBrowser();
-  const page = await browser.newPage();
-  try {
-    await setHtmlContentAndSettle(page, withBidi(html));
-    return Buffer.from(
-      await page.pdf({
-        format: "A4",
-        landscape: false,
-        printBackground: true,
-        preferCSSPageSize: true,
-        margin: { top: "20mm", right: "15mm", bottom: "20mm", left: "15mm" },
-        displayHeaderFooter: true,
-        headerTemplate: `
-          <div style="width:100%;font-size:8px;color:#444;padding:0 15mm;display:flex;gap:60px;font-family:Calibri,Arial,Helvetica,sans-serif;">
-            <span>JAGS ASSURANCE</span><span>DATA BOOK</span>
-          </div>`,
-        footerTemplate: `
-          <div style="width:100%;font-size:7.5px;color:#444;padding:0 15mm;display:flex;justify-content:flex-end;gap:14px;font-family:Calibri,Arial,Helvetica,sans-serif;">
-            <span>${escapeHtml(bookNumber)} | ${escapeHtml(revisionLabel)} | ${escapeHtml(footerLabel)}</span>
-            ${sealFooterSpan(contentHash)}
-            <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>
-          </div>`,
-      })
-    );
-  } finally {
-    await page.close();
-  }
-}
-
 /** Reads a printed PDF back and returns the physical page each section starts on, using the
  *  invisible "§id§" markers the template puts at the top of every section, plus the page count. */
 async function sectionPageMap(pdf: Buffer): Promise<{ map: Record<string, number>; pages: number }> {
@@ -1013,11 +981,9 @@ export async function renderDataBookPdf(
   const reprint = action === "reprint";
 
   const { dataBook, data } = await buildDataBookHtml(payload.data_book_id, { reprint });
-  const footerLabel = dataBookIssueLabel(dataBook.status, !!data.isConditional, reprint);
-  const revLabel = bookRevLabel(data);
   // Content seal for the footer: hash of the source data (a PDF cannot print its own bytes hash; that one is stored on the certificate).
   const contentHash = sourceHash({ ...data, generatedAt: null });
-  const print = (map: Record<string, number>) => printBookPdf(buildDataBookPdfHtml(data, map), footerLabel, dataBook.book_number, revLabel, contentHash);
+  const print = (map: Record<string, number>) => printDocument(buildDataBookPdfHtml(data, map), dataBookIdentity(data, contentHash));
 
   // Pass 1 prints without page numbers to learn where each section lands; pass 2 prints the contents
   // page and the register's "Form page" column with those real numbers. The placeholders occupy the

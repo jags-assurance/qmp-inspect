@@ -1,16 +1,14 @@
 import { fileOrgPackInProjectVaults, fileProjectPackInProjectVault, uploadGeneratedFile, buildGeneratedDirPath } from "./vaultAutoFile";
 import { runProjectPacks, describeProjectPackOutcome, PROJECT_PACK_BUDGET_MS } from "./projectPackFanout";
 import { resolveProjectScope, packBasePath, packDocumentReference } from "./reportScope";
-import { withBidi } from "./bidi";
 import { getOrgBranding } from "./orgBranding";
-import { getSharedBrowser } from "../browserPool";
 import ExcelJS from "exceljs";
 import { supabase } from "../supabase";
-import { buildWeeklyReportHtml, type WeeklyReportTemplateData } from "./weeklyReportTemplate";
+import { weeklyReportIdentity, buildWeeklyReportHtml, type WeeklyReportTemplateData } from "./weeklyReportTemplate";
 import { aggregateReportPackData } from "./reportPackAggregation";
 import { stampUncontrolledCopyBanner } from "./xlsxUncontrolledCopy";
 import type { GenerateWeeklyReportPackPayload } from "./types";
-import { setHtmlContentAndSettle } from "./renderHtml";
+import { printDocument } from "./printDocument";
 
 const GENERATED_DOCUMENTS_BUCKET = "generated-documents";
 
@@ -159,23 +157,7 @@ async function buildAndFileWeeklyPack(
   const html = buildWeeklyReportHtml(templateData);
   const xlsxBuffer = await buildXlsx(templateData);
 
-  const browser = await getSharedBrowser();
-  const page = await browser.newPage();
-  let pdfBuffer: Buffer;
-  try {
-    await setHtmlContentAndSettle(page, withBidi(html));
-    pdfBuffer = Buffer.from(
-      await page.pdf({
-        format: "A4",
-        landscape: false,
-        printBackground: true,
-        preferCSSPageSize: true,
-        margin: { top: "15mm", right: "15mm", bottom: "15mm", left: "15mm" },
-      })
-    );
-  } finally {
-    await page.close();
-  }
+  const pdfBuffer = await printDocument(html, weeklyReportIdentity(templateData));
 
   const basePath = packBasePath("weekly-reports", organizationId, weekStart, projectId);
   // Unique directory per generation; the file names stay fixed because the web app derives the

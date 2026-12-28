@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildInspectionReportHtml, type InspectionReportData } from "../src/jobs/inspectionReportTemplate";
+import { buildInspectionReportHtml, inspectionReportIdentity, type InspectionReportData } from "../src/jobs/inspectionReportTemplate";
 
 const data: InspectionReportData = {
   recordNumber: "INS-001",
@@ -20,10 +20,10 @@ const data: InspectionReportData = {
 };
 
 describe("inspection report date", () => {
-  it("prints the inspection date exactly once (Document Control ISSUE DATE)", () => {
+  it("prints the inspection date exactly once, in the title block", () => {
     const html = buildInspectionReportHtml(data);
-    expect(html.split("2026-09-17").length - 1).toBe(1);
-    expect(html).toContain("<dt>ISSUE DATE</dt><dd>2026-09-17</dd>");
+    expect(inspectionReportIdentity(data)).toMatchObject({ dateLabel: "Inspected", date: "17 Sep 2026", docNo: "INS-001" });
+    expect(html).not.toMatch(/2026-09-17|17 Sep 2026/);
     expect(html).not.toContain("<th>Inspection date</th>");
   });
   it("still has one details table with the other rows", () => {

@@ -9,7 +9,7 @@ import {
   registerAsOf,
   stripGeneratedPrefix,
 } from "../src/jobs/dataBookHelpers";
-import { bookRevLabel, dataBookIssueLabel } from "../src/jobs/dataBookTemplate";
+import { bookRevLabel, dataBookIdentity, type DataBookPdfData } from "../src/jobs/dataBookTemplate";
 import { calibrationStatus } from "../src/jobs/registerStatus";
 
 describe("fetchAllPages", () => {
@@ -54,11 +54,12 @@ describe("revision label and issue wording", () => {
     expect(bookRevLabel({})).toBe("Rev 0");
   });
   it("labels by status and conditional flag", () => {
-    expect(dataBookIssueLabel("issued", false)).toBe("FINAL");
-    expect(dataBookIssueLabel("issued", true)).toBe("FINAL — CONDITIONAL HANDOVER");
-    expect(dataBookIssueLabel("issued", false, true)).toBe("FINAL — REPRINT");
-    expect(dataBookIssueLabel("compiled")).toMatch(/REVIEW/);
-    expect(dataBookIssueLabel("draft")).toMatch(/DRAFT/);
+    const status = (book: Partial<DataBookPdfData>) => dataBookIdentity({ generatedAt: new Date("2026-12-27T00:00:00Z"), ...book } as DataBookPdfData).status;
+    expect(status({ status: "issued" })).toBe("Final");
+    expect(status({ status: "issued", isConditional: true })).toBe("Final, conditional");
+    expect(status({ status: "issued", reprint: true })).toBe("Final (reprint)");
+    expect(status({ status: "compiled" })).toBe("For review, not issued");
+    expect(status({ status: "draft" })).toBe("Draft, not issued");
   });
 });
 

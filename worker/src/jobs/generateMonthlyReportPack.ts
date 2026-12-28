@@ -1,16 +1,14 @@
 import { fileOrgPackInProjectVaults, fileProjectPackInProjectVault, uploadGeneratedFile, buildGeneratedDirPath } from "./vaultAutoFile";
 import { runProjectPacks, describeProjectPackOutcome, PROJECT_PACK_BUDGET_MS } from "./projectPackFanout";
 import { resolveProjectScope, packBasePath, packDocumentReference } from "./reportScope";
-import { withBidi } from "./bidi";
 import { getOrgBranding } from "./orgBranding";
-import { getSharedBrowser } from "../browserPool";
 import ExcelJS from "exceljs";
 import { supabase } from "../supabase";
-import { buildMonthlyReportHtml, type MonthlyReportTemplateData } from "./monthlyReportTemplate";
+import { monthlyReportIdentity, buildMonthlyReportHtml, type MonthlyReportTemplateData } from "./monthlyReportTemplate";
 import { aggregateReportPackData } from "./reportPackAggregation";
 import { stampUncontrolledCopyBanner } from "./xlsxUncontrolledCopy";
 import type { GenerateMonthlyReportPackPayload } from "./types";
-import { setHtmlContentAndSettle } from "./renderHtml";
+import { printDocument } from "./printDocument";
 
 const GENERATED_DOCUMENTS_BUCKET = "generated-documents";
 
@@ -146,25 +144,7 @@ async function buildAndFileMonthlyPack(
   const html = buildMonthlyReportHtml(templateData);
   const xlsxBuffer = await buildXlsx(templateData);
 
-  const browser = await getSharedBrowser();
-  const page = await browser.newPage();
-  let pdfBuffer: Buffer;
-  try {
-    await setHtmlContentAndSettle(page, withBidi(html));
-    // Chrome doesn't reliably honor this template's `@page { margin: 15mm }` on its own — must pass
-    // it explicitly so it matches the letterhead's -15mm full-bleed trick. See renderItpPdf.ts.
-    pdfBuffer = Buffer.from(
-      await page.pdf({
-        format: "A4",
-        landscape: false,
-        printBackground: true,
-        preferCSSPageSize: true,
-        margin: { top: "15mm", right: "15mm", bottom: "15mm", left: "15mm" },
-      })
-    );
-  } finally {
-    await page.close();
-  }
+  const pdfBuffer = await printDocument(html, monthlyReportIdentity(templateData));
 
   const monthTag = String(month).padStart(2, "0");
   const basePath = packBasePath("monthly-reports", organizationId, `${year}-${monthTag}`, projectId);

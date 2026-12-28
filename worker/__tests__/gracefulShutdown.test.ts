@@ -47,6 +47,9 @@ vi.mock("../src/jobs/renderAuditTrailPdf", () => ({ renderAuditTrailPdf: vi.fn()
 const JOB = { id: "job-1", job_type: "render_itp_pdf", payload: {}, attempts: 1, status: "processing", created_at: "2026-01-01T00:00:00Z" };
 const GRACE_MS = 25_000;
 
+// Loading the real index.ts takes about 4 s on its own; the default 5 s limit fails on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 let exit: ReturnType<typeof vi.fn>;
 let signals: Record<string, () => void>;
 

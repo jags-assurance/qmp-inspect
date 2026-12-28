@@ -63,7 +63,7 @@ describe("handover certificate template", () => {
       acknowledgementSignatureDataUri: "data:image/png;base64,iVBORw0KGgo=",
       acknowledgementEvidenceName: "signed <letter>.pdf",
     });
-    expect(html).toContain('<img src="data:image/png;base64,iVBORw0KGgo=" alt="Client signature" />');
+    expect(html).toContain('<img src="data:image/png;base64,iVBORw0KGgo=" alt="Signature" />');
     expect(html).toContain("signed &lt;letter&gt;.pdf");
   });
 

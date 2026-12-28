@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { comparePackageHash, sha256OfChunks, verifyStoredPackageHash, type SignedUrlClient } from "../package-hash";
+import { comparePackageHash, isPrintFromBeforeCompile, sha256OfChunks, verifyStoredPackageHash, type SignedUrlClient } from "../package-hash";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const hex = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -40,6 +40,29 @@ describe("comparePackageHash", () => {
   it("rejects a mismatch and an empty file", () => {
     expect(comparePackageHash(hex("x"), { sha256: hex("y"), bytes: 1 })).toMatchObject({ ok: false, reason: "mismatch" });
     expect(comparePackageHash(hex(""), { sha256: hex(""), bytes: 0 })).toMatchObject({ ok: false, reason: "empty" });
+  });
+});
+
+const printOf = (title: string, time: string, producer = "Skia/PDF m154") =>
+  `%PDF-1.4\n1 0 obj\n<</Title (${title})\n/Producer (${producer})\n/CreationDate (D:${time}+00'00')>>\nendobj\n`;
+
+describe("a draft Data Book is not certified", () => {
+  const book = { bookNumber: "DB-001", compiledAt: "2026-12-28T11:23:05.400Z" };
+  it("recognises only this book's own print from before the compile", () => {
+    expect(isPrintFromBeforeCompile(printOf("DB-001", "20261228110749"), book)).toBe(true);
+    expect(isPrintFromBeforeCompile(printOf("DB-001 Project Data Book", "20261228110749"), book)).toBe(true);
+    expect(isPrintFromBeforeCompile(printOf("DB-001", "20261228112305"), book)).toBe(false);
+    expect(isPrintFromBeforeCompile(printOf("DB-001", "20261228112500"), book)).toBe(false);
+    expect(isPrintFromBeforeCompile(printOf("Site file", "20261228110749"), book)).toBe(false);
+    expect(isPrintFromBeforeCompile(printOf("DB-001", "20261228110749", "Acrobat"), book)).toBe(false);
+    expect(isPrintFromBeforeCompile("PK\u0003\u0004", book)).toBe(false);
+    expect(isPrintFromBeforeCompile(printOf("DB-001", "20261228110749"), { ...book, compiledAt: null })).toBe(false);
+  });
+  it("refuses it at issue, even when the details span chunks, and accepts the compiled print", async () => {
+    const run = (pdf: string) =>
+      verifyStoredPackageHash(clientWith({ signedUrl: "https://x/y" }), "b", "p", hex(pdf), async () => ({ ok: true, status: 200, body: streamOf(pdf.slice(0, 30), pdf.slice(30)) }), book);
+    expect(await run(printOf("DB-001", "20261228110749"))).toMatchObject({ ok: false, reason: "outdated", message: expect.stringContaining("DB-001") });
+    expect(await run(printOf("DB-001", "20261228112500"))).toMatchObject({ ok: true });
   });
 });
 

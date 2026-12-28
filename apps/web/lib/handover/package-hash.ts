@@ -34,7 +34,7 @@ export class PackageTooLargeError extends Error {
 
 export type PackageVerification =
   | { ok: true; sha256: string; bytes: number }
-  | { ok: false; reason: "mismatch" | "empty" | "too_large" | "unreadable"; message: string };
+  | { ok: false; reason: "mismatch" | "empty" | "too_large" | "unreadable" | "outdated"; message: string };
 
 /** Compares a server-computed hash with the one the browser reported. */
 export function comparePackageHash(claimedSha256: string, computed: HashResult): PackageVerification {
@@ -49,6 +49,37 @@ export function comparePackageHash(claimedSha256: string, computed: HashResult):
     };
   }
   return { ok: true, sha256: computed.sha256, bytes: computed.bytes };
+}
+
+const HEAD_BYTES = 8192;
+
+/** Passes the chunks through and keeps the first bytes, where our own PDFs carry their title and print time. */
+async function* keepHead(chunks: AsyncIterable<Uint8Array>, head: Uint8Array[]): AsyncGenerator<Uint8Array> {
+  let kept = 0;
+  for await (const chunk of chunks) {
+    if (kept < HEAD_BYTES) {
+      const part = chunk.slice(0, HEAD_BYTES - kept);
+      head.push(part);
+      kept += part.byteLength;
+    }
+    yield chunk;
+  }
+}
+
+/**
+ * True when the file is this Data Book as printed by the app BEFORE the book was compiled, i.e. a draft.
+ * Certifying one would hand the client a "not for issue" document for good. Anything the app did not print
+ * (a ZIP, a scan, a merged PDF) cannot be recognised and is left to the person issuing.
+ */
+export function isPrintFromBeforeCompile(head: string, book: { bookNumber: string; compiledAt: string | null }): boolean {
+  if (!head.startsWith("%PDF-") || !book.compiledAt || !/\/Producer \(Skia\/PDF/.test(head)) return false;
+  const title = /\/Title \(([^)]*)\)/.exec(head)?.[1];
+  if (title !== book.bookNumber && title !== `${book.bookNumber} Project Data Book`) return false;
+  const d = /\/CreationDate \(D:(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\+00'00'\)/.exec(head);
+  if (!d) return false;
+  const printed = Date.UTC(+d[1], +d[2] - 1, +d[3], +d[4], +d[5], +d[6]);
+  // The print time has whole seconds only.
+  return printed < Math.floor(Date.parse(book.compiledAt) / 1000) * 1000;
 }
 
 /** Minimal slice of the Supabase client this needs, so tests can fake it. */
@@ -71,7 +102,8 @@ export async function verifyStoredPackageHash(
   bucket: string,
   path: string,
   claimedSha256: string,
-  fetchImpl: FetchLike = (url) => fetch(url) as unknown as ReturnType<FetchLike>
+  fetchImpl: FetchLike = (url) => fetch(url) as unknown as ReturnType<FetchLike>,
+  book?: { bookNumber: string; compiledAt: string | null }
 ): Promise<PackageVerification> {
   try {
     const { data, error } = await client.storage.from(bucket).createSignedUrl(path, 120);
@@ -82,8 +114,17 @@ export async function verifyStoredPackageHash(
     if (!res.ok || !res.body) {
       return { ok: false, reason: "unreadable", message: "Could not read the uploaded package back from storage to verify it. Try again." };
     }
-    const computed = await sha256OfChunks(res.body as unknown as AsyncIterable<Uint8Array>);
-    return comparePackageHash(claimedSha256, computed);
+    const head: Uint8Array[] = [];
+    const computed = await sha256OfChunks(keepHead(res.body as unknown as AsyncIterable<Uint8Array>, head));
+    const result = comparePackageHash(claimedSha256, computed);
+    if (result.ok && book && isPrintFromBeforeCompile(Buffer.concat(head).toString("latin1"), book)) {
+      return {
+        ok: false,
+        reason: "outdated",
+        message: `This file is a draft: ${book.bookNumber} was printed before it was compiled. Nothing was issued. Generate the Data Book PDF again, download the new copy, and use that file.`,
+      };
+    }
+    return result;
   } catch (err) {
     if (err instanceof PackageTooLargeError) {
       return { ok: false, reason: "too_large", message: "The package is too large to verify on the server. Split it or reduce its size." };

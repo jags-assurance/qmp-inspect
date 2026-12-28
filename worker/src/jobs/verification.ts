@@ -24,11 +24,5 @@ export async function qrDataUri(url: string | null): Promise<string | null> {
 /** HTML block placed near the footer of a verifiable document. Empty string when there is no QR. */
 export function verifyBlockHtml(qr: string | null, url: string | null, escape: (s: string) => string): string {
   if (!qr || !url) return "";
-  return `<div class="verify" style="display:flex;align-items:center;gap:10px;margin-top:14px;page-break-inside:avoid">
-    <img src="${qr}" alt="Verification QR code" style="width:72px;height:72px" />
-    <div style="font-size:8.5px;color:#444;line-height:1.4">
-      <strong>Verify this document</strong><br />Scan the code or open<br /><span style="font-family:'Courier New',monospace;word-break:break-all">${escape(url)}</span><br />
-      to confirm its number, status and fingerprint. A printed copy is uncontrolled.
-    </div>
-  </div>`;
+  return `<div class="verify"><img src="${qr}" alt="Verification QR code" /><div><b>Verify this document</b><br />Scan the code, or open the address below, to confirm the document's number, status and fingerprint.<br /><span class="url">${escape(url)}</span></div></div>`;
 }

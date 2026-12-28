@@ -90,4 +90,12 @@ describe("buildDataBookPdfHtml", () => {
     const html = buildDataBookPdfHtml(sample({ itps: [], earlierAttempts: [] }));
     expect(html).toContain("No records on this project.");
   });
+
+  it("does not read as certified before the book is issued, and names missing records when it is", () => {
+    expect(buildDataBookPdfHtml(sample({ status: "compiled", isReady: false }))).toContain("Not certified. This book has not been issued and is not ready");
+    const complete = sample({ status: "issued", issuedDate: "2026-10-28" });
+    expect(buildDataBookPdfHtml(complete)).not.toMatch(/Not certified|Exception:/);
+    complete.itps[0].activities[0].state = "Missing";
+    expect(buildDataBookPdfHtml(complete)).toContain("Exception: 1 of the 1 listed activities has no accepted inspection record");
+  });
 });

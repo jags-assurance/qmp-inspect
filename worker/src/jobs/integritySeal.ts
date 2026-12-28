@@ -18,12 +18,6 @@ export function shortSeal(hex: string | null | undefined): string {
   return hex.slice(0, 16).toUpperCase().replace(/(.{4})(?=.)/g, "$1-");
 }
 
-/** Footer fragment for the Puppeteer footerTemplate. Empty string when there is no hash. */
-export function sealFooterSpan(contentHash: string | null | undefined): string {
-  const short = shortSeal(contentHash);
-  return short ? `<span>Content seal ${short}</span>` : "";
-}
-
 export type SealKind = "certificate" | "irn";
 
 /**

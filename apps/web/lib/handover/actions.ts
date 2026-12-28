@@ -160,13 +160,14 @@ export async function issueHandoverAction(
 
   const { data: dataBook } = await supabase
     .from(DATA_BOOKS_TABLE)
-    .select("id, project_id, book_number, status, override_open_punch_items, override_reason, override_items")
+    .select("id, project_id, book_number, status, compiled_at, override_open_punch_items, override_reason, override_items")
     .eq("id", dataBookId)
     .eq("project_id", projectId)
     .maybeSingle<{
       id: string;
       project_id: string;
       book_number: string;
+      compiled_at: string | null;
       status: string;
       override_open_punch_items: boolean;
       override_reason: string | null;
@@ -227,7 +228,10 @@ export async function issueHandoverAction(
 
   // S7-10: do not certify a client-supplied fingerprint. Re-hash the object Storage actually holds and
   // require it to match; the server-computed value is what gets recorded. Fails closed.
-  const verification = await verifyStoredPackageHash(supabase, GENERATED_DOCUMENTS_BUCKET, packageStoragePath, packageSha256);
+  const verification = await verifyStoredPackageHash(supabase, GENERATED_DOCUMENTS_BUCKET, packageStoragePath, packageSha256, undefined, {
+    bookNumber: dataBook.book_number,
+    compiledAt: dataBook.compiled_at,
+  });
   if (!verification.ok) {
     // A transient read failure keeps the upload so the user can simply retry; a real mismatch, an empty or an
     // oversized file removes it like any other rejected issue.

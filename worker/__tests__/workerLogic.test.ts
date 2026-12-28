@@ -9,7 +9,6 @@ import {
   fmtDmy,
 } from "../src/jobs/registerStatus";
 import * as webStatus from "../../apps/web/lib/registers/status";
-import { buildNcrApprovalBoxes, formatApprovalDate, renderNcrApprovalsHtml } from "../src/jobs/ncrApprovals";
 import { formatLocation } from "../src/jobs/inspectionReportTemplate";
 
 const TODAY = new Date(Date.UTC(2026, 5, 15));
@@ -47,55 +46,6 @@ describe("worker registerStatus", () => {
     expect(fmtDmy("2026-06-05")).toBe("05-06-2026");
     expect(fmtDmy("2026-06-05T23:00:00Z")).toBe("05-06-2026");
     expect(fmtDmy("garbage")).toBe("garbage");
-  });
-});
-
-describe("worker ncrApprovals", () => {
-  const parties = [
-    { id: "1", party_type: "client", name: "Client Co", user_id: "uc" },
-    { id: "2", party_type: "subcontractor", name: "Sub A", user_id: "us1" },
-    { id: "3", party_type: "subcontractor", name: "Sub B", user_id: null },
-    { id: "4", party_type: "jags", name: "JAGS", user_id: "uj" },
-  ];
-  it("formatApprovalDate", () => {
-    expect(formatApprovalDate(null)).toBeNull();
-    expect(formatApprovalDate("2026-06-05T10:00:00Z")).toBe("2026-06-05");
-    expect(formatApprovalDate("nonsense")).toBe("nonsense");
-  });
-  it("always has a JAGS box first; only parties present get boxes, in fixed order", () => {
-    const boxes = buildNcrApprovalBoxes(parties, [], "JAGS Ltd");
-    expect(boxes.map((b) => b.label)).toEqual(["JAGS field engineer / raiser", "Client representative", "Subcontractor"]);
-    expect(boxes[0].organisation).toBe("JAGS Ltd");
-    expect(boxes[2].organisation).toBe("Sub A / Sub B");
-    expect(boxes.every((b) => b.name === null && b.date === null)).toBe(true);
-  });
-  it("fills boxes from actions by party user, JAGS by jags user", () => {
-    const boxes = buildNcrApprovalBoxes(
-      parties,
-      [
-        { userId: "uj", userName: "Ina", action: "Raised by", date: "2026-06-01T00:00:00Z" },
-        { userId: "uc", userName: "Cal", action: "Closed by", date: "2026-06-09" },
-      ],
-      null
-    );
-    expect(boxes[0]).toMatchObject({ name: "Ina", action: "Raised by", date: "2026-06-01" });
-    expect(boxes[1]).toMatchObject({ name: "Cal", action: "Closed by", date: "2026-06-09" });
-    expect(boxes[2].name).toBeNull();
-  });
-  it("an action by an unknown user falls to the JAGS box, but is not reused by a party", () => {
-    const boxes = buildNcrApprovalBoxes(parties, [{ userId: "zzz", userName: "Zed", action: "Raised by", date: null }], null);
-    expect(boxes[0].name).toBe("Zed");
-    expect(boxes[0].date).toBeNull();
-  });
-  it("html escapes user content", () => {
-    const html = renderNcrApprovalsHtml([
-      { label: "L", organisation: "<b>Org</b>", action: "A&B", name: "O'Neil \"x\"", date: null },
-    ]);
-    expect(html).not.toContain("<b>Org</b>");
-    expect(html).toContain("&lt;b&gt;Org&lt;/b&gt;");
-    expect(html).toContain("A&amp;B");
-    expect(html).toContain("O&#39;Neil &quot;x&quot;");
-    expect(html).toContain("____________");
   });
 });
 

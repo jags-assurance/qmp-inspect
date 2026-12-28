@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { recordRenderedPdfHash, sealFooterSpan, sha256Hex, shortSeal } from "../src/jobs/integritySeal";
+import { recordRenderedPdfHash, sha256Hex, shortSeal } from "../src/jobs/integritySeal";
 
 describe("sha256Hex", () => {
   it("matches the known digest of 'abc'", () => {
@@ -10,17 +10,13 @@ describe("sha256Hex", () => {
   });
 });
 
-describe("shortSeal / sealFooterSpan", () => {
+describe("shortSeal", () => {
   it("groups the first 16 hex characters", () => {
     expect(shortSeal("ba7816bf8f01cfea414140de5dae2223")).toBe("BA78-16BF-8F01-CFEA");
   });
   it("is empty for a missing or invalid hash", () => {
     expect(shortSeal(null)).toBe("");
     expect(shortSeal("xyz")).toBe("");
-    expect(sealFooterSpan(undefined)).toBe("");
-  });
-  it("renders a footer span", () => {
-    expect(sealFooterSpan("ba7816bf8f01cfea414140de5dae2223")).toBe("<span>Content seal BA78-16BF-8F01-CFEA</span>");
   });
 });
 

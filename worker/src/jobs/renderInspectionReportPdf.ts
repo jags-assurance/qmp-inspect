@@ -1,10 +1,8 @@
 import { createPhotoDownscaler, type PhotoDownscaler } from "./photoDownscale";
-import { getSharedBrowser } from "../browserPool";
-import { withBidi } from "./bidi";
 import { supabase } from "../supabase";
 import {
+  inspectionReportIdentity,
   buildInspectionReportHtml,
-  type InspectionReportApproval,
   type InspectionReportData,
   type InspectionReportPhoto,
   type InspectionReportResult,
@@ -14,7 +12,9 @@ import type { RenderInspectionReportPdfPayload } from "./types";
 import { getOrgBranding } from "./orgBranding";
 import { buildGeneratedPath, resolveNextRevision, assertInspectionFileable } from "./vaultAutoFile";
 import { canFileApproved, findFiledByHash, hashTag, sourceHash, uploadAndFile } from "./generatedDocument";
-import { setHtmlContentAndSettle } from "./renderHtml";
+import { DOCUMENT_DESIGN_VERSION } from "./documentDesign";
+import { JAGS_ORGANISATION, drawnSignatureCard, loadPartySignatureCards } from "./signatureCards";
+import { printDocument } from "./printDocument";
 import { buildAttemptFileBase, buildInspectionReportTitle, isPassingResult } from "./vaultFiling";
 import { resolveInspectionFilingContext, supersedeFailedAttemptReports } from "./vaultFilingContext";
 
@@ -230,63 +230,16 @@ export async function renderInspectionReportPdf(
   // The printed REV is the vault revision this render will be filed as.
   const revision = await resolveNextRevision(supabase, record.project_id, "checklists_forms", record.record_number);
 
-  // Approvals: one box per party type present on the project, plus the JAGS inspector.
-  const { data: partyRows } = await supabase
-    .from("project_parties")
-    .select("id, party_type, name")
-    .eq("project_id", record.project_id)
-    .eq("is_active", true)
-    .returns<{ id: string; party_type: string; name: string }[]>();
-  const parties = partyRows ?? [];
-  const signoffRows = record.itp_item_id
-    ? ((
-        await supabase
-          .from("activity_signoff_progress")
-          .select("project_party_id, signed_off_at, signed_off_by, status")
-          .eq("itp_item_id", record.itp_item_id)
-          .eq("status", "signed_off")
-      ).data ?? []) as { project_party_id: string; signed_off_at: string | null; signed_off_by: string | null }[]
-    : [];
-  const signerIds = [...new Set(signoffRows.map((s) => s.signed_off_by).filter((x): x is string => Boolean(x)))];
-  const signerNames = new Map<string, string>();
-  if (signerIds.length) {
-    const { data: us } = await supabase.from("users").select("id, full_name").in("id", signerIds);
-    for (const u of (us ?? []) as { id: string; full_name: string | null }[]) if (u.full_name) signerNames.set(u.id, u.full_name);
-  }
-  const fmtDate = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : null);
   const validSig = (s: string | null): string | null =>
     s && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : null;
-  const PARTY_BOXES: [string, string][] = [
-    ["client", "CLIENT REPRESENTATIVE"],
-    ["main_contractor", "MAIN CONTRACTOR"],
-    ["subcontractor", "SUBCONTRACTOR"],
-    ["tpi_lab", "TPI / LAB"],
+  const inspectorSignature = validSig(record.inspector_signature);
+  const witnessSignature = validSig(record.witness_signature);
+  const signedDate = record.signed_at ?? null;
+  const approvals = [
+    drawnSignatureCard("JAGS field engineer", JAGS_ORGANISATION, record.signed_by_name || inspector?.full_name || null, inspectorSignature, signedDate ?? record.inspection_date),
+    ...(record.witness_name || witnessSignature ? [drawnSignatureCard("Witness", null, record.witness_name, witnessSignature, signedDate)] : []),
+    ...(await loadPartySignatureCards(supabase, record.project_id, record.itp_item_id)),
   ];
-  const approvals: InspectionReportApproval[] = [
-    {
-      label: "JAGS FIELD ENGINEER",
-      org: "JAGS Assurance",
-      name: record.signed_by_name || inspector?.full_name || null,
-      signature: validSig(record.inspector_signature),
-      date: record.signed_at ? fmtDate(record.signed_at) : record.overall_result ? record.inspection_date : null,
-    },
-  ];
-  let witnessUsed = false;
-  for (const [type, label] of PARTY_BOXES) {
-    const party = parties.find((p) => p.party_type === type);
-    if (!party) continue;
-    const so = signoffRows.find((s) => s.project_party_id === party.id);
-    let name = so?.signed_off_by ? signerNames.get(so.signed_off_by) ?? null : null;
-    let signature: string | null = null;
-    let date = fmtDate(so?.signed_off_at ?? null);
-    if (!so && !witnessUsed && (record.witness_name || record.witness_signature) && (type === "client" || (type === "tpi_lab" && !parties.some((p) => p.party_type === "client")))) {
-      name = record.witness_name;
-      signature = validSig(record.witness_signature);
-      date = record.signed_at ? fmtDate(record.signed_at) : null;
-      witnessUsed = true;
-    }
-    approvals.push({ label, org: party.name, name, signature, date });
-  }
 
   const templateData: InspectionReportData = {
     recordNumber: record.record_number,
@@ -326,41 +279,13 @@ export async function renderInspectionReportPdf(
 
   // Identical source content already filed? Return that file instead of minting another identical revision.
   const fingerprint = sourceHash({ ...templateData, generatedAt: null, revision: null });
-  const tag = hashTag(fingerprint);
+  const tag = hashTag(sourceHash({ fingerprint, design: DOCUMENT_DESIGN_VERSION }));
   const existing = await findFiledByHash(supabase, record.project_id, "checklists_forms", record.record_number, tag);
   if (existing) return { resultStoragePath: existing };
 
   const html = buildInspectionReportHtml(templateData);
 
-  const browser = await getSharedBrowser();
-  const page = await browser.newPage();
-  let pdfBuffer: Buffer;
-  try {
-    await setHtmlContentAndSettle(page, withBidi(html));
-    // Chrome doesn't reliably honor this template's `@page { margin: 15mm }` on its own — must pass
-    // it explicitly so it matches the letterhead's -15mm full-bleed trick. See renderItpPdf.ts.
-    pdfBuffer = Buffer.from(
-      await page.pdf({
-        format: "A4",
-        landscape: false,
-        printBackground: true,
-        preferCSSPageSize: true,
-        margin: { top: "15mm", right: "15mm", bottom: "20mm", left: "15mm" },
-        displayHeaderFooter: true,
-        // Empty header — the in-HTML letterhead already serves as the page header, and Puppeteer's
-        // header/footer templates are plain inline-styled HTML with no access to the page's own
-        // stylesheet, so there's nothing worth duplicating up here.
-        headerTemplate: "<div></div>",
-        footerTemplate: `
-          <div style="width: 100%; font-size: 8px; font-family: Arial, Helvetica, sans-serif; color: #666; padding: 0 15mm; display: flex; justify-content: space-between;">
-            <span>Generated by QMP Inspect &mdash; JAGS Assurance</span>
-            <span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>
-          </div>`,
-      })
-    );
-  } finally {
-    await page.close();
-  }
+  const pdfBuffer = await printDocument(html, inspectionReportIdentity(templateData, fingerprint));
 
   const storagePath = buildGeneratedPath(`inspections/${record.id}`, buildAttemptFileBase(record.record_number, filing.attempt), revision, Date.now(), tag);
   // Only staff / approvers cause an APPROVED copy; anyone else's render is filed for review.
