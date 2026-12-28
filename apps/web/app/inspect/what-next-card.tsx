@@ -9,8 +9,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 /** "What to do next": records waiting for this person, plus the one they worked on last. Streams in after the page. */
 export async function WhatNextCard() {
   const session = await requireSession();
-  const { todos, usual, last, incomplete } = await loadSuggestions(await createSupabaseServerClient(), session, isAdminStaff(session));
-  if (todos.length === 0 && !last && !incomplete) return null;
+  const { todos, usual, last, next, incomplete } = await loadSuggestions(await createSupabaseServerClient(), session, isAdminStaff(session));
+  if (todos.length === 0 && !last && !next && !incomplete) return null;
   return (
     <section aria-labelledby="what-next-title" className="mb-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
       <h2 id="what-next-title" className="text-base font-semibold text-ink"><T>What to do next</T></h2>
@@ -35,6 +35,17 @@ export async function WhatNextCard() {
             </span>
             <Link href={last.href} prefetch={false} className={buttonVariants({ size: "sm", variant: "outline" })}>
               <T>Continue</T>
+            </Link>
+          </li>
+        )}
+        {next && (
+          <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5">
+            <span className="min-w-0 flex-1 basis-60 text-sm text-ink">
+              <Tx>{next.text}</Tx>
+              <span className="block text-xs text-muted"><T>You usually do this next.</T></span>
+            </span>
+            <Link href={next.href} prefetch={false} className={buttonVariants({ size: "sm", variant: "outline" })}>
+              <T>Open</T>
             </Link>
           </li>
         )}

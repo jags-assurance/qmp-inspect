@@ -1,13 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AUDIT_LOG_TABLE } from "@/lib/audit/types";
 import { activityHref } from "@/lib/audit/activity-href";
+import { loadHabits, usualNext } from "./habits";
 import { INSPECTION_RECORDS_TABLE } from "@/lib/checklists/db-types";
 import { PUNCH_LIST_ITEMS_TABLE } from "@/lib/punch-list/types";
 
 /**
  * "What to do next" on the dashboard. For JAGS staff: how many records wait for a review, an approval, a check or a
- * release. For everybody: the record they worked on last. What each person does is already recorded in the activity log
- * (audit_log), so their own recent work decides the order; nothing new is stored. Read-only and access-scoped (RLS).
+ * release. For everybody: the record they worked on last, and what they usually do next. The order follows the person's
+ * own habits (user_recent_actions: action names and times only; the activity log until that table exists). Read-only and
+ * access-scoped (RLS).
  */
 
 export interface Todo {
@@ -157,6 +159,8 @@ export interface Suggestions {
   todos: Todo[];
   usual: string | null;
   last: { summary: string; href: string } | null;
+  /** What this person usually does after their last action. Only when nothing in the list already says it. */
+  next: { text: string; href: string } | null;
   /** Some reads failed, so the list may be short: said on the card rather than shown as "nothing to do". */
   incomplete: boolean;
 }
@@ -180,7 +184,8 @@ export async function loadSuggestions(supabase: SupabaseClient, session: { userI
   type Passed = Row & { review_status: string | null; irns: { voided_at: string | null }[] | { voided_at: string | null } | null };
   type Cert = { id: string; data_books: { project_id: string } | null };
 
-  const [activity, passed, itps, ncrs, punch, certs, booksToIssue] = await Promise.all([
+  const [habits, activity, passed, itps, ncrs, punch, certs, booksToIssue] = await Promise.all([
+    loadHabits(supabase, session.userId),
     rows<ActivityRow>(
       "activity",
       supabase
@@ -234,7 +239,7 @@ export async function loadSuggestions(supabase: SupabaseClient, session: { userI
       },
       isAdmin
     ),
-    activity.map((a) => a.entity_type)
+    (habits ?? activity).slice(0, 100).map((a) => a.entity_type)
   );
-  return { todos, usual, last: lastWorkedOn(activity), incomplete };
+  return { todos, usual, last: lastWorkedOn(activity), next: usual ? null : usualNext(habits ?? activity), incomplete };
 }
