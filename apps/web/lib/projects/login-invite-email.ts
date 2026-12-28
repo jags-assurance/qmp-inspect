@@ -32,5 +32,6 @@ export function renderLoginInviteEmailHtml(params: {
     appUrl: base,
     brand: params.brand,
     preheader: "Your JAGS Assurance account is ready.",
+    reason: "a JAGS administrator created an account for this address",
   });
 }

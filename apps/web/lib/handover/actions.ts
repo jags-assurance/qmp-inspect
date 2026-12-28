@@ -252,7 +252,7 @@ export async function issueHandoverAction(
         recipientIds: clientRecipientIds(grants ?? [], { id: projectId, organizationId: project.organization_id }, [session.userId]),
         title: `Handover certificate ${issuedNumber} issued`.replace("  ", " "),
         body: `Data Book ${dataBook.book_number} is ready. Please review and acknowledge receipt.`,
-        link: "/inspect/handover",
+        link: `/inspect/handover${issuedNumber ? `?q=${encodeURIComponent(issuedNumber)}` : ""}`,
       });
     } catch {
       // Best-effort.

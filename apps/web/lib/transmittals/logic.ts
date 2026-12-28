@@ -181,6 +181,7 @@ export function renderTransmittalEmailHtml(params: {
       `<p style="color:#5c5648;font-size:12px">The button below needs a JAGS Assurance account. If you were not expecting this email you can ignore it.</p>`,
     link: params.linkPath,
     buttonLabel: `Open the ${params.entityKind}`,
+    reason: `${params.senderName} sent this document to this address`,
     appUrl: params.appUrl,
   });
 }

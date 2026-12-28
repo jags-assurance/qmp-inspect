@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { escapeHtml, renderBrandedEmailHtml, renderNotificationEmailHtml, safeSitePath } from "../render";
+import { emailTask, escapeHtml, renderBrandedEmailHtml, renderNotificationEmailHtml, safeSitePath } from "../render";
 import { isTempPasswordExpired, tempPasswordExpiry, tempPasswordTtlMs, generateTempPassword } from "@/lib/projects/temp-password";
 import { closeOverrideReasonError, describeCloseBlockers } from "@/lib/projects/close-helpers";
 
@@ -43,6 +43,20 @@ describe("branded email wrapper", () => {
     expect(preview(renderBrandedEmailHtml({ ...base, bodyText: "Body", preheader: "Given" }))).toBe("Given");
     expect(preview(renderBrandedEmailHtml({ ...base, bodyText: "<b>" }))).toBe("&lt;b&gt;");
     expect(preview(renderBrandedEmailHtml(base))).toBeUndefined();
+  });
+  it("says why the person got it, and names the button after the task", () => {
+    const html = renderNotificationEmailHtml({ title: "Hold sign-off needed", body: "ITP-001", link: "/inspect/itps/1?activity=2", appUrl: "https://app.example" });
+    expect(html).toContain("You got this email because your company signs off this activity.");
+    expect(html).toContain(">Open and sign off</a>");
+    expect(html.match(/border-radius:6px/g)).toHaveLength(1);
+    const button = (title: string, link = "/inspect/ncrs/1") => emailTask(title, link).button;
+    expect(button("Please review an ITP")).toBe("Review the ITP");
+    expect(button("Handover certificate HC-001 issued")).toBe("Review and acknowledge");
+    expect(button("Handover certificate HC-001 rejected")).toBe("Open the Data Book");
+    expect(button("Minor NCR assigned to you")).toBe("Open the NCR");
+    expect(button("Something else")).toBe("Open the NCR");
+    expect(emailTask("Something else", null).reason).toBe("you work on this project in JAGS Assurance");
+    expect(renderBrandedEmailHtml({ title: "T", appUrl: "", reason: "<b>x" })).toContain("because &lt;b&gt;x.");
   });
   it("escapes org brand and title, and rejects unsafe URLs", () => {
     const html = renderBrandedEmailHtml({

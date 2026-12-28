@@ -692,7 +692,7 @@ async function sweepHandoverAckReminders(): Promise<number> {
       const final = isFinalAckReminder(count);
       const title = `Reminder: acknowledge handover certificate ${cert.certificate_number}`;
       const body = `Data Book ${cert.data_books?.book_number ?? ""} for ${project.name} was issued ${days} day(s) ago and is still awaiting your acknowledgement. Please review it and acknowledge receipt, or reject it with a reason.`;
-      for (const id of clientIds) await notify(project.organization_id, projectId, id, title, body, "/inspect/handover");
+      for (const id of clientIds) await notify(project.organization_id, projectId, id, title, body, `/inspect/handover?q=${encodeURIComponent(cert.certificate_number)}`);
       if (final && cert.issued_by) {
         const [issuer] = await onlyActiveUsers([cert.issued_by]);
         if (issuer) {

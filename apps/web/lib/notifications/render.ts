@@ -45,6 +45,8 @@ export interface BrandedEmailParams {
   buttonLabel?: string;
   appUrl: string;
   brand?: EmailBrandOptions;
+  /** Finishes the footer line "You got this email because ...". */
+  reason?: string;
   /** Hidden inbox preview text. Left out: the start of bodyText. */
   preheader?: string;
 }
@@ -81,11 +83,12 @@ export function renderBrandedEmailHtml(params: BrandedEmailParams): string {
   const links = base
     ? `<a href="${escapeHtml(base)}/inspect/support" style="color:${EMAIL_BURGUNDY};">Help and support</a> &middot; <a href="${escapeHtml(base)}/privacy" style="color:${EMAIL_BURGUNDY};">Privacy</a> &middot; <a href="${escapeHtml(base)}/terms" style="color:${EMAIL_BURGUNDY};">Terms</a><br>`
     : "";
+  const why = params.reason ? `You got this email because ${escapeHtml(params.reason)}.<br>` : "";
   const preview = params.preheader?.trim() || (params.bodyText ?? "").replace(/\s+/g, " ").trim().slice(0, 110);
   const pre = preview
     ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(preview)}</div>`
     : "";
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escapeHtml(params.title)}</title></head><body style="margin:0;padding:0;background-color:#f4f1f1;">${pre}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f1f1" style="background-color:#f4f1f1;"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;"><tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:18px 24px;border-bottom:4px solid ${EMAIL_BURGUNDY};">${header}</td></tr>${coBrand}<tr><td style="padding:28px 24px 16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#222222;background-color:#ffffff;"><h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:#222222;">${escapeHtml(params.title)}</h1>${bodyHtml}${button}</td></tr><tr><td style="padding:16px 24px 24px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b6b6b;border-top:1px solid #e6e0e0;background-color:#ffffff;">${links}This is an automated message from JAGS Assurance. Please do not reply to this email.</td></tr></table></td></tr></table></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escapeHtml(params.title)}</title></head><body style="margin:0;padding:0;background-color:#f4f1f1;">${pre}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f1f1" style="background-color:#f4f1f1;"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;"><tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:18px 24px;border-bottom:4px solid ${EMAIL_BURGUNDY};">${header}</td></tr>${coBrand}<tr><td style="padding:28px 24px 16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#222222;background-color:#ffffff;"><h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:#222222;">${escapeHtml(params.title)}</h1>${bodyHtml}${button}</td></tr><tr><td style="padding:16px 24px 24px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#6b6b6b;border-top:1px solid #e6e0e0;background-color:#ffffff;">${why}${links}This is an automated message from JAGS Assurance. Please do not reply to this email.</td></tr></table></td></tr></table></body></html>`;
 }
 
 const DOC_NUMBER = /\b[A-Z][A-Z0-9]+(?:[-/][A-Z0-9]+)*[-/]\d{2,}[A-Z0-9-]*\b/;
@@ -111,6 +114,29 @@ const BUTTONS: [RegExp, string][] = [
 /** Says what the button opens. */
 export const emailButtonLabel = (link: string | null | undefined) => BUTTONS.find(([re]) => re.test(link ?? ""))?.[1] ?? "Open in JAGS Assurance";
 
+/** What the recipient has to do, read from the notification's title: the button's words and why they were written to. */
+const TASKS: [RegExp, string, string][] = [
+  [/sign-off needed$/i, "Open and sign off", "your company signs off this activity"],
+  [/review an ITP|needs approval$/i, "Review the ITP", "you review and approve ITPs on this project"],
+  [/ready for your acceptance$/i, "Review and accept the ITP", "you accept ITPs for the client on this project"],
+  [/^(ITP|Document) (returned|rejected)/i, "Open and correct it", "you prepared or uploaded this"],
+  [/document awaiting your approval/i, "Review the document", "you are named as an approver of this document"],
+  [/accept or reject an NCR/i, "Review and decide", "you decide on NCR dispositions for the client on this project"],
+  [/decide on a correction request/i, "Review and decide", "you decide on correction requests"],
+  [/^(Handover certificate .* issued|Reminder: acknowledge)/i, "Review and acknowledge", "you accept handovers for the client on this project"],
+  [/^Handover certificate/i, "Open the Data Book", "you issued this handover or are responsible for the project"],
+  [/without an owner$/i, "Assign someone", "you manage NCRs and nobody owns this one yet"],
+  [/assigned to you/i, "", "this is assigned to you or your company"],
+  [/ready to re-inspect$/i, "Run the inspection again", "you did or manage the inspection that failed"],
+  [/awaiting your verification$/i, "Check the fix", "you verify fixes on this project"],
+  [/^(Reminder|Overdue|Expire|Expiring|Stuck Hold)|due soon$/i, "", "this is due or overdue, and you own it or follow it up"],
+];
+
+export function emailTask(title: string, link: string | null | undefined): { button: string; reason: string } {
+  const task = TASKS.find(([re]) => re.test(title.trim()));
+  return { button: task?.[1] || emailButtonLabel(link), reason: task?.[2] ?? "you work on this project in JAGS Assurance" };
+}
+
 /** Builds the HTML body of a notification email; every user-influenced value is escaped. */
 export function renderNotificationEmailHtml(params: {
   title: string;
@@ -119,11 +145,13 @@ export function renderNotificationEmailHtml(params: {
   appUrl: string;
   brand?: EmailBrandOptions;
 }): string {
+  const task = emailTask(params.title, params.link);
   return renderBrandedEmailHtml({
     title: params.title,
     bodyText: params.body,
     link: params.link,
-    buttonLabel: emailButtonLabel(params.link),
+    buttonLabel: task.button,
+    reason: task.reason,
     appUrl: params.appUrl,
     brand: params.brand,
   });
