@@ -10,7 +10,7 @@ import { useSetFilterParam } from "@/lib/hooks/use-filter-param";
 export function PhaseFilterForm({ selectedPhase }: { selectedPhase: ItpPhase | null }) {
   const setParam = useSetFilterParam();
   return (
-    <form className="w-full md:w-auto">
+    <form method="get" className="w-full md:w-auto">
       <label htmlFor="phase" className="block text-xs font-medium text-muted">
         <Tx>Filter by phase</Tx>
       </label>

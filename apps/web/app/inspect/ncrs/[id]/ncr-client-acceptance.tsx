@@ -22,7 +22,7 @@ export function ClientAcceptanceRequiredToggle({ ncrId, required }: { ncrId: str
       <input type="hidden" name="ncr_id" value={ncrId} />
       <label className="flex items-center gap-2 text-ink">
         <input type="checkbox" name="required" defaultChecked={required} onChange={(e) => e.currentTarget.form?.requestSubmit()} disabled={pending} />
-        <Tx>The client must accept the disposition before this NCR can be closed</Tx>
+        <Tx>Require the client to accept the disposition before closing (optional)</Tx>
       </label>
       {state.error && <span className="text-xs text-danger">{state.error}</span>}
     </form>

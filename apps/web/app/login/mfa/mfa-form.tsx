@@ -17,7 +17,7 @@ export function MfaForm({ next }: { next: string }) {
     <AuthShell>
       <h1 className="text-2xl font-semibold text-ink"><Tx>Two-step sign-in</Tx></h1>
       <p className="mt-1 text-sm text-muted"><Tx>Open your authenticator app and enter the 6-digit code for this account.</Tx></p>
-      <form onSubmit={keepValuesSubmit} className="mt-4 space-y-3">
+      <form method="post" onSubmit={keepValuesSubmit} className="mt-4 space-y-3">
         <input type="hidden" name="next" value={next} />
         <div>
           <FormField required label="Code" id="mfa-code">

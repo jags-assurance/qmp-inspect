@@ -25,7 +25,7 @@ export function ResetPasswordForm({ isForced }: { isForced: boolean }) {
           : "Choose a new password for your account."}
       </p>
 
-      <form onSubmit={keepValuesSubmit} className="mt-8 space-y-4">
+      <form method="post" onSubmit={keepValuesSubmit} className="mt-8 space-y-4">
         <PasswordField
           id="password"
           name="password"

@@ -21,7 +21,7 @@ export function DisciplineFilterForm({
 }) {
   const setParam = useSetFilterParam();
   return (
-    <form className="w-full md:w-auto">
+    <form method="get" className="w-full md:w-auto">
       <label htmlFor="discipline" className="block text-xs font-medium text-muted">
         <Tx>Filter by discipline</Tx>
       </label>

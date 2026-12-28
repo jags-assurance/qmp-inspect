@@ -14,7 +14,7 @@ const OPTIONS: { value: string; label: string }[] = [
 export function SortForm({ current, params }: { current: string; params: Record<string, string> }) {
   const setParam = useSetFilterParam();
   return (
-    <form className="w-full md:w-auto">
+    <form method="get" className="w-full md:w-auto">
       {Object.entries(params).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}

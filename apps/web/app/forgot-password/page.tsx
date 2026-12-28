@@ -40,7 +40,7 @@ export default function ForgotPasswordPage() {
               <Tx>Enter your account email and we&apos;ll send you a link to reset it.</Tx>
             </p>
 
-            <form onSubmit={keepValuesSubmit} className="mt-8 space-y-4">
+            <form method="post" onSubmit={keepValuesSubmit} className="mt-8 space-y-4">
               <div>
                 <FormField required label="Email" id="email">
                   <input

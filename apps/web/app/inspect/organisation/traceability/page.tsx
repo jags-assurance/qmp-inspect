@@ -203,7 +203,7 @@ export async function DocumentTraceabilityView({
         <T>Look up any ITP, NCR or inspection number.</T>
       </p>
 
-      <form className="mt-6 flex max-w-3xl flex-wrap gap-2 print:hidden">
+      <form method="get" className="mt-6 flex max-w-3xl flex-wrap gap-2 print:hidden">
         {embedded && <input type="hidden" name="section" value="traceability" />}
         <input aria-label={tl("ITP / NCR / IRN number, heat / batch / PO / cert number, instrument ID, welder ID / WPQ")}
           type="text"
@@ -922,7 +922,7 @@ function RegisterHitCard({ hit, usage, cycleCount }: { hit: RegisterHit; usage: 
           label="Project"
           value={
             hit.project ? (
-              <Link href={`/inspect/projects/${hit.project.id}/registers`} className="text-burgundy hover:underline">
+              <Link href={`/inspect/projects/${hit.project.id}/registers?reg=${hit.kind}`} className="text-burgundy hover:underline">
                 {hit.project.organizations?.name ?? "—"} · {hit.project.project_number} {hit.project.name}
               </Link>
             ) : null

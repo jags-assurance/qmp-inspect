@@ -48,6 +48,13 @@ function categoryOf(entityType: string): Cat | null {
   return null;
 }
 
+const REGISTER_TAB: Record<string, string> = {
+  calibration_register_entry: "calibration",
+  welder_qualification_entry: "welder",
+  material_register_entry: "material",
+  personnel_certification_entry: "personnel",
+};
+
 function linkFor(projectId: string, entityType: string, entityId: string): string | null {
   const cat = categoryOf(entityType);
   if (entityType === "itp") return `/inspect/itps/${entityId}`;
@@ -55,7 +62,7 @@ function linkFor(projectId: string, entityType: string, entityId: string): strin
   if (entityType === "inspection_record") return `/inspect/inspections/${entityId}`;
   if (cat === "book") return `/inspect/projects/${projectId}/data-book`;
   if (cat === "punch") return `/inspect/projects/${projectId}/punch-list`;
-  if (cat === "registers") return `/inspect/projects/${projectId}/registers`;
+  if (cat === "registers") return `/inspect/projects/${projectId}/registers?reg=${REGISTER_TAB[entityType] ?? "calibration"}`;
   if (cat === "vault") return "/inspect/vault";
   return null;
 }

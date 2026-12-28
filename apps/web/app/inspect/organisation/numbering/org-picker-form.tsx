@@ -16,7 +16,7 @@ export function OrgPickerForm({ organizations, selectedOrgId }: { organizations:
   // query string, so carry it through or the picker would bounce back to the first section.
   const section = useSearchParams().get("section");
   return (
-    <form className="mt-6 max-w-xs">
+    <form method="get" className="mt-6 max-w-xs">
       {section && <input type="hidden" name="section" value={section} />}
       <label htmlFor="org" className="block text-sm font-medium text-ink">
         <Tx>Organisation</Tx>

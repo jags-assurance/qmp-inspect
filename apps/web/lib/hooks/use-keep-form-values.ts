@@ -29,7 +29,8 @@ function actionSucceeded(state: unknown): boolean {
  * same action without that reset: on an error the message shows and every value stays; on
  * success the form is reset exactly as React would have done.
  *
- * Pass the state returned by `useActionState`, then use `<form onSubmit={onSubmit}>`.
+ * Pass the state returned by `useActionState`, then use `<form onSubmit={onSubmit}>`. A press before React has
+ * loaded is stopped by lib/security/early-submit-guard.ts; forms holding a password also set `method="post"`.
  */
 export function useKeepFormValues(state: unknown, formAction: (formData: FormData) => void) {
   const formRef = useRef<HTMLFormElement | null>(null);

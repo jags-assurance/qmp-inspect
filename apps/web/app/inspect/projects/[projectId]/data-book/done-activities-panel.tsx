@@ -523,11 +523,11 @@ async function RegistersSection({ projectId }: { projectId: string }) {
     supabase.from(CALIBRATION_REGISTER_TABLE).select("id, instrument_name, cert_number, due_date").eq("project_id", projectId).order("due_date", { ascending: false }).limit(CAP).returns<{ id: string; instrument_name: string; cert_number: string; due_date: string }[]>(),
     supabase.from(PERSONNEL_CERTIFICATIONS_TABLE).select("id, certification_type, cert_number, expiry_date").eq("project_id", projectId).order("expiry_date", { ascending: false }).limit(CAP).returns<{ id: string; certification_type: string; cert_number: string | null; expiry_date: string }[]>(),
   ]);
-  const rows: { kind: string; label: string; detail: string; until: string | null }[] = [
-    ...(mats.data ?? []).map((m) => ({ kind: "Material released", label: m.material_description, detail: [m.heat_number && `Heat ${m.heat_number}`, m.batch_number && `Batch ${m.batch_number}`].filter(Boolean).join(" · ") || "—", until: null })),
-    ...(welders.data ?? []).filter((w) => computeWelderStatus(w.expiry_date) !== "expired").map((w) => ({ kind: "Welder", label: w.welder_identifier, detail: w.qualified_wps, until: w.expiry_date })),
-    ...(cals.data ?? []).filter((c) => computeCalibrationStatus(c.due_date) !== "expired").map((c) => ({ kind: "Calibration", label: c.instrument_name, detail: c.cert_number, until: c.due_date })),
-    ...(certs.data ?? []).filter((c) => computePersonnelCertificationStatus(c.expiry_date) !== "expired").map((c) => ({ kind: "Personnel cert", label: c.certification_type, detail: c.cert_number ?? "—", until: c.expiry_date })),
+  const rows: { kind: string; reg: string; label: string; detail: string; until: string | null }[] = [
+    ...(mats.data ?? []).map((m) => ({ kind: "Material released", reg: "material", label: m.material_description, detail: [m.heat_number && `Heat ${m.heat_number}`, m.batch_number && `Batch ${m.batch_number}`].filter(Boolean).join(" · ") || "—", until: null })),
+    ...(welders.data ?? []).filter((w) => computeWelderStatus(w.expiry_date) !== "expired").map((w) => ({ kind: "Welder", reg: "welder", label: w.welder_identifier, detail: w.qualified_wps, until: w.expiry_date })),
+    ...(cals.data ?? []).filter((c) => computeCalibrationStatus(c.due_date) !== "expired").map((c) => ({ kind: "Calibration", reg: "calibration", label: c.instrument_name, detail: c.cert_number, until: c.due_date })),
+    ...(certs.data ?? []).filter((c) => computePersonnelCertificationStatus(c.expiry_date) !== "expired").map((c) => ({ kind: "Personnel cert", reg: "personnel", label: c.certification_type, detail: c.cert_number ?? "—", until: c.expiry_date })),
   ];
   if (rows.length === 0) return <Empty text="No valid register entries yet." />;
   return (
@@ -537,7 +537,7 @@ async function RegistersSection({ projectId }: { projectId: string }) {
           <DoneCard
             key={i}
             title={r.label}
-            href={`/inspect/projects/${projectId}/registers`}
+            href={`/inspect/projects/${projectId}/registers?reg=${r.reg}`}
             badge={<Badge tone="success">{r.kind}</Badge>}
             date={r.until}
             dateLabel="Valid until"
@@ -549,7 +549,7 @@ async function RegistersSection({ projectId }: { projectId: string }) {
           <tr key={i} className="align-top">
             <td className="whitespace-nowrap px-2 py-2"><Badge tone="success">{r.kind}</Badge></td>
             <td className="min-w-[10rem] px-2 py-2">
-              <a href={`/inspect/projects/${projectId}/registers`} className="text-burgundy hover:underline">{r.label}</a>
+              <a href={`/inspect/projects/${projectId}/registers?reg=${r.reg}`} className="text-burgundy hover:underline">{r.label}</a>
             </td>
             <td className="px-2 py-2 text-muted">{r.detail}</td>
             <td className="whitespace-nowrap px-2 py-2">{fmt(r.until)}</td>

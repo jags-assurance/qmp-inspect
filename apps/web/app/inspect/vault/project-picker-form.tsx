@@ -18,7 +18,7 @@ export function ProjectPickerForm({
   selectedProject: string | null;
 }) {
   return (
-    <form className="w-full md:max-w-sm">
+    <form method="get" className="w-full md:max-w-sm">
       <label htmlFor="project" className="block text-xs font-medium text-muted">
         <Tx>Project</Tx>
       </label>

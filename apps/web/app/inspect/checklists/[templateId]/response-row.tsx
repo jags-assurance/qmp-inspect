@@ -20,6 +20,22 @@ import { useTranslate } from "@/lib/i18n/locale-context";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 
+/** Opens the register a warning is about, on the right tab. New tab, so nothing typed here is lost. */
+function RegisterLink({ projectId, register }: { projectId: string; register: "calibration" | "welder" | "material" | "personnel" }) {
+  return (
+    <>
+      {" "}
+      <Link
+        href={`/inspect/projects/${projectId}/registers?reg=${register}`}
+        target="_blank"
+        className="whitespace-nowrap font-medium underline"
+      >
+        <Tx>Open register</Tx>
+      </Link>
+    </>
+  );
+}
+
 const PILLS: { value: ChecklistResponseResult; label: string; icon: string; activeClass: string }[] = [
   { value: "yes", label: "Yes", icon: "✓", activeClass: "bg-success text-white border-success" },
   { value: "no", label: "No", icon: "✕", activeClass: "bg-danger text-white border-danger" },
@@ -366,6 +382,7 @@ export function ResponseRow({
           >
             {registerVerification.tone === "warning" ? "⚠ " : ""}
             {registerVerification.message}
+            {registerNeedsOverride && registerVerification.kind && <RegisterLink projectId={projectId} register={registerVerification.kind} />}
           </p>
         )}
 
@@ -378,6 +395,7 @@ export function ResponseRow({
           >
             {personnelCertVerification.tone === "warning" ? "⚠ " : ""}
             {personnelCertVerification.message}
+            {personnelCertNeedsOverride && <RegisterLink projectId={projectId} register="personnel" />}
           </p>
         )}
 

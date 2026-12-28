@@ -6,6 +6,7 @@ import { ServiceWorkerRegister } from "@/components/domain/service-worker-regist
 import { RouteProgressBar } from "@/components/domain/route-progress-bar";
 import { cookies } from "next/headers";
 import { LOCALE_COOKIE, htmlAttributesFor } from "@/lib/i18n/direction";
+import { EARLY_SUBMIT_GUARD } from "@/lib/security/early-submit-guard";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -44,6 +45,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang={lang} dir={dir} className={`${inter.variable} ${monoUi.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-background text-foreground">
+        {/* First in the page, so it is in place before any form can be used. */}
+        <script dangerouslySetInnerHTML={{ __html: EARLY_SUBMIT_GUARD }} />
         <RouteProgressBar />
         {children}
         <ServiceWorkerRegister />
