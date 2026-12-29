@@ -1,3 +1,4 @@
+import { GuideMarker } from "@/components/domain/guide-marker";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -185,6 +186,7 @@ export default async function NewItpPage({ searchParams }: { searchParams: Promi
           subtitle={<T>Creates a draft ITP. JAGS reviews and approves it once you submit it.</T>}
         />
 
+        <GuideMarker process="newitp" step="fill" />
         <ItpCreationTabs manual={<NewItpForm projects={projects} />} fromAi={fromAi} />
       </div>
     );
@@ -212,6 +214,7 @@ export default async function NewItpPage({ searchParams }: { searchParams: Promi
         subtitle={<T>Creates a draft ITP, from scratch or from a master template.</T>}
       />
 
+      <GuideMarker process="newitp" step="fill" />
       <ItpCreationTabs
         initialTab={initialTab}
         manual={<NewItpForm projects={projects} />}

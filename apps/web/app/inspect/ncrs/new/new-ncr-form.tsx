@@ -192,6 +192,7 @@ export function NewNcrForm({
           <NextNumberHint kind="ncr" id={projectId} />
         </div>
 
+        <div data-guide="ncr-severity">
         <fieldset>
           <legend className="block text-sm font-medium text-ink"><Tx>Severity</Tx></legend>
           <div className="mt-1 grid grid-cols-3 gap-2">
@@ -224,6 +225,7 @@ export function NewNcrForm({
             {SEVERITY_HELP[severity]} <Tx>Default: due in</Tx> {DEFAULT_DAYS[severity]} <Tx>days.</Tx>
           </p>
         </fieldset>
+        </div>
       </section>
 
       <section className="space-y-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
@@ -422,7 +424,7 @@ export function NewNcrForm({
       <FormMessage error={photoError || state.error} />
 
       <StickyActionBar>
-        <Button type="submit" disabled={pending || preparing}>
+        <Button type="submit" data-guide="ncr-raise" disabled={pending || preparing}>
           {preparing ? "Preparing photos…" : pending ? "Raising…" : severity === "observation" ? "Raise observation" : "Raise NCR"}
         </Button>
       </StickyActionBar>

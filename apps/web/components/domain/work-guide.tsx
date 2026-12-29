@@ -3,40 +3,100 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { guideView, type GuideAction, type GuideRole } from "@/lib/guide/processes";
+import { clickStates, GUIDE_VERB, parseTarget, type ClickState } from "@/lib/guide/clicks";
 import { useTranslate } from "@/lib/i18n/locale-context";
 import { useGuideMode } from "./guide-mode";
 import { Tx } from "./tx";
 
 const TIP = "data-guide-tip";
-const TIP_END = "data-guide-end";
+const ATTRS = [TIP, "data-guide-key", "data-guide-n", "data-guide-state", "data-guide-end"];
 type Marker = { process: string; step: string; skip: string };
+type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+/** One numbered label, as shown in the strip. */
+type Click = { n: number; text: string; state: ClickState };
 
+const CONTROLS = "input:not([type=hidden]),select,textarea";
 const visible = (el: Element) => el.getClientRects().length > 0;
-const pressable = (el: Element) => !(el instanceof HTMLButtonElement && el.disabled);
 
-/** The first action whose button is on screen and can be pressed. */
-function findTarget(actions: GuideAction[]): { el: HTMLElement; say: string } | null {
+/** The box around one field: its label or the wrapper that holds only this field. */
+function fieldBox(el: Control): HTMLElement | null {
+  const box = el.closest("label") ?? el.parentElement;
+  if (!box || box instanceof HTMLFormElement) return null;
+  const names = new Set(Array.from(box.querySelectorAll<Control>(CONTROLS)).map((c) => c.name).filter(Boolean));
+  return names.size > 1 ? null : box;
+}
+
+function filled(box: HTMLElement, kind: GuideAction["do"]): boolean {
+  if (box.dataset.guideDone) return box.dataset.guideDone === "true";
+  if (kind === "press") return false;
+  const controls = Array.from(box.querySelectorAll<Control>(CONTROLS));
+  const toggles = controls.filter((c): c is HTMLInputElement => c instanceof HTMLInputElement && (c.type === "radio" || c.type === "checkbox"));
+  if (toggles.some((c) => c.type === "radio") || kind === "tick") return toggles.some((c) => c.checked);
+  return controls.some((c) => !toggles.includes(c as HTMLInputElement) && c.value.trim() !== "");
+}
+
+interface Found {
+  el: HTMLElement;
+  text: string;
+  done: boolean;
+  blocked: boolean;
+}
+
+/** Everything this step asks for that is on the page now, in order. */
+function findClicks(actions: GuideAction[], tl: (s: string) => string): Found[] {
   // A side panel or dialog covers the page: look only inside the top one when it is open.
   const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')).filter(visible);
   const scope: ParentNode = dialogs.at(-1) ?? document;
+  const found: Found[] = [];
   for (const a of actions) {
-    const el = Array.from(scope.querySelectorAll<HTMLElement>(`[data-guide="${a.target}"]`)).find((e) => visible(e) && pressable(e));
-    if (el) return { el, say: a.say };
+    if ((a.fallback && found.length > 0) || (a.after && found.length === 0)) continue;
+    const t = parseTarget(a.target);
+    const root = t.within ? scope.querySelector(`[data-guide="${t.within}"]`) : scope;
+    if (!root) continue;
+    const el = t.field
+      ? Array.from(root.querySelectorAll<Control>(`[name="${t.field}"]`)).filter((c) => c.type !== "hidden" && !c.matches(":disabled")).map(fieldBox).find((b) => b && visible(b))
+      : Array.from(root.querySelectorAll<HTMLElement>(`[data-guide="${t.id}"]`)).find(visible);
+    if (!el || found.some((f) => f.el === el)) continue;
+    const label = a.label ? tl(a.label) : (el.textContent ?? "").replace(/[→…]/g, "").trim();
+    found.push({ el, text: `${tl(GUIDE_VERB[a.do])}: ${label}`, done: filled(el, a.do), blocked: el.matches(":disabled") });
   }
-  return null;
+  return found;
+}
+
+function clearLabels(keep: HTMLElement[] = []) {
+  for (const el of document.querySelectorAll<HTMLElement>(`[${TIP}]`)) if (!keep.includes(el)) for (const a of ATTRS) el.removeAttribute(a);
+}
+
+function setAttr(el: HTMLElement, name: string, value: string) {
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+}
+
+/** Brings a numbered label into view and puts the cursor in its box. */
+function goTo(n: number) {
+  const el = document.querySelector<HTMLElement>(`[${TIP}][data-guide-key="${n}"]`);
+  if (!el) return;
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  // The box itself, not a small option beside it (such as "Mark up each photo").
+  const box = el.querySelector<HTMLElement>("input:not([type=hidden],[type=checkbox]),select,textarea") ?? el.querySelector<HTMLElement>(`${CONTROLS},button`);
+  (el.matches("button,a") ? el : (box ?? el)).focus({ preventScroll: true });
 }
 
 /**
- * The step-by-step guide: a strip under the header that says which step this record is on, whose turn it is and what
- * to fill in, and a ring with a short label on the button to press next. Shows only on pages with a <GuideMarker>.
+ * The step-by-step guide. A strip under the header says which step this record is on and whose turn it is. When it is
+ * the reader's turn, every box to fill and button to press gets a numbered label: burgundy for the one to do now, a
+ * green tick once it is done. Shows only on pages with a <GuideMarker>.
  */
 export function WorkGuide({ role }: { role: GuideRole }) {
   const tl = useTranslate();
   const pathname = usePathname();
   const { on, setOn } = useGuideMode();
   const [marker, setMarker] = useState<Marker | null>(null);
-  const [hasTarget, setHasTarget] = useState(false);
+  const [clicks, setClicks] = useState<Click[]>([]);
+  /** Where the next label is when neither it nor the strip is on the screen. */
+  const [away, setAway] = useState<"up" | "down" | null>(null);
   const [open, setOpen] = useState(false);
+  const strip = useRef<HTMLElement>(null);
 
   // Kept in a ref: the translate function is new on every render and must not restart the observer.
   const refreshRef = useRef(() => {});
@@ -46,20 +106,28 @@ export function WorkGuide({ role }: { role: GuideRole }) {
     setMarker((old) => (old?.process === next?.process && old?.step === next?.step && old?.skip === next?.skip ? old : next));
 
     const step = next && guideView(next.process, next.step, role, next.skip.split(","))?.current;
-    const hit = step && step.yours ? findTarget(step.actions) : null;
-    for (const el of document.querySelectorAll(`[${TIP}]`)) if (el !== hit?.el) {
-      el.removeAttribute(TIP);
-      el.removeAttribute(TIP_END);
-    }
-    if (hit) {
-      const tip = tl(hit.say);
-      if (hit.el.getAttribute(TIP) !== tip) hit.el.setAttribute(TIP, tip);
-      // A narrow button near the far edge: grow the label the other way, so it stays on the screen.
-      const r = hit.el.getBoundingClientRect();
-      const room = document.documentElement.dir === "rtl" ? r.right : window.innerWidth - r.left;
-      hit.el.toggleAttribute(TIP_END, room < 300 && r.width < 260 && window.innerWidth - room > 260);
-    }
-    setHasTarget(!!hit);
+    const found = step && step.yours ? findClicks(step.actions, tl) : [];
+    const states = clickStates(found);
+    clearLabels(found.map((f) => f.el));
+    found.forEach(({ el, text }, i) => {
+      setAttr(el, TIP, text);
+      setAttr(el, "data-guide-key", String(i + 1));
+      setAttr(el, "data-guide-n", states[i] === "done" ? "✓" : String(i + 1));
+      setAttr(el, "data-guide-state", states[i]);
+      // No room up to the far edge: grow the label the other way, so it stays on the screen.
+      const need = Math.min(272, text.length * 7 + 44);
+      const r = el.getBoundingClientRect();
+      const width = document.documentElement.clientWidth;
+      const room = document.documentElement.dir === "rtl" ? r.right : width - r.left;
+      el.toggleAttribute("data-guide-end", room < need && width - room + r.width > need);
+    });
+    const list = found.map((f, i) => ({ n: i + 1, text: f.text, state: states[i] }));
+    setClicks((old) => (JSON.stringify(old) === JSON.stringify(list) ? old : list));
+
+    const now = found[states.indexOf("now")]?.el.getBoundingClientRect();
+    const stripGone = (strip.current?.getBoundingClientRect().bottom ?? 0) < 56;
+    const inDialog = !!found[0]?.el.closest('[role="dialog"]');
+    setAway(!now || !stripGone || inDialog ? null : now.bottom < 56 ? "up" : now.top > window.innerHeight - 24 ? "down" : null);
   };
   useEffect(() => {
     refreshRef.current = refresh;
@@ -74,65 +142,80 @@ export function WorkGuide({ role }: { role: GuideRole }) {
     };
     schedule();
     const mo = new MutationObserver(schedule);
-    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "open", "data-guide-step", "data-guide-process", "data-guide"] });
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "open", "data-guide-step", "data-guide-process", "data-guide", "data-guide-done"] });
+    const events = ["input", "change", "scroll", "resize"] as const;
+    for (const e of events) window.addEventListener(e, schedule, { capture: true, passive: true });
     return () => {
       cancelAnimationFrame(frame);
       mo.disconnect();
-      for (const el of document.querySelectorAll(`[${TIP}]`)) {
-        el.removeAttribute(TIP);
-        el.removeAttribute(TIP_END);
-      }
+      for (const e of events) window.removeEventListener(e, schedule, { capture: true });
+      clearLabels();
     };
   }, [on, pathname, role]);
 
   const view = on && marker ? guideView(marker.process, marker.step, role, marker.skip.split(",")) : null;
   if (!view) return null;
   const { current } = view;
+  const single = view.steps.length === 1;
+  const now = clicks.find((c) => c.state === "now");
+  const link = "min-h-8 underline [@media(pointer:coarse)]:min-h-11";
 
   return (
-    <section aria-label={tl("Step-by-step guide")} className="no-print mb-4 rounded-lg border border-gold/60 bg-gold/10 px-3 py-2.5 text-sm text-ink sm:px-4">
-      <div>
-        <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+    <>
+      <section ref={strip} aria-label={tl("Step-by-step guide")} className="no-print mb-4 rounded-lg border border-border bg-surface px-3 py-3 text-sm text-ink shadow-xs sm:px-4">
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
           <div className="min-w-0 flex-1 basis-64">
-            <p className="font-medium" role="status">
+            <p className="font-semibold" role="status">
               {current ? (
                 <>
-                  <span className="text-muted"><Tx>Step</Tx> {view.index + 1} <Tx>of</Tx> {view.steps.length}:</span> <Tx>{current.title}</Tx>
+                  {!single && <span className="me-1.5 inline-block rounded-full bg-brand-soft px-2 py-0.5 text-xs text-burgundy"><Tx>Step</Tx> {view.index + 1} <Tx>of</Tx> {view.steps.length}</span>}
+                  <Tx>{current.title}</Tx>
                 </>
               ) : (
                 <Tx>{view.done}</Tx>
               )}
             </p>
             {current && (
-              <p className="mt-0.5 text-muted">
+              <p className="mt-1 text-muted">
                 {current.yours ? <Tx>{current.say}</Tx> : <><Tx>Waiting for:</Tx> <span className="text-ink"><Tx>{current.who}</Tx></span>. <Tx>You have nothing to press here now.</Tx></>}
               </p>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-3">
-            {hasTarget && (
-              <button
-                type="button"
-                onClick={() => {
-                  const el = document.querySelector<HTMLElement>(`[${TIP}]`);
-                  el?.scrollIntoView({ block: "center", behavior: "smooth" });
-                  el?.focus({ preventScroll: true });
-                }}
-                className="min-h-8 font-medium text-burgundy underline [@media(pointer:coarse)]:min-h-11"
-              >
-                <Tx>Show me</Tx>
+            {!single && (
+              <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${link} text-ink`}>
+                {open ? <Tx>Hide steps</Tx> : <Tx>All steps</Tx>}
               </button>
             )}
-            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-8 text-ink underline [@media(pointer:coarse)]:min-h-11">
-              {open ? <Tx>Hide steps</Tx> : <Tx>All steps</Tx>}
-            </button>
-            <button type="button" onClick={() => setOn(false)} className="min-h-8 text-muted underline [@media(pointer:coarse)]:min-h-11" title={tl("You can turn it on again at the top of the page")}>
+            <button type="button" onClick={() => setOn(false)} className={`${link} text-muted`} title={tl("You can turn it on again at the top of the page")}>
               <Tx>Turn off</Tx>
             </button>
           </div>
         </div>
-        {open && (
-          <ol className="mt-2 grid gap-1.5 border-t border-gold/40 pt-2 sm:grid-cols-2 lg:grid-cols-3">
+        {current?.yours && clicks.length > 0 && (
+          <ol aria-label={tl("What to fill in and press")} className="mt-2.5 flex flex-wrap gap-2">
+            {clicks.map((c) => (
+              <li key={c.n}>
+                <button
+                  type="button"
+                  onClick={() => goTo(c.n)}
+                  aria-current={c.state === "now" ? "step" : undefined}
+                  className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border py-1 pe-3 ps-1.5 text-start text-xs font-medium [@media(pointer:coarse)]:min-h-11 ${
+                    c.state === "now" ? "border-burgundy bg-burgundy text-white" : c.state === "done" ? "border-success/40 bg-success-soft text-success" : "border-border bg-surface text-ink hover:border-burgundy/40"
+                  }`}
+                >
+                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-bold ${c.state === "now" ? "bg-gold text-ink" : c.state === "done" ? "bg-success text-white" : "bg-surface-sunken text-ink"}`}>
+                    {c.state === "done" ? "✓" : c.n}
+                  </span>
+                  {c.text}
+                  {c.state === "done" && <span className="sr-only"> <Tx>(done)</Tx></span>}
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+        {open && !single && (
+          <ol className="mt-3 grid gap-1.5 border-t border-border pt-2 sm:grid-cols-2 lg:grid-cols-3">
             {view.steps.map((s, i) => (
               <li key={s.id} aria-current={s.state === "now" ? "step" : undefined} className={s.state === "now" ? "font-medium" : "text-muted"}>
                 {s.state === "done" ? "✓" : `${i + 1}.`} <Tx>{s.title}</Tx>
@@ -141,7 +224,18 @@ export function WorkGuide({ role }: { role: GuideRole }) {
             ))}
           </ol>
         )}
-      </div>
-    </section>
+      </section>
+      {away && now && (
+        <button
+          type="button"
+          onClick={() => goTo(now.n)}
+          className="no-print fixed start-1/2 top-[4.25rem] z-[19] inline-flex min-h-10 max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full bg-burgundy py-1.5 pe-4 ps-2 text-xs font-medium text-white shadow-lg [@media(pointer:coarse)]:min-h-11 rtl:translate-x-1/2"
+        >
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gold font-bold text-ink">{now.n}</span>
+          <span className="truncate"><Tx>Next</Tx> · {now.text}</span>
+          <span aria-hidden="true">{away === "up" ? "↑" : "↓"}</span>
+        </button>
+      )}
+    </>
   );
 }

@@ -4,6 +4,8 @@
  * shell (<WorkGuide />) turns that into "your turn" or "waiting for", and points at the button.
  */
 
+import type { GuideDo } from "./clicks";
+
 export type GuideRole = "admin" | "engineer" | "contractor" | "client" | "tpi";
 
 export function guideRole(session: { isJagsStaff: boolean; grants: { role: string }[] }, isAdmin: boolean): GuideRole {
@@ -14,9 +16,15 @@ export function guideRole(session: { isJagsStaff: boolean; grants: { role: strin
 }
 
 export interface GuideAction {
-  /** The `data-guide` name of the button or field. */
+  do: GuideDo;
+  /** The `data-guide` name of the button or box, or "name:x" for the form field called x (see parseTarget). */
   target: string;
-  say: string;
+  /** What the label says after the verb. A button without one uses its own words, so the two always match. */
+  label?: string;
+  /** Only shown when nothing before it in the list is on the page. */
+  fallback?: boolean;
+  /** Only shown when something before it in the list is on the page, e.g. a save button that has nothing to save without its boxes. */
+  after?: boolean;
 }
 
 export interface GuideStep {
@@ -27,7 +35,7 @@ export interface GuideStep {
   roles: GuideRole[];
   /** What to do and what to fill in, when it is the reader's turn. */
   say: string;
-  /** Buttons for this step. The first in this list that is on the page and can be pressed is highlighted. */
+  /** Every box to fill and button to press, in the order to do them. The ones on the page get numbered labels. */
   actions: GuideAction[];
 }
 
@@ -52,8 +60,11 @@ const PROCESSES = {
         roles: ["admin", "engineer", "contractor"],
         say: "Add each activity with its acceptance criteria and who signs it. Submit the plan when the list is complete.",
         actions: [
-          { target: "itp-add-item", say: "Start here: add an activity" },
-          { target: "itp-submit", say: "Plan complete? Submit it for review" },
+          { do: "press", target: "itp-first-item>itp-add-item" },
+          { do: "fill", target: "itp-first-item>name:activity", label: "Activity" },
+          { do: "fill", target: "itp-first-item>name:acceptance_criteria", label: "Acceptance criteria" },
+          { do: "press", target: "itp-first-item>itp-save-item" },
+          { do: "press", target: "itp-submit", fallback: true },
         ],
       },
       {
@@ -63,8 +74,8 @@ const PROCESSES = {
         roles: STAFF,
         say: "Read the activities and checklists. Tick the review box, then approve, or return it with a reason.",
         actions: [
-          { target: "itp-approve", say: "Approve the plan" },
-          { target: "itp-review-ack", say: "Tick this first, after reading the checklists" },
+          { do: "tick", target: "itp-review-ack", label: "I have read the checklists" },
+          { do: "press", target: "itp-approve" },
         ],
       },
       {
@@ -74,8 +85,8 @@ const PROCESSES = {
         roles: ["client"],
         say: "Read the plan, tick the review box if it shows, then accept it.",
         actions: [
-          { target: "itp-accept", say: "Accept the plan" },
-          { target: "itp-review-ack", say: "Tick this first, after reading the plan" },
+          { do: "tick", target: "itp-review-ack", label: "I have read the plan" },
+          { do: "press", target: "itp-accept" },
         ],
       },
       {
@@ -84,7 +95,9 @@ const PROCESSES = {
         who: "JAGS staff",
         roles: STAFF,
         say: "Ask every party for its sign-off with one press. Each party is told what is waiting for it.",
-        actions: [{ target: "itp-notify-all", say: "Ask all the parties" }],
+        actions: [
+          { do: "press", target: "itp-notify-all" },
+        ],
       },
       {
         id: "sign",
@@ -93,8 +106,8 @@ const PROCESSES = {
         roles: ["admin", "engineer", "contractor", "client", "tpi"],
         say: "Open an activity that is waiting for you and press Sign off. You can only sign your own company's points.",
         actions: [
-          { target: "signoff-sign", say: "Sign your point" },
-          { target: "itp-activities", say: "Open an activity waiting for you" },
+          { do: "press", target: "itp-activities", label: "This activity, to open it" },
+          { do: "press", target: "signoff-sign" },
         ],
       },
     ],
@@ -109,7 +122,9 @@ const PROCESSES = {
         who: "JAGS staff",
         roles: STAFF,
         say: "Read each question. If they are right, confirm the checklist so the inspection can start.",
-        actions: [{ target: "checklist-confirm", say: "Questions right? Confirm them" }],
+        actions: [
+          { do: "press", target: "checklist-confirm" },
+        ],
       },
       {
         id: "start",
@@ -118,8 +133,8 @@ const PROCESSES = {
         roles: ["admin", "engineer", "contractor"],
         say: "Use your live location or pick a project location, then press Start inspection.",
         actions: [
-          { target: "inspection-start", say: "Start the inspection" },
-          { target: "inspection-location", say: "First, choose where you are" },
+          { do: "choose", target: "inspection-location", label: "Where you are" },
+          { do: "press", target: "inspection-start" },
         ],
       },
       {
@@ -129,9 +144,9 @@ const PROCESSES = {
         roles: ["admin", "engineer", "contractor"],
         say: "Answer Yes, No or N/A on every item. A No needs a comment. Add at least one photo or document.",
         actions: [
-          { target: "inspection-answer", say: "Answer this item next" },
-          { target: "inspection-next-item", say: "Go to the next unanswered item" },
-          { target: "inspection-photo", say: "Add a photo or document" },
+          { do: "answer", target: "inspection-answer", label: "This item" },
+          { do: "press", target: "inspection-next-item", fallback: true },
+          { do: "add", target: "inspection-photo", label: "A photo or document" },
         ],
       },
       {
@@ -141,8 +156,9 @@ const PROCESSES = {
         roles: ["admin", "engineer", "contractor"],
         say: "Draw your signature and press Complete inspection. The record is locked after that.",
         actions: [
-          { target: "inspection-complete", say: "Complete and lock the inspection" },
-          { target: "inspection-signature", say: "Draw your signature here" },
+          { do: "fill", target: "name:signed_by_name", label: "Your name" },
+          { do: "sign", target: "inspection-signature", label: "Draw your signature" },
+          { do: "press", target: "inspection-complete" },
         ],
       },
       {
@@ -151,7 +167,9 @@ const PROCESSES = {
         who: "The responsible contractor, then the Field Engineer",
         roles: ["admin", "engineer", "contractor"],
         say: "This inspection did not pass. Raise or work the NCR, close it, then run the checklist again as the next attempt.",
-        actions: [{ target: "inspection-raise-ncr", say: "Raise an NCR for the failure" }],
+        actions: [
+          { do: "press", target: "inspection-raise-ncr" },
+        ],
       },
       {
         id: "irn",
@@ -159,7 +177,9 @@ const PROCESSES = {
         who: "JAGS staff or the assigned party",
         roles: ["admin", "engineer", "contractor"],
         say: "The inspection passed. Issue the release note so the next work can go on. A second person can review the inspection first.",
-        actions: [{ target: "irn-issue", say: "Release the work" }],
+        actions: [
+          { do: "press", target: "irn-issue" },
+        ],
       },
     ],
   },
@@ -174,8 +194,10 @@ const PROCESSES = {
         roles: ["admin", "engineer", "contractor"],
         say: "Choose who fixes it and by when, then save.",
         actions: [
-          { target: "ncr-assign", say: "Choose who fixes it" },
-          { target: "ncr-next", say: "Start the work" },
+          { do: "choose", target: "name:assigned_to", label: "Who fixes it" },
+          { do: "fill", target: "name:due_date", label: "Due date" },
+          { do: "press", target: "ncr-save", after: true },
+          { do: "press", target: "ncr-next" },
         ],
       },
       {
@@ -184,7 +206,13 @@ const PROCESSES = {
         who: "The person assigned",
         roles: ["admin", "engineer", "contractor"],
         say: "Fill in root cause, corrective action and preventive action, then press Save progress.",
-        actions: [{ target: "ncr-cause", say: "Fill in these three boxes, then save" }],
+        actions: [
+          { do: "fill", target: "name:due_date", label: "Due date" },
+          { do: "fill", target: "name:root_cause", label: "Root cause" },
+          { do: "fill", target: "name:corrective_action", label: "Corrective action" },
+          { do: "fill", target: "name:preventive_action", label: "Preventive action" },
+          { do: "press", target: "ncr-save" },
+        ],
       },
       {
         id: "evidence",
@@ -192,7 +220,9 @@ const PROCESSES = {
         who: "The person assigned",
         roles: ["admin", "engineer", "contractor"],
         say: "Add at least one photo or linked document that shows the fix.",
-        actions: [{ target: "ncr-photo", say: "Add a photo of the fix" }],
+        actions: [
+          { do: "add", target: "ncr-photo", label: "A photo of the fix" },
+        ],
       },
       {
         id: "send",
@@ -200,7 +230,9 @@ const PROCESSES = {
         who: "The person assigned",
         roles: ["admin", "engineer", "contractor"],
         say: "Everything needed is saved. Send it to JAGS to check.",
-        actions: [{ target: "ncr-next", say: "Send it to JAGS to check" }],
+        actions: [
+          { do: "press", target: "ncr-next" },
+        ],
       },
       {
         id: "verify",
@@ -209,8 +241,8 @@ const PROCESSES = {
         roles: STAFF,
         say: "Check the fix and the evidence. Fill in the verification box, then close it, or return it for rework.",
         actions: [
-          { target: "ncr-close", say: "Fix confirmed? Close the NCR" },
-          { target: "ncr-verification", say: "Write what you checked" },
+          { do: "fill", target: "ncr-verification", label: "What you checked" },
+          { do: "press", target: "ncr-close" },
         ],
       },
     ],
@@ -226,8 +258,10 @@ const PROCESSES = {
         roles: ["admin", "engineer", "contractor"],
         say: "Open the item, write what was done, add a photo of the fix and resolve it.",
         actions: [
-          { target: "punch-resolve", say: "Say what was fixed, then resolve" },
-          { target: "punch-open", say: "Open this item" },
+          { do: "press", target: "punch-open", label: "This item, to open it" },
+          { do: "fill", target: "punch-note", label: "What was fixed" },
+          { do: "add", target: "name:closing_photos", label: "A photo of the fix" },
+          { do: "press", target: "punch-resolve" },
         ],
       },
       {
@@ -237,8 +271,9 @@ const PROCESSES = {
         roles: STAFF,
         say: "Open an item that needs verification, check the evidence and close it, or send it back.",
         actions: [
-          { target: "punch-close", say: "Fix confirmed? Close the item" },
-          { target: "punch-verify", say: "Open this item to check it" },
+          { do: "press", target: "punch-verify", label: "This item, to check it" },
+          { do: "fill", target: "punch-check-note", label: "What you checked" },
+          { do: "press", target: "punch-close" },
         ],
       },
     ],
@@ -253,7 +288,11 @@ const PROCESSES = {
         who: "JAGS staff",
         roles: STAFF,
         say: "Create the Data Book. It starts as a draft, so it is safe to do early.",
-        actions: [{ target: "databook-create", say: "Create the Data Book" }],
+        actions: [
+          { do: "fill", target: "databook-create-form>name:book_number", label: "Book number" },
+          { do: "fill", target: "databook-create-form>name:title", label: "Title" },
+          { do: "press", target: "databook-create" },
+        ],
       },
       {
         id: "clear",
@@ -261,7 +300,9 @@ const PROCESSES = {
         who: "JAGS staff",
         roles: STAFF,
         say: "Each red line says what is missing. Use its Fix button, then come back here.",
-        actions: [{ target: "databook-fix", say: "Fix this first" }],
+        actions: [
+          { do: "press", target: "databook-fix", label: "Fix, for the first red line" },
+        ],
       },
       {
         id: "compile",
@@ -269,7 +310,9 @@ const PROCESSES = {
         who: "JAGS staff",
         roles: STAFF,
         say: "All checks pass. Compile the book: this locks it for issue.",
-        actions: [{ target: "databook-compile", say: "Compile the book" }],
+        actions: [
+          { do: "press", target: "databook-compile" },
+        ],
       },
       {
         id: "issue",
@@ -277,7 +320,10 @@ const PROCESSES = {
         who: "JAGS staff",
         roles: STAFF,
         say: "Generate the PDF again now that the book is compiled, download it, then upload that copy here. A copy printed earlier is a draft and is refused.",
-        actions: [{ target: "databook-issue", say: "Choose the PDF you printed after compiling" }],
+        actions: [
+          { do: "choose", target: "name:package_file", label: "The PDF you printed after compiling" },
+          { do: "press", target: "databook-issue" },
+        ],
       },
       {
         id: "acknowledge",
@@ -286,9 +332,13 @@ const PROCESSES = {
         roles: ["client"],
         say: "Download the package, check it, then acknowledge receipt or reject it with a reason.",
         actions: [
-          { target: "handover-confirm", say: "Confirm you received it" },
-          { target: "handover-acknowledge", say: "Acknowledge the handover" },
-          { target: "databook-handover", say: "Open the handover certificate" },
+          { do: "press", target: "databook-handover" },
+          { do: "press", target: "handover-acknowledge" },
+          { do: "fill", target: "name:received_by_name", label: "Your name" },
+          { do: "fill", target: "name:received_by_company", label: "Your company" },
+          { do: "sign", target: "handover-signature", label: "Draw your signature" },
+          { do: "tick", target: "name:confirm", label: "I received the package" },
+          { do: "press", target: "handover-confirm" },
         ],
       },
     ],
@@ -304,8 +354,9 @@ const PROCESSES = {
         roles: ["admin", "engineer", "contractor", "client", "tpi"],
         say: "Choose the file and press Upload. Nothing else is required.",
         actions: [
-          { target: "vault-upload", say: "Upload the chosen file" },
-          { target: "vault-choose", say: "First, choose the file" },
+          { do: "choose", target: "vault-choose", label: "The file" },
+          { do: "fill", target: "name:title", label: "Title" },
+          { do: "press", target: "vault-upload" },
         ],
       },
       {
@@ -314,7 +365,68 @@ const PROCESSES = {
         who: "A JAGS reviewer or a named approver, not the person who uploaded it",
         roles: STAFF,
         say: "Open the document, check it, then approve it with a short comment.",
-        actions: [{ target: "vault-approve", say: "Approve after checking it" }],
+        actions: [
+          { do: "press", target: "vault-approve" },
+        ],
+      },
+    ],
+  },
+  newncr: {
+    title: "New observation or NCR",
+    done: "",
+    steps: [
+      {
+        id: "fill",
+        title: "Raise an observation or NCR",
+        who: "Anyone on the project",
+        roles: ["admin", "engineer", "contractor", "client", "tpi"],
+        say: "Fill in the numbered boxes, then press the last button. Everything else is optional.",
+        actions: [
+          { do: "choose", target: "name:project_id", label: "Project" },
+          { do: "choose", target: "ncr-severity", label: "How serious it is" },
+          { do: "fill", target: "name:description", label: "What is wrong" },
+          { do: "fill", target: "name:due_date", label: "Due date" },
+          { do: "press", target: "ncr-raise" },
+        ],
+      },
+    ],
+  },
+  newproject: {
+    title: "New project",
+    done: "",
+    steps: [
+      {
+        id: "fill",
+        title: "Set up the project",
+        who: "JAGS staff",
+        roles: STAFF,
+        say: "Fill in the numbered boxes, then press the last button. Everything else is optional.",
+        actions: [
+          { do: "choose", target: "name:organization_id", label: "Client organisation" },
+          { do: "fill", target: "name:project_number", label: "Project number" },
+          { do: "fill", target: "name:name", label: "Project name" },
+          { do: "press", target: "project-create" },
+        ],
+      },
+    ],
+  },
+  newitp: {
+    title: "New ITP",
+    done: "",
+    steps: [
+      {
+        id: "fill",
+        title: "Create the inspection plan",
+        who: "JAGS staff or an allowed party",
+        roles: ["admin", "engineer", "contractor", "client"],
+        say: "Fill in the numbered boxes, then press the last button. You add the activities on the next page.",
+        actions: [
+          { do: "choose", target: "name:master_template_id", label: "Master template" },
+          { do: "choose", target: "name:project_id", label: "Project" },
+          { do: "fill", target: "name:title", label: "Title" },
+          { do: "press", target: "itp-create" },
+          { do: "press", target: "itp-from-scratch", fallback: true },
+        ],
       },
     ],
   },

@@ -42,15 +42,17 @@ export function VerifyClosePunchItemForm({ projectId, punchItemId, isAdmin = fal
     <form onSubmit={keepValuesSubmit} className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5 md:grid-cols-2">
       <input type="hidden" name="punch_item_id" value={punchItemId} />
       <input type="hidden" name="project_id" value={projectId} />
-      <textarea
-        name="verification_notes"
-        required
-        rows={2}
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-        placeholder={tl("Verification notes (what you checked to confirm the fix)…")}
-        className="w-full md:col-span-2 rounded-md border border-control-border bg-surface px-3 py-2 text-sm min-h-11"
-      />
+      <div data-guide="punch-check-note" className="md:col-span-2">
+        <textarea
+          name="verification_notes"
+          required
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder={tl("Verification notes (what you checked to confirm the fix)…")}
+          className="block w-full rounded-md border border-control-border bg-surface px-3 py-2 text-sm min-h-11"
+        />
+      </div>
       {isAdmin && (
         <label className="flex min-h-11 items-center gap-2 text-sm text-muted md:col-span-2">
           <input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} />

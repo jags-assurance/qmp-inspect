@@ -126,7 +126,7 @@ export function CompleteInspectionForm({
       <p className="mt-1 text-xs text-muted">
         <Tx>The date and time are stamped automatically when you complete. The record is also stamped with your signed-in account, whatever name you type.</Tx>
       </p>
-      <div data-guide="inspection-signature" className="mt-3">
+      <div data-guide="inspection-signature" data-guide-done={!!signature} className="mt-3">
         <SignaturePad onChange={setSignature} />
       </div>
       {!signature && (

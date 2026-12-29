@@ -385,7 +385,7 @@ export function PunchListTable({
                 {canVerifyClose && <ReopenPunchItemForm projectId={projectId} punchItemId={openRow.id} label="Reopen closed item" />}
               </div>
             )}
-            {openRow.status === "open" && <ResolvePunchItemForm projectId={projectId} punchItemId={openRow.id} />}
+            {openRow.status === "open" && <div className="mb-3"><ResolvePunchItemForm projectId={projectId} punchItemId={openRow.id} /></div>}
             {openRow.status === "resolved" && (
               <div className="space-y-2">
                 <div className="rounded-md border border-border bg-off-white px-3 py-2">

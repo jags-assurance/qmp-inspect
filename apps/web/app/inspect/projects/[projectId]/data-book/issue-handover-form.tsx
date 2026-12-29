@@ -180,7 +180,6 @@ export function IssueHandoverForm({
             id={`package_file_${dataBookId}`}
             name="package_file"
             type="file"
-            data-guide="databook-issue"
             required
             disabled={pending}
             onChange={(e) => void checkFile(e.currentTarget)}
@@ -244,7 +243,7 @@ export function IssueHandoverForm({
           />
         )}
         <StickyActionBar inCard className="w-full">
-        <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={pending || draftFile === "certain"}>
+        <Button type="submit" data-guide="databook-issue" size="lg" className="w-full sm:w-auto" disabled={pending || draftFile === "certain"}>
           {pending ? "Issuing…" : "Issue for handover"}
         </Button>
         </StickyActionBar>

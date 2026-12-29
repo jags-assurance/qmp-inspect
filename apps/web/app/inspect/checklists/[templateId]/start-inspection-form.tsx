@@ -143,7 +143,7 @@ export function StartInspectionForm({
         <Tx>Use your live location, or pick one of this project&apos;s own locations. Choosing one replaces the other.</Tx>
       </p>
 
-      <div data-guide="inspection-location" className="mt-2 flex max-w-xl flex-wrap items-center gap-2">
+      <div data-guide="inspection-location" data-guide-done={!!value} className="mt-2 flex max-w-xl flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={useLiveLocation}

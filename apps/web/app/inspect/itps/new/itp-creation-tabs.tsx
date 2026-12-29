@@ -45,6 +45,7 @@ export function ItpCreationTabs({
         )}
         <button
           type="button"
+          data-guide="itp-from-scratch"
           onClick={() => setTab("manual")}
           className={cn("min-h-11 flex-1 rounded px-3 py-1.5 font-medium", tab === "manual" ? "bg-burgundy text-white" : "text-ink hover:bg-surface-subtle")}
         >

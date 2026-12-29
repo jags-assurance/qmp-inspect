@@ -13,8 +13,9 @@ import {
   ncrGuideStep,
   punchGuideStep,
 } from "../processes";
+import { parseTarget } from "../clicks";
 
-const KEYS = ["itp", "inspection", "ncr", "punch", "databook", "vault"];
+const KEYS = ["itp", "inspection", "ncr", "punch", "databook", "vault", "newncr", "newproject", "newitp"];
 const ROOT = path.resolve(__dirname, "../../..");
 
 function sources(dir: string): string {
@@ -26,10 +27,19 @@ function sources(dir: string): string {
 }
 
 describe("guide steps", () => {
-  it("point only at buttons that exist on a screen", () => {
+  const actions = KEYS.flatMap((k) => getGuideProcess(k)!.steps.flatMap((step) => step.actions));
+
+  it("point only at boxes and buttons that exist on a screen", () => {
     const code = sources("app") + sources("components");
-    const missing = KEYS.flatMap((k) => getGuideProcess(k)!.steps.flatMap((s) => s.actions.map((a) => a.target))).filter((t) => !code.includes(t));
+    const missing = actions
+      .map((a) => parseTarget(a.target))
+      .flatMap((t) => [t.within, t.id, t.field && `name="${t.field}"`])
+      .filter((t) => t && !code.includes(t));
     expect(missing).toEqual([]);
+  });
+
+  it("say what goes in every box; only a button may use its own words", () => {
+    expect(actions.filter((a) => a.do !== "press" && !a.label)).toEqual([]);
   });
 
   it("give every step an owner, an instruction and a button", () => {

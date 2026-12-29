@@ -275,7 +275,7 @@ export function VaultUploadForm({
       >
         <p className="hidden text-sm text-ink md:block">{prefill ? "Drop the new file here" : "Drag and drop files here"}</p>
         <p className="mt-0.5 hidden text-xs text-muted md:block"><Tx>or</Tx></p>
-        <label htmlFor="file" data-guide="vault-choose" className={buttonVariants({ variant: "outline", size: "lg", className: "mt-1 w-full cursor-pointer md:w-auto focus-within:outline" })}>
+        <label htmlFor="file" data-guide="vault-choose" data-guide-done={rows.length > 0} className={buttonVariants({ variant: "outline", size: "lg", className: "mt-1 w-full cursor-pointer md:w-auto focus-within:outline" })}>
           <Tx>Choose file</Tx>{prefill ? "" : "s"}
         </label>
         <input

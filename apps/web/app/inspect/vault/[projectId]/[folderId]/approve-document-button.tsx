@@ -99,6 +99,7 @@ export function ApproveDocumentButton({
           />
           <Button
             type="submit"
+            data-guide="vault-approve"
             disabled={pending}
             variant="outline" size="sm"
           >

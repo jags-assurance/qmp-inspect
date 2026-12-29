@@ -303,7 +303,7 @@ export function NewItpFromAiForm({
         <FormMessage error={genState.error} />
 
         <StickyActionBar inCard>
-          <Button type="submit" disabled={genPending}>
+          <Button type="submit" data-guide="itp-create" disabled={genPending}>
             {genPending ? "Generating…" : "Generate draft"}
           </Button>
         </StickyActionBar>
@@ -700,7 +700,7 @@ export function NewItpFromAiForm({
         <FormMessage error={createState.error} />
 
         <StickyActionBar>
-          <Button type="submit" disabled={createPending}>
+          <Button type="submit" data-guide="itp-create" disabled={createPending}>
             {createPending ? "Creating…" : "Create ITP from this draft"}
           </Button>
           <Button

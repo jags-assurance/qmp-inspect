@@ -17,7 +17,7 @@ export function CreateDataBookForm({ projectId, revisionOf = null }: { projectId
   const keepValuesSubmit = useKeepFormValues(state, formAction);
 
   return (
-    <form onSubmit={keepValuesSubmit} className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-off-white p-4">
+    <form onSubmit={keepValuesSubmit} data-guide="databook-create-form" className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-off-white p-4">
       <input type="hidden" name="project_id" value={projectId} />
 
       <div className="w-48">

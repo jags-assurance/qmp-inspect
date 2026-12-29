@@ -145,7 +145,6 @@ export function CloseOutForm({
           <FormField label="Assigned to">
             <select
             name="assigned_to"
-            data-guide={assignedTo || !canAssign ? undefined : "ncr-assign"}
             defaultValue={assignedTo ?? ""}
             disabled={isClosed || !canAssign}
             className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-burgundy disabled:opacity-60"
@@ -194,7 +193,7 @@ export function CloseOutForm({
         </select>
       </div>
 
-      <div data-guide={capaLocked ? undefined : "ncr-cause"}>
+      <div>
         <div className="flex items-center justify-between">
           <label htmlFor="root_cause" className="block text-sm font-medium text-ink">
             <Tx>Root cause</Tx>
@@ -327,7 +326,7 @@ export function CloseOutForm({
 
       {!isClosed && (
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" name="close_now" value="false" variant="outline" disabled={pending || capaLocked}>
+          <Button type="submit" name="close_now" value="false" data-guide="ncr-save" data-guide-done={status === "open" && !!assignedTo && !!dueDate} variant="outline" disabled={pending || capaLocked}>
             {pending ? "Saving…" : "Save progress"}
           </Button>
           {canClose && (

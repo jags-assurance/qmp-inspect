@@ -1,3 +1,4 @@
+import { GuideMarker } from "@/components/domain/guide-marker";
 import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireSession } from "@/lib/auth/session";
@@ -141,6 +142,7 @@ export default async function NewNcrPage({
           <T>Linked to an inspection record; closing notifies the inspector to re-inspect.</T>
         </p>
       )}
+      <GuideMarker process="newncr" step="fill" />
       <NewNcrForm
         projects={projects ?? []}
         peopleByProject={peopleByProject}

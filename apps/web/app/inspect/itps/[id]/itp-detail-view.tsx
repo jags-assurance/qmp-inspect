@@ -1487,7 +1487,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
                 />
               )}
               {canEditContent && (
-                <div data-guide={(section.itp_items ?? []).length === 0 && noActivitiesYet ? "itp-add-item" : undefined}>
+                <div data-guide={(section.itp_items ?? []).length === 0 && noActivitiesYet ? "itp-first-item" : undefined}>
                 <AddItemForm
                   itpId={itp.id}
                   sectionId={section.id}

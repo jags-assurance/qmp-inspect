@@ -211,7 +211,7 @@ export function NewProjectForm({
       <FormMessage error={state.error} />
 
       <StickyActionBar>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" data-guide="project-create" disabled={pending}>
           {pending ? "Creating…" : "Create project"}
         </Button>
         <Link href="/inspect/projects" className={buttonVariants({ variant: "link-muted" })}>

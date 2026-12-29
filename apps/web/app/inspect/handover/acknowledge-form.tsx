@@ -191,7 +191,7 @@ export function AcknowledgeForm({
             {onBehalf ? "Client signature (optional when recording on their behalf)" : "Sign to accept"}
           </p>
           <div className="mt-1 max-w-md">
-            <SignaturePad onChange={setSignature} />
+            <div data-guide="handover-signature" data-guide-done={!!signature}><SignaturePad onChange={setSignature} /></div>
           </div>
           <label htmlFor={`ack_evidence_${certificateId}`} className="mt-3 block text-xs font-medium text-ink">
             <Tx>Supporting file (optional)</Tx>

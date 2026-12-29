@@ -50,6 +50,7 @@ export function AddItemForm({
     return (
       <button
         type="button"
+        data-guide="itp-add-item"
         onClick={() => setOpen(true)}
         className="w-full border-t border-border bg-off-white px-4 py-2.5 text-start text-sm font-medium text-burgundy hover:bg-burgundy/5"
       >
@@ -227,6 +228,7 @@ export function AddItemForm({
       )}
       <Button
         type="submit"
+        data-guide="itp-save-item"
         disabled={pending}
         variant="outline"
       >

@@ -1,3 +1,4 @@
+import { GuideMarker } from "@/components/domain/guide-marker";
 import { redirect } from "next/navigation";
 import { requireSession, isAdminStaff } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -81,6 +82,7 @@ export default async function NewProjectPage() {
         subtitle={<T>Set up a new project for a client organisation.</T>}
       />
 
+      <GuideMarker process="newproject" step="fill" />
       <NewProjectForm organizations={organizations} allowCreateOrg={isAdminStaff(session)} staffUsers={staffUsers} existingNumbersByOrg={existingNumbersByOrg} />
     </div>
   );

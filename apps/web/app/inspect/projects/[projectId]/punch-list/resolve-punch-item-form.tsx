@@ -54,15 +54,17 @@ export function ResolvePunchItemForm({ projectId, punchItemId }: { projectId: st
     >
       <input type="hidden" name="punch_item_id" value={punchItemId} />
       <input type="hidden" name="project_id" value={projectId} />
-      <textarea
-        name="closing_evidence"
-        required
-        rows={2}
-        value={evidence}
-        onChange={(e) => setEvidence(e.target.value)}
-        placeholder={tl("What was done to fix it (reference photo/record)…")}
-        className="w-full md:col-span-2 rounded-md border border-control-border bg-surface px-3 py-2 text-sm min-h-11"
-      />
+      <div data-guide="punch-note" className="md:col-span-2">
+        <textarea
+          name="closing_evidence"
+          required
+          rows={2}
+          value={evidence}
+          onChange={(e) => setEvidence(e.target.value)}
+          placeholder={tl("What was done to fix it (reference photo/record)…")}
+          className="block w-full rounded-md border border-control-border bg-surface px-3 py-2 text-sm min-h-11"
+        />
+      </div>
       <label className="text-xs font-medium text-ink md:col-span-2">
         <Tx>Photos of the fix (required)</Tx>
         <MarkupFileInput name="closing_photos"  accept="image/*" capture="environment" multiple required onChange={(e) => setHasPhoto(!!e.target.files?.length)} className="mt-1 w-full text-xs" />

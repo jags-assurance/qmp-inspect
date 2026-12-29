@@ -89,7 +89,8 @@ export function NcrPhotoUpload({ ncrId, projectId, onUploaded }: { ncrId: string
 
   return (
     <div className="mt-4 border-t border-border pt-4">
-      <label data-guide="ncr-photo" className="block text-xs text-muted"><Tx>Upload photo evidence</Tx></label>
+      <div data-guide="ncr-photo">
+      <label className="block text-xs text-muted"><Tx>Upload photo evidence</Tx></label>
       <label className="mt-1 flex items-center gap-2 text-xs text-muted">
         <input type="checkbox" checked={markupFirst} onChange={(e) => setMarkupFirst(e.target.checked)} />
         <Tx>Mark up each photo before upload</Tx>
@@ -104,6 +105,7 @@ export function NcrPhotoUpload({ ncrId, projectId, onUploaded }: { ncrId: string
         onChange={handleFileChange}
         className="mt-1 block text-sm text-ink file:me-3 file:rounded-md file:border file:border-border file:bg-surface file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-ink hover:file:bg-off-white disabled:opacity-50"
       />
+      </div>
       {uploading && <p className="mt-1 text-xs text-muted"><Tx>Uploading…</Tx></p>}
       {error && <p role="alert" className="mt-1 text-sm text-danger">{error}</p>}
     </div>

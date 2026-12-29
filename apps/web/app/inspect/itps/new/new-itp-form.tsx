@@ -106,7 +106,7 @@ export function NewItpForm({
       <FormMessage error={state.error} />
 
       <StickyActionBar inCard>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" data-guide="itp-create" disabled={pending}>
         {pending ? "Creating…" : "Create ITP"}
       </Button>
       </StickyActionBar>

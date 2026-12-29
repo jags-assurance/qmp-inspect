@@ -218,43 +218,111 @@ body {
   outline-offset: 1px;
 }
 
-/* Step-by-step guide (components/domain/work-guide.tsx): a ring and a short label on the next button to press. */
+/* Step-by-step guide (components/domain/work-guide.tsx): a numbered tab on every box to fill and button to press.
+   Burgundy with a gold number = do this now; green tick = done; white = comes later. */
 [data-guide-tip] {
+  --guide-tab: var(--color-surface);
+  --guide-text: var(--color-ink);
+  --guide-line: var(--color-control-border);
+  --guide-dot: var(--color-surface-sunken);
+  --guide-dot-text: var(--color-ink);
   position: relative;
-  outline: 3px solid var(--color-gold) !important;
-  outline-offset: 3px;
+  border-radius: 0.375rem;
+  outline: 1px dashed var(--guide-line) !important;
+  outline-offset: 5px;
 }
-/* Room for the label, so it never covers the heading or field above. */
+[data-guide-tip][data-guide-state="now"] {
+  --guide-tab: var(--color-burgundy);
+  --guide-text: #fff;
+  --guide-line: var(--color-burgundy);
+  --guide-dot: var(--color-gold);
+  outline: 2px solid var(--guide-line) !important;
+  box-shadow: 0 0 0 11px rgb(245 197 24 / 0.28);
+}
+[data-guide-tip][data-guide-state="done"] {
+  --guide-tab: var(--color-success-soft);
+  --guide-text: var(--color-success);
+  --guide-line: var(--color-success);
+  --guide-dot: var(--color-success);
+  --guide-dot-text: #fff;
+  outline-style: solid !important;
+}
+/* Room for the tab, so it never covers the heading or field above. */
 [data-guide-tip]:not(td *) {
-  margin-top: 2.25rem !important;
+  margin-top: 2.5rem !important;
 }
-[data-guide-tip][data-guide-end]::after {
-  inset-inline: auto 0;
+/* Keeps the ring clear of a link or button right beside it. */
+.flex:not(.flex-col) > button[data-guide-tip]:not(:last-child, td *) {
+  margin-inline-end: 0.75rem;
+}
+/* Neighbours in the same row stay level with the box that made room for its tab. */
+.flex:not(.flex-col):has(> [data-guide-tip]),
+.grid:has(> [data-guide-tip]),
+.grid:has(> * > [data-guide-tip]) {
+  align-items: end;
+}
+[data-guide-tip]::before,
+[data-guide-tip]::after {
+  position: absolute;
+  pointer-events: none;
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 [data-guide-tip]::after {
   content: attr(data-guide-tip);
-  position: absolute;
-  bottom: calc(100% + 8px);
-  inset-inline-start: 0;
-  z-index: 20;
+  /* Silent for screen readers: the strip at the top reads the same list. */
+  content: attr(data-guide-tip) / "";
+  bottom: calc(100% + 5px);
+  inset-inline-start: -6px;
+  z-index: 14;
   width: max-content;
-  max-width: 16rem;
-  padding: 0.25rem 0.5rem;
-  border-radius: 0.375rem;
-  background: var(--color-ink);
-  color: #fff;
-  font-size: 0.75rem;
-  font-weight: 500;
-  line-height: 1.3;
+  max-width: 17rem;
+  overflow: hidden;
+  padding: 0.25rem 0.625rem 0.25rem 1.75rem;
+  border: 1px solid var(--guide-line);
+  border-radius: 0.375rem 0.375rem 0.375rem 0;
+  background: var(--guide-tab);
+  color: var(--guide-text);
+  font-weight: 600;
   text-align: start;
-  white-space: normal;
-  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-guide-tip]::before {
+  content: attr(data-guide-n);
+  content: attr(data-guide-n) / "";
+  bottom: calc(100% + 9px);
+  inset-inline-start: -1px;
+  z-index: 15;
+  width: 1.125rem;
+  height: 1.125rem;
+  line-height: 1.125rem;
+  border-radius: 9999px;
+  background: var(--guide-dot);
+  color: var(--guide-dot-text);
+  font-weight: 700;
+  text-align: center;
+}
+[dir="rtl"] [data-guide-tip]::after {
+  padding: 0.25rem 1.75rem 0.25rem 0.625rem;
+  border-radius: 0.375rem 0.375rem 0 0.375rem;
+}
+/* Close to the far edge of the screen: the tab grows the other way. */
+[data-guide-tip][data-guide-end]::after {
+  inset-inline: auto -6px;
+  padding: 0.25rem 1.75rem 0.25rem 0.625rem;
+  border-radius: 0.375rem 0.375rem 0 0.375rem;
+}
+[data-guide-tip][data-guide-end]::before {
+  inset-inline: auto -1px;
 }
 @media print {
   [data-guide-tip] {
     margin-top: 0 !important;
     outline: none !important;
+    box-shadow: none;
   }
+  [data-guide-tip]::before,
   [data-guide-tip]::after {
     content: none;
   }
