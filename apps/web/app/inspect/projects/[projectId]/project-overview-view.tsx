@@ -390,7 +390,7 @@ export async function ProjectOverviewView({
             />
           )}
 
-      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-4 py-3 shadow-xs">
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-4 py-3 shadow-xs">
         <span className="text-sm font-medium text-ink"><T>Responsible Person:</T></span>
         {project.responsible_person ? (
           <span className="text-sm text-ink">
@@ -400,17 +400,17 @@ export async function ProjectOverviewView({
         ) : (
           <span className="text-sm text-muted"><T>Not set</T></span>
         )}
+        {isAdminStaff(session) && (
+          <ResponsiblePersonPicker
+            projectId={project.id}
+            currentResponsiblePersonId={project.responsible_person_id}
+            eligibleUsers={eligibleUsers}
+          />
+        )}
         <span className="w-full text-xs text-muted">
           <T>First contact for this project.</T>
         </span>
       </div>
-      {isAdminStaff(session) && (
-        <ResponsiblePersonPicker
-          projectId={project.id}
-          currentResponsiblePersonId={project.responsible_person_id}
-          eligibleUsers={eligibleUsers}
-        />
-      )}
 
       <StatGrid max={4} className="mt-5">
         <StatTile label="ITPs" value={itpCount ?? 0} href={`/inspect/projects/${project.id}?tab=itps`} />

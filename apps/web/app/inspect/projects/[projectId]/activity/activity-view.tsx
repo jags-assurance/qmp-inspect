@@ -524,7 +524,8 @@ export async function ActivityView({
         ) : (
           <form method="get" className="mt-3 flex flex-wrap gap-2">
             {range && <input type="hidden" name="range" value={range} />}
-            <select name="cat" defaultValue={filters.cat ?? ""} className="rounded-md border border-border bg-surface px-2 py-2 text-sm" aria-label={tl("Category")}>
+            <span className="">
+            <select name="cat" defaultValue={filters.cat ?? ""} className="w-full rounded-md border border-border bg-surface px-2 py-2 text-sm" aria-label={tl("Category")}>
               <option value=""><T>All categories</T></option>
               {ACTIVITY_CATEGORIES.map((c) => (
                 <option key={c.key} value={c.key}>
@@ -532,6 +533,7 @@ export async function ActivityView({
                 </option>
               ))}
             </select>
+            </span>
             <Button type="submit" >
               <T>Apply</T>
             </Button>

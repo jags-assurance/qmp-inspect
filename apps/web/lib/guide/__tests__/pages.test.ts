@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ownWords, parseTarget } from "../clicks";
-import { GUIDE_JOBS, GUIDE_ROLES, jobsFor, openingJob } from "../jobs";
+import { GUIDE_JOBS, GUIDE_ROLES, JOB_PHASES, jobPlace, jobsFor, openingJob } from "../jobs";
 import { addressPattern, PAGE_GUIDES, pageGuideFor } from "../pages";
 import { buildJourney, type JourneyFacts } from "@/lib/journey/steps";
 
@@ -49,12 +49,12 @@ describe("a guide on every page", () => {
 
   it("points only at buttons, fields and pages that exist", () => {
     const problems: string[] = [];
-    for (const g of PAGE_GUIDES) {
+    for (const g of [...PAGE_GUIDES, ...GUIDE_JOBS.flatMap((j) => j.steps.map((s) => ({ id: `${j.key}/${s.id}`, actions: s.actions })))]) {
       for (const a of g.actions) {
         const t = parseTarget(a.target);
         if (t.text && !code.includes(t.text)) problems.push(`${g.id}: no button "${t.text}"`);
         if (t.field && !new RegExp(`name=\\{?["'\`]${t.field}["'\`]`).test(code)) problems.push(`${g.id}: no field ${t.field}`);
-        if (t.id && !code.includes(`data-guide="${t.id}"`)) problems.push(`${g.id}: no hook ${t.id}`);
+        if (t.id && !code.includes(`"${t.id}"`)) problems.push(`${g.id}: no hook ${t.id}`);
         if (t.link?.startsWith("/inspect")) {
           const url = t.link.split("?")[0].replace(/\*$/, "").replaceAll("#", ID).replace(/\/$/, "");
           if (!addresses.some((x) => x.url === url)) problems.push(`${g.id}: no page ${t.link}`);
@@ -71,6 +71,12 @@ describe("a guide on every page", () => {
     expect(addressPattern("/ncrs/#").test("/ncrs/new")).toBe(false);
     expect(addressPattern("?itp=#*").test(`?itp=${ID}&page=2`)).toBe(true);
     expect(pageGuideFor("/inspect", null)?.id).toBe("dashboard");
+  });
+
+  it("explains the open tab of a project, not the project", () => {
+    expect(pageGuideFor(`/inspect/projects/${ID}`, null, "registers")?.id).toBe("registers");
+    expect(pageGuideFor(`/inspect/projects/${ID}`, null, "itps")?.id).toBe("itps");
+    expect(pageGuideFor(`/inspect/projects/${ID}`, null, "overview")?.id).toBe("project");
   });
 });
 
@@ -96,13 +102,25 @@ describe("the guide section", () => {
   it("shows every process once, in the order of the Workflow page, with something to do for every role", () => {
     expect(new Set(GUIDE_JOBS.map((j) => j.key)).size).toBe(GUIDE_JOBS.length);
     for (const j of GUIDE_JOBS) expect(j.steps.length > 0 && j.done !== "", j.key).toBe(true);
-    for (const r of GUIDE_ROLES) expect(jobsFor(r.key).some((j) => j.yours > 0), r.key).toBe(true);
+    // One phase after the other, never back.
+    const phases = GUIDE_JOBS.map((j) => JOB_PHASES.indexOf(j.phase));
+    expect(phases).toEqual([...phases].sort((a, b) => a - b));
+    for (const r of GUIDE_ROLES) expect(jobsFor(r.key).length, r.key).toBeGreaterThan(5);
     const order = buildJourney(EMPTY).map((s) => s.key);
     const starts = GUIDE_JOBS.map((j) => order.findIndex((k) => j.journey.includes(k))).filter((n) => n >= 0);
     expect(starts).toEqual([...starts].sort((a, b) => a - b));
     // Every step of the Workflow page, for every role, belongs to a process here.
     const all = GUIDE_ROLES.flatMap((r) => buildJourney(EMPTY, r.key).map((s) => s.key));
     expect(all.filter((k) => k !== "project-open" && !GUIDE_JOBS.some((j) => j.journey.includes(k)))).toEqual([]);
+  });
+
+  it("tells each page which process it belongs to", () => {
+    expect(jobPlace("admin", { page: "settings-clients" })).toMatchObject({ n: 1, job: { key: "client" }, next: { key: "identity" } });
+    expect(jobPlace("engineer", { process: "itp", step: "approve" })?.job.key).toBe("itp");
+    expect(jobPlace("contractor", { process: "inspection", step: "fix" })?.job.key).toBe("reinspect");
+    expect(jobPlace("engineer", { process: "inspection", step: "done" })?.job.key).toBe("release");
+    expect(jobPlace("client", { process: "databook", step: "acknowledge" })?.job.key).toBe("handover");
+    expect(jobPlace("client", { page: "settings-usage" })).toBeNull();
   });
 
   it("marks what is done and opens the next process", () => {

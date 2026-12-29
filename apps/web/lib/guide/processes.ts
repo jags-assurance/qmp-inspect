@@ -58,11 +58,12 @@ const PROCESSES = {
         title: "Add the activities",
         who: "JAGS staff",
         roles: ["admin", "engineer", "contractor"],
-        say: "Add each activity with its acceptance criteria and who signs it. Submit the plan when the list is complete.",
+        say: "Add each activity: what is checked, what is acceptable, and who signs. Hold stops the work until it is signed. Submit the plan when the list is complete.",
         actions: [
           { do: "press", target: "itp-first-item>itp-add-item" },
           { do: "fill", target: "itp-first-item>name:activity", label: "Activity" },
           { do: "fill", target: "itp-first-item>name:acceptance_criteria", label: "Acceptance criteria" },
+          { do: "choose", target: "itp-first-item>itp-who-signs", label: "Who signs (Hold, Witness, Review)" },
           { do: "press", target: "itp-first-item>itp-save-item" },
           { do: "press", target: "itp-submit", fallback: true },
         ],
@@ -305,6 +306,17 @@ const PROCESSES = {
         ],
       },
       {
+        id: "finish",
+        title: "Set the project to Completed",
+        who: "A JAGS Admin",
+        roles: ["admin"],
+        say: "Everything else is ready. Open the project, choose Completed at the top, then come back here.",
+        actions: [
+          { do: "choose", target: "project-status", label: "Completed" },
+          { do: "press", target: "databook-fix", label: "Fix, to open the project", fallback: true },
+        ],
+      },
+      {
         id: "compile",
         title: "Compile the final book",
         who: "JAGS staff",
@@ -507,9 +519,9 @@ export function punchGuideStep(i: { open: number; resolved: number }, role: Guid
   return i.open > 0 ? "resolve" : "done";
 }
 
-export function databookGuideStep(i: { status: string | null; gatesPass: boolean; acknowledged: boolean }): string {
+export function databookGuideStep(i: { status: string | null; gatesPass: boolean; acknowledged: boolean; onlyStatusLeft?: boolean }): string {
   if (!i.status) return "create";
-  if (i.status === "draft") return i.gatesPass ? "compile" : "clear";
+  if (i.status === "draft") return i.gatesPass ? "compile" : i.onlyStatusLeft ? "finish" : "clear";
   if (i.status === "compiled") return "issue";
   return i.acknowledged ? "done" : "acknowledge";
 }

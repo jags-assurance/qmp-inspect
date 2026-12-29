@@ -105,6 +105,8 @@ export function ProjectStatusControl({
       <input type="hidden" name="status" value={target ?? status} />
       <input type="hidden" name="reason" value={reason} />
       <div className="flex items-center gap-2">
+        {/* Counts as done in the guide only when it says Completed. */}
+        <span data-guide="project-status" data-guide-done={String(status === "completed")}>
         <select
           value={target ?? status}
           onChange={(e) => void onChange(e.currentTarget.value)}
@@ -118,6 +120,7 @@ export function ProjectStatusControl({
             </option>
           ))}
         </select>
+        </span>
         {pending && <span className="text-xs text-muted"><Tx>Saving…</Tx></span>}
       </div>
 

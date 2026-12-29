@@ -3,6 +3,8 @@ import Link from "next/link";
 import { MoreDetails } from "@/components/domain/more-details";
 import { requireSession, isAdminStaff } from "@/lib/auth/session";
 import { buttonVariants } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
+import { T } from "@/components/domain/t";
 import { HowToView } from "@/components/domain/how-to-view";
 import { guideRole } from "@/lib/guide/processes";
 
@@ -291,21 +293,16 @@ export default async function AppGuidePage({ searchParams }: { searchParams: Pro
   const categories: Category[] = ["Plan", "Execute", "Quality", "Records"];
 
   return (
-    <div className="max-w-4xl">
-      <div className="rounded-xl border border-border bg-gradient-to-br from-burgundy/5 to-transparent p-6">
-        <p className="text-xs font-semibold uppercase tracking-wide text-burgundy">QMP Inspect — App Guide</p>
-        <h1 className="mt-1 text-2xl font-semibold text-ink">How this application works</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted">
-          Choose what you want to do. You see every step, who does it and what to press.
-        </p>
+    <div>
+      <PageHeader title={<T>Guide</T>} subtitle={<T>Choose what you want to do. You see every step, who does it and what to press.</T>} />
+      <HowToView session={session} own={own} params={await searchParams} base="/inspect/guide" />
 
-      </div>
-
-      <div className="mt-8">
-        <HowToView session={session} own={own} params={await searchParams} base="/inspect/guide" />
-      </div>
-
-      <h2 className="mt-12 border-t border-border pt-8 text-lg font-semibold text-ink">More about how it works</h2>
+      <details className="group mt-10 rounded-lg border border-border bg-surface shadow-xs">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 font-semibold text-ink [&::-webkit-details-marker]:hidden">
+          <span className="flex-1"><T>More about how it works</T></span>
+          <span aria-hidden="true" className="text-muted transition-transform group-open:rotate-90 rtl:rotate-180">›</span>
+        </summary>
+        <div className="max-w-4xl border-t border-border px-4 pb-5">
         {roleContent && (
           <div className="mt-5 rounded-lg border border-burgundy/30 bg-surface p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -447,6 +444,8 @@ export default async function AppGuidePage({ searchParams }: { searchParams: Pro
           actually on it, and what you specifically are responsible for there.
         </p>
       </section>
+        </div>
+      </details>
     </div>
   );
 }

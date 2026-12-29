@@ -189,7 +189,7 @@ export function AddItemForm({
       )}
       </Disclosure>
       {parties.length > 0 && levels.length > 0 && (
-        <fieldset className="w-full rounded-md border border-border bg-surface px-3 py-2">
+        <fieldset data-guide="itp-who-signs" className="w-full rounded-md border border-border bg-surface px-3 py-2">
           <legend className="px-1 text-xs font-medium text-muted"><Tx>Sign-off level per party (optional — leave blank for no intervention)</Tx></legend>
           <div className="mt-1 grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
             {parties.map((party) => (

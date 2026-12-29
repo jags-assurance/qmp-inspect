@@ -4,7 +4,7 @@ import { TodayButton } from "@/components/ui/today-button";
 import { useState } from "react";
 import { useActionState } from "@/lib/hooks/use-action-state";
 import { updateProjectDetailsAction, type UpdateProjectDetailsState } from "@/lib/projects/actions";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { TimeZonePicker } from "@/components/domain/timezone-picker";
 import { Tx } from "@/components/domain/tx";
 import { MoreDetails } from "@/components/domain/more-details";
@@ -42,7 +42,7 @@ export function EditProjectDetailsForm({ project }: { project: EditableProject }
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="inline-flex min-h-11 items-center text-sm text-burgundy hover:underline"
+        className={buttonVariants({ variant: "outline", size: "sm" })}
       >
         {open ? "Close editor" : "Edit project details"}
       </button>

@@ -205,13 +205,15 @@ export async function DocumentTraceabilityView({
 
       <form method="get" className="mt-6 flex max-w-3xl flex-wrap gap-2 print:hidden">
         {embedded && <input type="hidden" name="section" value="traceability" />}
+        <span className="min-w-0 flex-1 basis-64">
         <input aria-label={tl("ITP / NCR / IRN number, heat / batch / PO / cert number, instrument ID, welder ID / WPQ")}
           type="text"
           name="q"
           defaultValue={query}
           placeholder={tl("ITP / NCR / IRN number, heat / batch / PO / cert number, instrument ID, welder ID / WPQ")}
-          className="flex-1 rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-burgundy"
+          className="min-h-11 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-burgundy"
         />
+        </span>
         <Button
           type="submit"
           

@@ -347,7 +347,7 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
 
   return (
     <div className={embedded ? "" : "max-w-6xl"}>
-      <GuideMarker process="databook" step={databookGuideStep({ status: latest?.status ?? null, gatesPass: allGatesPass, acknowledged: Boolean(latestCert?.acknowledged_at) })} />
+      <GuideMarker process="databook" step={databookGuideStep({ status: latest?.status ?? null, gatesPass: allGatesPass, onlyStatusLeft: !projectCompleted && failingGates.length === 1, acknowledged: Boolean(latestCert?.acknowledged_at) })} />
       <RealtimeRefresh table="data_books" filter={`project_id=eq.${projectId}`} />
       {!embedded && (
         <Link href={base} className="inline-flex min-h-9 items-center text-sm text-burgundy hover:underline [@media(pointer:coarse)]:min-h-11">

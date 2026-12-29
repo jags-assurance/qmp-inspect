@@ -98,7 +98,7 @@ export const PAGE_GUIDES: PageGuideEntry[] = [
     path: "/support",
     title: "Help and support",
     say: "Look in the guide first. If you are still stuck, contact the people named here.",
-    actions: [press("link:/inspect/guide", "Every job, step by step")],
+    actions: [press("link:/inspect/guide", "Every process, step by step")],
   },
 
   // ---- Projects
@@ -115,13 +115,20 @@ export const PAGE_GUIDES: PageGuideEntry[] = [
     group: "Projects",
     path: "/projects/#",
     title: "One project",
-    say: "The home page of this project. Set up its people first, then its plans. The numbers open the matching list.",
+    say: "The home page of this project. The numbers are the order of the work, from its first company to the Data Book.",
     actions: [
-      press("text:Edit project details", "Change name, dates or status"),
-      press("text:+ Add party", "Add a company to this project"),
+      press("text:Edit project details", "Check the name and dates"),
+      press("text:+ Add party", "Add each company"),
       press("text:Members", "Add people to a company"),
-      press("link:/inspect/start-work?project=#", "Start an inspection"),
-      press("link:/inspect/vault?project=#", "Open its documents"),
+      press("text:Review & ITP rules", "Choose who may write plans"),
+      press("text:Inspection settings", "Add the places on site"),
+      press("link:/inspect/vault?project=#", "Add the documents"),
+      press("link:/inspect/projects/#?tab=registers", "Record instruments and welders"),
+      press("link:/inspect/projects/#?tab=itps", "Make the inspection plans"),
+      press("link:/inspect/start-work?project=#", "Do the inspections"),
+      press("link:/inspect/projects/#?tab=ncrs", "Close the NCRs"),
+      press("link:/inspect/projects/#?tab=punch-list", "Clear the punch list"),
+      press("link:/inspect/projects/#?tab=data-book", "Make the Data Book"),
     ],
   },
   {
@@ -199,6 +206,7 @@ export const PAGE_GUIDES: PageGuideEntry[] = [
       find("For a plan"),
       press("link:/inspect/itps?status=under_review", "Plans waiting for approval"),
       press("link:?itp=#*", "Open this plan"),
+      { do: "press", target: "link:/inspect/itps/#", label: "Open this plan", fallback: true },
     ],
   },
   {
@@ -368,10 +376,10 @@ export const PAGE_GUIDES: PageGuideEntry[] = [
     title: "Settings",
     say: "For a new client, go in this order: the client, its record numbers, its people. The rest can wait.",
     actions: [
-      press("link:/inspect/settings?section=clients", "1st: add the client"),
-      press("link:/inspect/settings?section=numbering", "2nd: set the record numbers"),
-      press("link:/inspect/settings?section=staff-access", "3rd: give people access"),
-      press("link:/inspect/settings?section=how-to", "Every job, step by step"),
+      press("link:/inspect/settings?section=clients", "Add the client"),
+      press("link:/inspect/settings?section=numbering", "Set the record numbers"),
+      press("link:/inspect/settings?section=staff-access", "Give people access"),
+      press("link:/inspect/settings?section=how-to", "Every process, step by step"),
     ],
   },
   {
@@ -444,7 +452,7 @@ export const PAGE_GUIDES: PageGuideEntry[] = [
   setting("retention", "How long files are kept", "Set the largest upload, and after how many years old files are listed for removal.", [choose("name:org", "Client organisation"), fill("name:max_upload_mb", "Largest file, in MB"), press("text:Save upload limit"), press("text:Save retention rule")]),
   setting("data-requests", "Requests about personal data", "When a person asks what you hold about them, look them up here.", [fill("name:q", "Their name or email"), press("text:Look up", "Find their data")], true),
   setting("orphan-photos", "Photos nobody uses", "Uploaded photos that are not linked to a record. Check before you remove one.", []),
-  setting("how-to", "Every job, step by step", "Choose a role, open a job and follow the numbers. The same numbers show on the real page.", []),
+  setting("how-to", "Every process, step by step", "Choose what you want to do and follow the numbers. The same numbers show on the real page.", []),
 ];
 
 const ID = "[0-9a-f-]{36}";
@@ -455,11 +463,15 @@ export function addressPattern(pattern: string): RegExp {
   return new RegExp(`^${pattern.split(/([#*])/).map((p) => (p === "#" ? ID : p === "*" ? ".*" : escape(p))).join("")}$`);
 }
 
-/** The guide for an address, or null. `section` is the ?section= of the Settings page. */
-export function pageGuideFor(pathname: string, section: string | null): PageGuideEntry | null {
+/** The tabs of a project show the same lists as these pages. */
+const TAB_PAGES: Record<string, string> = { itps: "/itps", ncrs: "/ncrs", observations: "/observations" };
+
+/** The guide for an address, or null. `section` is the ?section= of the Settings page, `tab` the ?tab= of a project. */
+export function pageGuideFor(pathname: string, section: string | null, tab: string | null = null): PageGuideEntry | null {
   let path = pathname.replace(/^\/inspect/, "").replace(/\/$/, "");
   const own = /^\/organisation\/([a-z-]+)$/.exec(path);
   if (own) [path, section] = ["/settings", own[1]];
+  if (tab && tab !== "overview" && addressPattern("/projects/#").test(path)) path = TAB_PAGES[tab] ?? `${path}/${tab}`;
   const hits = PAGE_GUIDES.filter((g) => addressPattern(g.path).test(path));
   return hits.find((g) => g.section === (section ?? undefined)) ?? hits.find((g) => !g.section) ?? null;
 }

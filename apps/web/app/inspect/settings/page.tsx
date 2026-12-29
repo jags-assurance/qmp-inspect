@@ -38,31 +38,10 @@ import { PageHeader } from "@/components/ui/page-header";
 
 export const metadata: Metadata = { title: "Settings" };
 
-const DESCRIPTIONS: Record<string, string> = {
-  clients: "Companies you work for, and their projects.",
-  "client-teams": "Group a client's people into teams.",
-  "checklist-library": "Reusable checklist items for ITPs.",
-  "staff-access": "Who on your staff can sign in, and what they can do.",
-  roles: "Define custom roles and their permissions.",
-  teams: "Staff teams and their leads.",
-  "module-licensing": "Switch features on or off per organisation.",
-  numbering: "How ITP, NCR and IRN numbers are generated.",
-  branding: "Logo and colours shown to your organisation.",
-  terminology: "Rename key terms such as Field Engineer and Observation.",
-  automation: "Rules that act automatically, such as reminders.",
-  insights: "Cross-project quality trends.",
-  reporting: "Scheduled and on-demand report settings.",
-  "cloud-sync": "Mirror documents to a cloud folder.",
-  "intervention-levels": "Hold, witness and review level definitions.",
-  plans: "Plan limits and seats in use.",
-  retention: "How long documents are kept, and the ones past that period.",
-  "system-health": "Which features are configured, worker activity and email queue.",
-  "data-requests": "Answer a person's request for a copy of their data, or for deletion.",
-  "orphan-photos": "Photos uploaded but never linked to a record.",
-  traceability: "Look up any ITP, NCR or inspection and see its full history.",
-  usage: "AI and PDF usage with a cost estimate, last 30 days.",
-  "root-causes": "The root-cause list used when closing NCRs.",
-  "how-to": "Every job in the app, step by step, for each role.",
+/** Sections that do not show a name of their own: the page writes it, with one line about it. */
+const UNTITLED: Record<string, string> = {
+  "how-to": "Choose what you want to do. You see every step, who does it and what to press.",
+  "system-health": "Which features are switched on, and what is missing.",
 };
 
 async function HowToSection({ params }: { params: Params }) {
@@ -115,7 +94,7 @@ const ALL_AREAS: SettingsArea[] = [
     key: "help",
     label: "Guide",
     description: "How to do every job, who does each step, and what every page is for.",
-    items: [{ key: "how-to", label: "Every job, step by step" }],
+    items: [{ key: "how-to", label: "Every process, step by step" }],
   },
   {
     key: "people",
@@ -254,13 +233,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div>
-      <PageHeader
-        className="mb-0"
-        title={<T>Settings</T>}
-        subtitle={DESCRIPTIONS[current.key] ?? "Manage your organisation."}
-      />
+      {UNTITLED[current.key] ? (
+        <PageHeader className="mb-0" title={<T>{current.label}</T>} subtitle={<T>{UNTITLED[current.key]}</T>} />
+      ) : (
+        <h1 className="sr-only"><T>{current.label}</T></h1>
+      )}
       <SettingsAreaTabs area={area} active={current.key} showAllLink={areas.length > 1} />
-      <section className="mt-6 min-w-0" aria-label={current.label}>
+      <section className="mt-5 min-w-0" aria-label={current.label}>
         <Suspense key={current.key} fallback={<SettingsSkeleton />}>
           {RENDERERS[current.key](viewParams)}
         </Suspense>

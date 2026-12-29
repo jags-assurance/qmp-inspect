@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { GUIDE_MODE_STORAGE_KEY, parseGuideMode, serializeGuideMode } from "@/lib/guide/guide-mode";
 import { PAGE_HINTS, type PageHintKey } from "@/lib/guide/hints";
 import { useTranslate } from "@/lib/i18n/locale-context";
@@ -76,9 +76,20 @@ export function GuideToggle() {
   );
 }
 
+const never = () => () => {};
+/**
+ * On, for a part of the page that may arrive after the choice was read. While React takes over such a part it must
+ * show what the server sent (Off), or React throws the part away and builds it again.
+ */
+function useGuideOnHere(): boolean {
+  const { on } = useGuideMode();
+  const taken = useSyncExternalStore(never, () => true, () => false);
+  return on && taken;
+}
+
 /** A short how-to note, shown only while the guide is On. */
 export function GuideHint({ title, children, className = "" }: { title: string; children: ReactNode; className?: string }) {
-  if (!useGuideMode().on) return null;
+  if (!useGuideOnHere()) return null;
   return (
     <aside className={`no-print flex gap-3 rounded-lg border border-success/40 bg-success-soft px-3 py-2.5 text-start text-sm text-ink sm:px-4 ${className}`}>
       <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success text-xs font-bold text-white">i</span>
@@ -92,7 +103,7 @@ export function GuideHint({ title, children, className = "" }: { title: string; 
 
 /** The opposite: for a folded explanation that the hint already gives while the guide is On. */
 export function WhenGuideOff({ children }: { children: ReactNode }) {
-  return useGuideMode().on ? null : children;
+  return useGuideOnHere() ? null : children;
 }
 
 /** Numbered steps for a GuideHint, each naming the button to press. */

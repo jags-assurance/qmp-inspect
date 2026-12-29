@@ -25,14 +25,14 @@ export function ResponsiblePersonPicker({
   const keepValuesSubmit = useKeepFormValues(state, formAction, { edit: true });
 
   return (
-    <form onSubmit={keepValuesSubmit} className="mt-2 flex flex-wrap items-center gap-2">
+    <form onSubmit={keepValuesSubmit} className="flex max-w-full flex-wrap items-center gap-2">
       <input type="hidden" name="project_id" value={projectId} />
       <select
         name="responsible_person_id"
         defaultValue={currentResponsiblePersonId ?? ""}
         onChange={(e) => e.currentTarget.form?.requestSubmit()}
         disabled={pending}
-        className="rounded-md border border-border bg-surface px-2 py-1 text-sm outline-none focus:border-burgundy"
+        className="min-h-9 max-w-full rounded-md border border-border bg-surface px-2 py-1 text-sm outline-none focus:border-burgundy"
       >
         <option value=""><Tx>— none set —</Tx></option>
         {eligibleUsers.map((u) => (

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getGuideProcess, guideView, type GuideAction, type GuideRole } from "@/lib/guide/processes";
+import { jobPlace } from "@/lib/guide/jobs";
 import { addressPattern, pageGuideFor, type PageGuideEntry } from "@/lib/guide/pages";
 import { clickStates, GUIDE_VERB, parseTarget, type ClickState } from "@/lib/guide/clicks";
 import { useTranslate } from "@/lib/i18n/locale-context";
@@ -25,7 +26,7 @@ const visible = (el: Element) => el.getClientRects().length > 0;
 /** The box around one field: its label or the wrapper that holds only this field. */
 function fieldBox(el: Control): HTMLElement | null {
   const box = el.closest("label") ?? el.parentElement;
-  if (!box || box instanceof HTMLFormElement) return null;
+  if (!box) return null;
   const names = new Set(Array.from(box.querySelectorAll<Control>(CONTROLS)).map((c) => c.name).filter(Boolean));
   return names.size > 1 ? null : box;
 }
@@ -46,7 +47,8 @@ interface Found {
   blocked: boolean;
 }
 
-const words = (el: Element) => (el.textContent ?? "").replace(/[▸›→]/g, "").replace(/\s+/g, " ").trim();
+/** A button's own words, without its arrow, its dots or a count such as "(3)". */
+const words = (el: Element) => (el.textContent ?? "").replace(/[▸›→…]/g, "").replace(/\s+/g, " ").replace(/\(\d+\)\s*$/, "").trim();
 
 /** A link by address, a button by its words, or the search box: used on pages that have no hooks of their own. */
 function findOnPage(t: ReturnType<typeof parseTarget>, scope: ParentNode, tl: (s: string) => string): HTMLElement | null {
@@ -133,17 +135,10 @@ export function WorkGuide({ role }: { role: GuideRole }) {
 
     const step = next && guideView(next.process, next.step, role, next.skip.split(","))?.current;
     const known = next && getGuideProcess(next.process);
-    const own = known ? null : pageGuideFor(window.location.pathname, new URLSearchParams(window.location.search).get("section"));
+    const query = new URLSearchParams(window.location.search);
+    const own = known ? null : pageGuideFor(window.location.pathname, query.get("section"), query.get("tab"));
     setPage(own);
     const found = own ? findClicks(own.actions, tl) : step && step.yours ? findClicks(step.actions, tl) : [];
-    // On a page that is only explained, the numbers follow the screen from top to bottom.
-    if (own && !own.form) {
-      const place = new Map(found.map((f) => [f, f.el.getBoundingClientRect()]));
-      found.sort((a, b) => {
-        const [x, y] = [place.get(a)!, place.get(b)!];
-        return Math.abs(x.bottom - y.bottom) > 12 ? x.bottom - y.bottom : x.left - y.left;
-      });
-    }
     const states: ClickState[] = own && !own.form ? found.map(() => "info") : clickStates(found);
     clearLabels(found.map((f) => f.el));
     found.forEach(({ el, text }, i) => {
@@ -217,6 +212,8 @@ export function WorkGuide({ role }: { role: GuideRole }) {
   const single = !view || view.steps.length === 1;
   const say = page?.say ?? (current?.yours ? current.say : null);
   const now = clicks.find((c) => c.state === "now");
+  const place = page ? jobPlace(role, { page: page.id }) : marker ? jobPlace(role, marker) : null;
+  const finished = !page && !current;
   const link = "min-h-8 underline [@media(pointer:coarse)]:min-h-11";
 
   return (
@@ -224,6 +221,11 @@ export function WorkGuide({ role }: { role: GuideRole }) {
       <section ref={strip} data-work-guide="" aria-label={tl("Step-by-step guide")} className="no-print mb-4 rounded-lg border border-border bg-surface px-3 py-3 text-sm text-ink shadow-xs sm:px-4">
         <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
           <div className="min-w-0 flex-1 basis-64">
+            {place && (
+              <Link href={`/inspect/guide?job=${place.job.key}`} className="mb-1 inline-flex min-h-6 items-center gap-1 text-xs font-medium text-burgundy hover:underline [@media(pointer:coarse)]:min-h-11">
+                <span><Tx>Process</Tx> {place.n} <Tx>of</Tx> {place.of}: <Tx>{place.job.name}</Tx></span>
+              </Link>
+            )}
             <p className="font-semibold" role="status">
               {page ? (
                 <Tx>{page.title}</Tx>
@@ -236,6 +238,11 @@ export function WorkGuide({ role }: { role: GuideRole }) {
                 <Tx>{view?.done ?? ""}</Tx>
               )}
             </p>
+            {finished && place?.next && (
+              <Link href={place.next.href.includes("/settings") && role !== "admin" ? `/inspect/guide?job=${place.next.key}` : place.next.href} className="mt-1 inline-flex min-h-8 items-center font-medium text-burgundy underline [@media(pointer:coarse)]:min-h-11">
+                <span><Tx>Next process:</Tx> <Tx>{place.next.name}</Tx> →</span>
+              </Link>
+            )}
             {(say || current) && (
               <p className="mt-1 text-muted">
                 {say ? <Tx>{say}</Tx> : <><Tx>Waiting for:</Tx> <span className="text-ink"><Tx>{current?.who ?? ""}</Tx></span>. <Tx>You have nothing to press here now.</Tx></>}
@@ -249,7 +256,7 @@ export function WorkGuide({ role }: { role: GuideRole }) {
               </button>
             )}
             {pathname !== "/inspect/guide" && (
-              <Link href={view && marker ? `/inspect/guide?job=${marker.process}` : "/inspect/guide"} className={`inline-flex items-center ${link} text-ink`}><Tx>Every job</Tx></Link>
+              <Link href="/inspect/guide" className={`inline-flex items-center ${link} text-ink`}><Tx>All processes</Tx></Link>
             )}
             <button type="button" onClick={() => setOn(false)} className={`${link} text-muted`} title={tl("You can turn it on again at the top of the page")}>
               <Tx>Turn off</Tx>

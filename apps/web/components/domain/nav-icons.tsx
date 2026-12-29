@@ -22,6 +22,25 @@ function Icon(props: SVGProps<SVGSVGElement>) {
 }
 
 const ICONS: Record<string, (props: SVGProps<SVGSVGElement>) => React.ReactElement> = {
+  Workflow: (p) => (
+    <Icon {...p}>
+      <path d="M3.5 5l1.2 1.2L7 4M3.5 10.5l1.2 1.2L7 9.5M10 5.2h6.5M10 10.7h6.5M10 16h6.5" />
+      <circle cx="5" cy="16" r="1.2" />
+    </Icon>
+  ),
+  Guide: (p) => (
+    <Icon {...p}>
+      <circle cx="10" cy="10" r="7" />
+      <path d="M7.9 8a2.1 2.1 0 114 .7c-.4 1-1.9 1.2-1.9 2.5M10 14h.01" />
+    </Icon>
+  ),
+  Settings: (p) => (
+    <Icon {...p}>
+      <path d="M3 6h7M14 6h3M3 14h3M10 14h7" />
+      <circle cx="12" cy="6" r="2" />
+      <circle cx="8" cy="14" r="2" />
+    </Icon>
+  ),
   "← JAGS Assurance": (p) => (
     <Icon {...p}>
       <circle cx="10" cy="10" r="7" />

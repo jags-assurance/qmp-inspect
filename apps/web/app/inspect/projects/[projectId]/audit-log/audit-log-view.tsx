@@ -211,7 +211,8 @@ export async function AuditLogView({
         ) : (
           <form method="get" className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-4">
             {range && <input type="hidden" name="range" value={range} />}
-            <select name="cat" defaultValue={filters.cat ?? ""} className="rounded-md border border-border bg-surface px-2 py-2 text-sm" aria-label={tl("Category")}>
+            <span className="">
+            <select name="cat" defaultValue={filters.cat ?? ""} className="w-full rounded-md border border-border bg-surface px-2 py-2 text-sm" aria-label={tl("Category")}>
               <option value=""><T>All categories</T></option>
               {categories.map((c) => (
                 <option key={c} value={c}>
@@ -219,7 +220,9 @@ export async function AuditLogView({
                 </option>
               ))}
             </select>
-            <select name="actor" defaultValue={filters.actor ?? ""} className="rounded-md border border-border bg-surface px-2 py-2 text-sm" aria-label={tl("Person")}>
+            </span>
+            <span className="">
+            <select name="actor" defaultValue={filters.actor ?? ""} className="w-full rounded-md border border-border bg-surface px-2 py-2 text-sm" aria-label={tl("Person")}>
               <option value=""><T>Everyone</T></option>
               {actors.map(([id, name]) => (
                 <option key={id} value={id}>
@@ -227,6 +230,7 @@ export async function AuditLogView({
                 </option>
               ))}
             </select>
+            </span>
             <Button type="submit" >
               <T>Apply</T>
             </Button>

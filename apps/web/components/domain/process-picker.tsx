@@ -6,7 +6,7 @@ import { useTranslate } from "@/lib/i18n/locale-context";
 import { Tx } from "./tx";
 
 /** "What do you want to do?": choosing a process shows its steps straight away. */
-export function ProcessPicker({ value, options }: { value: string; options: { key: string; label: string; href: string }[] }) {
+export function ProcessPicker({ value, groups }: { value: string; groups: { label: string; options: { key: string; n: number; label: string; mark: string; href: string }[] }[] }) {
   const router = useRouter();
   const tl = useTranslate();
   const [pending, start] = useTransition();
@@ -18,13 +18,17 @@ export function ProcessPicker({ value, options }: { value: string; options: { ke
         defaultValue={value}
         aria-busy={pending}
         onChange={(e) => {
-          const to = options.find((o) => o.key === e.target.value);
+          const to = groups.flatMap((g) => g.options).find((o) => o.key === e.target.value);
           if (to) start(() => router.push(to.href, { scroll: false }));
         }}
-        className="mt-2 min-h-12 w-full max-w-xl rounded-md border-2 border-burgundy bg-surface px-3 text-base font-medium text-ink outline-none focus:ring-2 focus:ring-gold"
+        className="mt-2 min-h-12 w-full rounded-md border-2 border-burgundy bg-surface px-3 text-base font-medium text-ink outline-none focus:ring-2 focus:ring-gold"
       >
-        {options.map((o, i) => (
-          <option key={o.key} value={o.key}>{`${i + 1}. ${tl(o.label)}`}</option>
+        {groups.map((g) => (
+          <optgroup key={g.label} label={tl(g.label)}>
+            {g.options.map((o) => (
+              <option key={o.key} value={o.key}>{`${o.n}. ${tl(o.label)}${o.mark && ` ${o.mark}`}`}</option>
+            ))}
+          </optgroup>
         ))}
       </select>
     </label>
