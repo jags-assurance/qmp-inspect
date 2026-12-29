@@ -131,6 +131,7 @@ export function NextStepsCard({ items, total, notify = null, roleKey, isStaff }:
               </div>
               <Link
                 href={item.href}
+                data-guide="today-first"
                 prefetch={false}
                 className={cn(buttonVariants({ variant: "primary" }), "w-full shrink-0 border-success bg-success hover:bg-success/90 sm:w-auto")}
               >

@@ -17,7 +17,7 @@ export function guideRole(session: { isJagsStaff: boolean; grants: { role: strin
 
 export interface GuideAction {
   do: GuideDo;
-  /** The `data-guide` name of the button or box, or "name:x" for the form field called x (see parseTarget). */
+  /** The `data-guide` name of the button or box, "name:x" for the form field called x, or another kind (see parseTarget). */
   target: string;
   /** What the label says after the verb. A button without one uses its own words, so the two always match. */
   label?: string;

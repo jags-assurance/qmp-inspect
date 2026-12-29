@@ -165,7 +165,7 @@ export function TodayQueue({
                             {row}
                           </button>
                         ) : (
-                          <Link href={item.href ?? "#"} className={cls}>
+                          <Link href={item.href ?? "#"} data-guide="today-first" className={cls}>
                             {row}
                           </Link>
                         )}

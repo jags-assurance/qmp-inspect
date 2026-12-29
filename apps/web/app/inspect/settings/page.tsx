@@ -32,6 +32,8 @@ import { UsageAndCostView } from "../organisation/usage/page";
 import { TerminologyView } from "../organisation/terminology/terminology-view";
 import { RootCausesView } from "../organisation/root-causes/root-causes-view";
 import { T } from "@/components/domain/t";
+import { HowToView } from "@/components/domain/how-to-view";
+import { guideRole } from "@/lib/guide/processes";
 import { PageHeader } from "@/components/ui/page-header";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -60,7 +62,14 @@ const DESCRIPTIONS: Record<string, string> = {
   traceability: "Look up any ITP, NCR or inspection and see its full history.",
   usage: "AI and PDF usage with a cost estimate, last 30 days.",
   "root-causes": "The root-cause list used when closing NCRs.",
+  "how-to": "Every job in the app, step by step, for each role.",
 };
+
+async function HowToSection({ params }: { params: Params }) {
+  const session = await requireSession();
+  const own = guideRole(session, isAdminStaff(session));
+  return <HowToView session={session} own={own} params={params} base="/inspect/settings?section=how-to" />;
+}
 
 type Params = Record<string, string | string[] | undefined>;
 type Render = (sp: Params) => ReactNode;
@@ -93,14 +102,21 @@ const RENDERERS: Record<string, Render> = {
   traceability: (sp) => <DocumentTraceabilityView searchParams={asView(sp)} embedded />,
   usage: (sp) => <UsageAndCostView searchParams={asView(sp)} embedded />,
   "root-causes": (sp) => <RootCausesView searchParams={asView(sp)} embedded />,
+  "how-to": (sp) => <HowToSection params={sp} />,
 };
 
 /**
- * Settings, in six plain-language areas. A person picks the job, then the section; related sections sit
+ * Settings, in seven plain-language areas. A person picks the job, then the section; related sections sit
  * together as tabs. Every section key and address is unchanged (?section=<key>); items with `href` open
  * their own page.
  */
 const ALL_AREAS: SettingsArea[] = [
+  {
+    key: "help",
+    label: "Guide",
+    description: "How to do every job, who does each step, and what every page is for.",
+    items: [{ key: "how-to", label: "Every job, step by step" }],
+  },
   {
     key: "people",
     label: "People & access",

@@ -22,7 +22,7 @@ export async function WhatNextCard() {
               <Tx>{t.text}</Tx>
               {t.id === usual && <span className="block text-xs text-muted"><T>First because this is the work you do most.</T></span>}
             </span>
-            <Link href={t.href} prefetch={false} className={buttonVariants({ size: "sm", variant: "outline" })}>
+            <Link href={t.href} prefetch={false} data-guide="today-first" className={buttonVariants({ size: "sm", variant: "outline" })}>
               <Tx>{t.action}</Tx>
             </Link>
           </li>

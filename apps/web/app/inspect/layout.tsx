@@ -240,6 +240,7 @@ export default async function InspectLayout({ children }: { children: React.Reac
             group: "Admin",
             activePrefixes: ["/inspect/organisation", "/inspect/itp-master"],
             palette: [
+              { label: "Every job, step by step", href: "/inspect/settings?section=how-to" },
               { label: "Client Organisations", href: "/inspect/settings?section=clients" },
               { label: "Client Teams", href: "/inspect/settings?section=client-teams" },
               { label: "Master ITP Library", href: "/inspect/itp-master" },

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { MoreDetails } from "@/components/domain/more-details";
 import { requireSession, isAdminStaff } from "@/lib/auth/session";
 import { buttonVariants } from "@/components/ui/button";
+import { HowToView } from "@/components/domain/how-to-view";
+import { guideRole } from "@/lib/guide/processes";
 
 export const metadata: Metadata = { title: "Guide" };
 
@@ -275,8 +277,9 @@ function PunchListLifecycleDiagram() {
   );
 }
 
-export default async function AppGuidePage() {
+export default async function AppGuidePage({ searchParams }: { searchParams: Promise<{ as?: string; job?: string }> }) {
   const session = await requireSession();
+  const own = guideRole(session, isAdminStaff(session));
 
   const roleKey = session.isJagsStaff
     ? isAdminStaff(session)
@@ -293,9 +296,16 @@ export default async function AppGuidePage() {
         <p className="text-xs font-semibold uppercase tracking-wide text-burgundy">QMP Inspect — App Guide</p>
         <h1 className="mt-1 text-2xl font-semibold text-ink">How this application works</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
-          What the app does and what your role is responsible for.
+          Choose what you want to do. You see every step, who does it and what to press.
         </p>
 
+      </div>
+
+      <div className="mt-8">
+        <HowToView session={session} own={own} params={await searchParams} base="/inspect/guide" />
+      </div>
+
+      <h2 className="mt-12 border-t border-border pt-8 text-lg font-semibold text-ink">More about how it works</h2>
         {roleContent && (
           <div className="mt-5 rounded-lg border border-burgundy/30 bg-surface p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -320,9 +330,7 @@ export default async function AppGuidePage() {
             </ul>
           </div>
         )}
-      </div>
-
-      <section className="mt-8">
+      <section className="mt-6">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Every role, at a glance</h2>
         <MoreDetails bare label="Show" className="mt-2">
         <p className="mt-1 text-sm text-muted">

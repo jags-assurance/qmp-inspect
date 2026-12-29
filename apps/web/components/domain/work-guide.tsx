@@ -1,15 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { guideView, type GuideAction, type GuideRole } from "@/lib/guide/processes";
+import { getGuideProcess, guideView, type GuideAction, type GuideRole } from "@/lib/guide/processes";
+import { addressPattern, pageGuideFor, type PageGuideEntry } from "@/lib/guide/pages";
 import { clickStates, GUIDE_VERB, parseTarget, type ClickState } from "@/lib/guide/clicks";
 import { useTranslate } from "@/lib/i18n/locale-context";
 import { useGuideMode } from "./guide-mode";
 import { Tx } from "./tx";
 
 const TIP = "data-guide-tip";
-const ATTRS = [TIP, "data-guide-key", "data-guide-n", "data-guide-state", "data-guide-end"];
+const ATTRS = [TIP, "data-guide-key", "data-guide-n", "data-guide-state", "data-guide-end", "data-guide-tight"];
+/** The space a label needs: its words, its number and its edges. */
+const labelWidth = (text: string) => Math.min(304, text.length * 7.6 + 46);
 type Marker = { process: string; step: string; skip: string };
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 /** One numbered label, as shown in the strip. */
@@ -42,6 +46,24 @@ interface Found {
   blocked: boolean;
 }
 
+const words = (el: Element) => (el.textContent ?? "").replace(/[▸›→]/g, "").replace(/\s+/g, " ").trim();
+
+/** A link by address, a button by its words, or the search box: used on pages that have no hooks of their own. */
+function findOnPage(t: ReturnType<typeof parseTarget>, scope: ParentNode, tl: (s: string) => string): HTMLElement | null {
+  const main = scope instanceof Document ? document.getElementById("main-content") : (scope as HTMLElement);
+  const pick = (selector: string, ok: (el: HTMLElement) => boolean) =>
+    Array.from(main?.querySelectorAll<HTMLElement>(selector) ?? []).find((el) => visible(el) && !el.closest("[data-work-guide]") && ok(el)) ?? null;
+  if (t.link) {
+    const address = addressPattern(t.link);
+    return pick("a[href]", (el) => address.test(el.getAttribute("href") ?? ""));
+  }
+  if (t.text) {
+    const wanted = [t.text, tl(t.text)];
+    return pick("button,summary,a,[role=tab]", (el) => wanted.includes(words(el)));
+  }
+  return pick("input[type=search],input[placeholder^=Search]", () => true)?.parentElement ?? null;
+}
+
 /** Everything this step asks for that is on the page now, in order. */
 function findClicks(actions: GuideAction[], tl: (s: string) => string): Found[] {
   // A side panel or dialog covers the page: look only inside the top one when it is open.
@@ -53,7 +75,9 @@ function findClicks(actions: GuideAction[], tl: (s: string) => string): Found[] 
     const t = parseTarget(a.target);
     const root = t.within ? scope.querySelector(`[data-guide="${t.within}"]`) : scope;
     if (!root) continue;
-    const el = t.field
+    const el = t.link || t.text || t.search
+      ? findOnPage(t, scope, tl)
+      : t.field
       ? Array.from(root.querySelectorAll<Control>(`[name="${t.field}"]`)).filter((c) => c.type !== "hidden" && !c.matches(":disabled")).map(fieldBox).find((b) => b && visible(b))
       : Array.from(root.querySelectorAll<HTMLElement>(`[data-guide="${t.id}"]`)).find(visible);
     if (!el || found.some((f) => f.el === el)) continue;
@@ -85,7 +109,7 @@ function goTo(n: number) {
 /**
  * The step-by-step guide. A strip under the header says which step this record is on and whose turn it is. When it is
  * the reader's turn, every box to fill and button to press gets a numbered label: burgundy for the one to do now, a
- * green tick once it is done. Shows only on pages with a <GuideMarker>.
+ * green tick once it is done. A page without a <GuideMarker> shows its own guide from lib/guide/pages.ts.
  */
 export function WorkGuide({ role }: { role: GuideRole }) {
   const tl = useTranslate();
@@ -96,6 +120,8 @@ export function WorkGuide({ role }: { role: GuideRole }) {
   /** Where the next label is when neither it nor the strip is on the screen. */
   const [away, setAway] = useState<"up" | "down" | null>(null);
   const [open, setOpen] = useState(false);
+  /** The page's own guide, on pages that do not show one record of a process. */
+  const [page, setPage] = useState<PageGuideEntry | null>(null);
   const strip = useRef<HTMLElement>(null);
 
   // Kept in a ref: the translate function is new on every render and must not restart the observer.
@@ -106,8 +132,19 @@ export function WorkGuide({ role }: { role: GuideRole }) {
     setMarker((old) => (old?.process === next?.process && old?.step === next?.step && old?.skip === next?.skip ? old : next));
 
     const step = next && guideView(next.process, next.step, role, next.skip.split(","))?.current;
-    const found = step && step.yours ? findClicks(step.actions, tl) : [];
-    const states = clickStates(found);
+    const known = next && getGuideProcess(next.process);
+    const own = known ? null : pageGuideFor(window.location.pathname, new URLSearchParams(window.location.search).get("section"));
+    setPage(own);
+    const found = own ? findClicks(own.actions, tl) : step && step.yours ? findClicks(step.actions, tl) : [];
+    // On a page that is only explained, the numbers follow the screen from top to bottom.
+    if (own && !own.form) {
+      const place = new Map(found.map((f) => [f, f.el.getBoundingClientRect()]));
+      found.sort((a, b) => {
+        const [x, y] = [place.get(a)!, place.get(b)!];
+        return Math.abs(x.bottom - y.bottom) > 12 ? x.bottom - y.bottom : x.left - y.left;
+      });
+    }
+    const states: ClickState[] = own && !own.form ? found.map(() => "info") : clickStates(found);
     clearLabels(found.map((f) => f.el));
     found.forEach(({ el, text }, i) => {
       setAttr(el, TIP, text);
@@ -115,12 +152,33 @@ export function WorkGuide({ role }: { role: GuideRole }) {
       setAttr(el, "data-guide-n", states[i] === "done" ? "✓" : String(i + 1));
       setAttr(el, "data-guide-state", states[i]);
       // No room up to the far edge: grow the label the other way, so it stays on the screen.
-      const need = Math.min(272, text.length * 7 + 44);
+      const need = labelWidth(text);
       const r = el.getBoundingClientRect();
       const width = document.documentElement.clientWidth;
       const room = document.documentElement.dir === "rtl" ? r.right : width - r.left;
       el.toggleAttribute("data-guide-end", room < need && width - room + r.width > need);
     });
+    // Labels side by side: one that would cover its neighbour, or run off the screen, shows only its number.
+    const rows = found.map(({ el, text }) => {
+      const r = el.getBoundingClientRect();
+      const need = labelWidth(text);
+      const fromRight = el.hasAttribute("data-guide-end") !== (document.documentElement.dir === "rtl");
+      return { el, top: r.top, start: fromRight ? r.right - need : r.left, end: fromRight ? r.right : r.left + need, edge: fromRight ? r.right : r.left, fromRight };
+    });
+    const tight = new Set<(typeof rows)[number]>();
+    const shrink = (a: (typeof rows)[number]) => {
+      tight.add(a);
+      if (a.fromRight) a.start = a.end - 30;
+      else a.end = a.start + 30;
+    };
+    const beside = (a: (typeof rows)[number]) => rows.filter((b) => b !== a && Math.abs(a.top - b.top) < 34);
+    for (const a of rows) {
+      const covers = beside(a).some((b) => (a.fromRight ? b.edge < a.edge && a.start < b.edge : b.edge > a.edge && a.end > b.edge - 8));
+      if (covers || a.start < -8 || a.end > document.documentElement.clientWidth + 8) shrink(a);
+    }
+    // Two that grow towards each other: the first keeps its words.
+    for (const a of [...rows].reverse()) if (!tight.has(a) && beside(a).some((b) => a.start < b.end && b.start < a.end)) shrink(a);
+    for (const a of rows) a.el.toggleAttribute("data-guide-tight", tight.has(a));
     const list = found.map((f, i) => ({ n: i + 1, text: f.text, state: states[i] }));
     setClicks((old) => (JSON.stringify(old) === JSON.stringify(list) ? old : list));
 
@@ -154,30 +212,33 @@ export function WorkGuide({ role }: { role: GuideRole }) {
   }, [on, pathname, role]);
 
   const view = on && marker ? guideView(marker.process, marker.step, role, marker.skip.split(",")) : null;
-  if (!view) return null;
-  const { current } = view;
-  const single = view.steps.length === 1;
+  if (!on || (!view && !page)) return null;
+  const current = view?.current ?? null;
+  const single = !view || view.steps.length === 1;
+  const say = page?.say ?? (current?.yours ? current.say : null);
   const now = clicks.find((c) => c.state === "now");
   const link = "min-h-8 underline [@media(pointer:coarse)]:min-h-11";
 
   return (
     <>
-      <section ref={strip} aria-label={tl("Step-by-step guide")} className="no-print mb-4 rounded-lg border border-border bg-surface px-3 py-3 text-sm text-ink shadow-xs sm:px-4">
+      <section ref={strip} data-work-guide="" aria-label={tl("Step-by-step guide")} className="no-print mb-4 rounded-lg border border-border bg-surface px-3 py-3 text-sm text-ink shadow-xs sm:px-4">
         <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
           <div className="min-w-0 flex-1 basis-64">
             <p className="font-semibold" role="status">
-              {current ? (
+              {page ? (
+                <Tx>{page.title}</Tx>
+              ) : current ? (
                 <>
-                  {!single && <span className="me-1.5 inline-block rounded-full bg-brand-soft px-2 py-0.5 text-xs text-burgundy"><Tx>Step</Tx> {view.index + 1} <Tx>of</Tx> {view.steps.length}</span>}
+                  {!single && view && <span className="me-1.5 inline-block rounded-full bg-brand-soft px-2 py-0.5 text-xs text-burgundy"><Tx>Step</Tx> {view.index + 1} <Tx>of</Tx> {view.steps.length}</span>}
                   <Tx>{current.title}</Tx>
                 </>
               ) : (
-                <Tx>{view.done}</Tx>
+                <Tx>{view?.done ?? ""}</Tx>
               )}
             </p>
-            {current && (
+            {(say || current) && (
               <p className="mt-1 text-muted">
-                {current.yours ? <Tx>{current.say}</Tx> : <><Tx>Waiting for:</Tx> <span className="text-ink"><Tx>{current.who}</Tx></span>. <Tx>You have nothing to press here now.</Tx></>}
+                {say ? <Tx>{say}</Tx> : <><Tx>Waiting for:</Tx> <span className="text-ink"><Tx>{current?.who ?? ""}</Tx></span>. <Tx>You have nothing to press here now.</Tx></>}
               </p>
             )}
           </div>
@@ -187,12 +248,15 @@ export function WorkGuide({ role }: { role: GuideRole }) {
                 {open ? <Tx>Hide steps</Tx> : <Tx>All steps</Tx>}
               </button>
             )}
+            {pathname !== "/inspect/guide" && (
+              <Link href={view && marker ? `/inspect/guide?job=${marker.process}` : "/inspect/guide"} className={`inline-flex items-center ${link} text-ink`}><Tx>Every job</Tx></Link>
+            )}
             <button type="button" onClick={() => setOn(false)} className={`${link} text-muted`} title={tl("You can turn it on again at the top of the page")}>
               <Tx>Turn off</Tx>
             </button>
           </div>
         </div>
-        {current?.yours && clicks.length > 0 && (
+        {clicks.length > 0 && (
           <ol aria-label={tl("What to fill in and press")} className="mt-2.5 flex flex-wrap gap-2">
             {clicks.map((c) => (
               <li key={c.n}>
@@ -201,10 +265,10 @@ export function WorkGuide({ role }: { role: GuideRole }) {
                   onClick={() => goTo(c.n)}
                   aria-current={c.state === "now" ? "step" : undefined}
                   className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border py-1 pe-3 ps-1.5 text-start text-xs font-medium [@media(pointer:coarse)]:min-h-11 ${
-                    c.state === "now" ? "border-burgundy bg-burgundy text-white" : c.state === "done" ? "border-success/40 bg-success-soft text-success" : "border-border bg-surface text-ink hover:border-burgundy/40"
+                    c.state === "now" ? "border-burgundy bg-burgundy text-white" : c.state === "done" ? "border-success/40 bg-success-soft text-success" : "border-burgundy/40 bg-surface text-ink hover:border-burgundy"
                   }`}
                 >
-                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-bold ${c.state === "now" ? "bg-gold text-ink" : c.state === "done" ? "bg-success text-white" : "bg-surface-sunken text-ink"}`}>
+                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-bold ${c.state === "now" ? "bg-gold text-ink" : c.state === "done" ? "bg-success text-white" : "bg-burgundy text-white"}`}>
                     {c.state === "done" ? "✓" : c.n}
                   </span>
                   {c.text}
@@ -214,7 +278,7 @@ export function WorkGuide({ role }: { role: GuideRole }) {
             ))}
           </ol>
         )}
-        {open && !single && (
+        {open && !single && view && (
           <ol className="mt-3 grid gap-1.5 border-t border-border pt-2 sm:grid-cols-2 lg:grid-cols-3">
             {view.steps.map((s, i) => (
               <li key={s.id} aria-current={s.state === "now" ? "step" : undefined} className={s.state === "now" ? "font-medium" : "text-muted"}>

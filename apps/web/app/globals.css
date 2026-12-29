@@ -219,24 +219,33 @@ body {
 }
 
 /* Step-by-step guide (components/domain/work-guide.tsx): a numbered tab on every box to fill and button to press.
-   Burgundy with a gold number = do this now; green tick = done; white = comes later. */
+   Solid burgundy with a gold number = do this now, or press here; green tick = done; white = comes later. */
+@layer base {
+  a[data-guide-tip] {
+    display: inline-block;
+  }
+}
 [data-guide-tip] {
   --guide-tab: var(--color-surface);
   --guide-text: var(--color-ink);
-  --guide-line: var(--color-control-border);
-  --guide-dot: var(--color-surface-sunken);
-  --guide-dot-text: var(--color-ink);
+  --guide-line: var(--color-burgundy);
+  --guide-dot: var(--color-burgundy);
+  --guide-dot-text: #fff;
   position: relative;
   border-radius: 0.375rem;
-  outline: 1px dashed var(--guide-line) !important;
+  outline: 2px dashed var(--guide-line) !important;
   outline-offset: 5px;
 }
-[data-guide-tip][data-guide-state="now"] {
+[data-guide-tip]:is([data-guide-state="now"], [data-guide-state="info"]) {
   --guide-tab: var(--color-burgundy);
   --guide-text: #fff;
   --guide-line: var(--color-burgundy);
   --guide-dot: var(--color-gold);
+  --guide-dot-text: var(--color-ink);
   outline: 2px solid var(--guide-line) !important;
+}
+[data-guide-tip][data-guide-state="now"] {
+  outline-width: 3px !important;
   box-shadow: 0 0 0 11px rgb(245 197 24 / 0.28);
 }
 [data-guide-tip][data-guide-state="done"] {
@@ -258,15 +267,16 @@ body {
 /* Neighbours in the same row stay level with the box that made room for its tab. */
 .flex:not(.flex-col):has(> [data-guide-tip]),
 .grid:has(> [data-guide-tip]),
-.grid:has(> * > [data-guide-tip]) {
+.grid:has(> * > [data-guide-tip]),
+.flex:not(.flex-col):has(> :is(li, span, div, form) > [data-guide-tip]:only-child) {
   align-items: end;
 }
 [data-guide-tip]::before,
 [data-guide-tip]::after {
   position: absolute;
   pointer-events: none;
-  font-size: 0.75rem;
-  line-height: 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
 }
 [data-guide-tip]::after {
   content: attr(data-guide-tip);
@@ -276,11 +286,11 @@ body {
   inset-inline-start: -6px;
   z-index: 14;
   width: max-content;
-  max-width: 17rem;
+  max-width: 19rem;
   overflow: hidden;
   padding: 0.25rem 0.625rem 0.25rem 1.75rem;
-  border: 1px solid var(--guide-line);
-  border-radius: 0.375rem 0.375rem 0.375rem 0;
+  border: 2px solid var(--guide-line);
+  border-radius: 0.5rem 0.5rem 0.5rem 0;
   background: var(--guide-tab);
   color: var(--guide-text);
   font-weight: 600;
@@ -315,6 +325,12 @@ body {
 }
 [data-guide-tip][data-guide-end]::before {
   inset-inline: auto -1px;
+}
+/* No room for the words: the number alone. The strip at the top still says what it is. */
+[data-guide-tip][data-guide-tight]::after {
+  width: 1.875rem;
+  padding-inline: 0;
+  color: transparent;
 }
 @media print {
   [data-guide-tip] {
