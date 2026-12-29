@@ -6,7 +6,7 @@ export type ProxyDecision =
 
 /**
  * The pure part of proxy.ts's per-request decision for a signed-in user: end the session (account
- * deactivated, absolute lifetime exceeded, or idle too long), otherwise report what the auth user's
+ * deactivated, or a session limit the owner has switched on), otherwise report what the auth user's
  * app_metadata already says about a forced password change (`null` = the claim is absent, so the
  * caller falls back to a profile query).
  */

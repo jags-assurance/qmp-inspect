@@ -2,19 +2,19 @@ import { createServerClient } from "@supabase/ssr";
 import { SUPABASE_COOKIE_OPTIONS } from "@/lib/supabase/cookie-options";
 import { NextResponse, type NextRequest } from "next/server";
 import {
-  evaluateSession,
   readSessionLimitConfig,
   sessionCookieSecret,
   signStamp,
   verifyStamp,
 } from "@/lib/auth/session-limits";
+import { AUTH_UNAVAILABLE_HTML, isPassingAuthFailure } from "@/lib/auth/auth-check";
 import { decideProxyAccess } from "@/lib/auth/proxy-decision";
 import { safeNextPath } from "@/lib/auth/safe-redirect";
 import { isPublicPath } from "@/lib/auth/public-paths";
 import { isPrefetchRequest } from "@/lib/auth/prefetch";
 import { isMfaExemptPath, mfaChallengePath, mfaEnabled, needsMfaChallenge } from "@/lib/auth/mfa";
 
-// Signed "last seen" (inactivity limit) and "profile check passed" (skips a DB query per request)
+// Signed "last seen" (only used when an inactivity limit is switched on) and "profile check passed" (skips a DB query per request)
 // cookies — see lib/auth/session-limits.ts.
 const SEEN_COOKIE = "qmp_seen";
 const CHECK_COOKIE = "qmp_chk";
@@ -32,8 +32,8 @@ function isPrefetch(request: NextRequest): boolean {
  * the security boundary — RLS is the actual boundary. A user who somehow reaches a page without a
  * valid session still gets zero rows back from every query.
  *
- * Also enforced here, server-side: an absolute session lifetime and an inactivity limit, a
- * deactivated (banned) account, and the forced first-login password change.
+ * Also enforced here, server-side: a deactivated (banned) account, the forced first-login password
+ * change, and a session time limit if the owner has set one (none by default).
  *
  * Named `proxy` (not `middleware`) per Next.js 16's renamed convention — same request/response
  * lifecycle, the file is just called `proxy.ts` now.
@@ -77,18 +77,32 @@ export async function proxy(request: NextRequest) {
   const prefetch = isPrefetch(request);
   let user: Awaited<ReturnType<typeof supabase.auth.getUser>>["data"]["user"] = null;
   let signedIn = false;
+  let checkFailed = false;
   if (prefetch) {
-    const { data: claimsData } = await supabase.auth.getClaims();
+    const { data: claimsData, error } = await supabase.auth.getClaims();
     signedIn = Boolean(claimsData?.claims?.sub);
+    checkFailed = isPassingAuthFailure(error);
   } else {
-    ({
-      data: { user },
-    } = await supabase.auth.getUser());
+    let result = await supabase.auth.getUser();
+    if (isPassingAuthFailure(result.error)) {
+      await new Promise((r) => setTimeout(r, 300));
+      result = await supabase.auth.getUser();
+    }
+    user = result.data.user;
     signedIn = user !== null;
+    checkFailed = isPassingAuthFailure(result.error);
   }
 
   const pathname = request.nextUrl.pathname;
   const isPublic = isPublicPath(pathname); // lib/auth/public-paths.ts
+
+  // Could not check is not "signed out": ask the browser to try again, keep the session, let nothing through.
+  if (!signedIn && checkFailed && !isPublic) {
+    return new NextResponse(AUTH_UNAVAILABLE_HTML, {
+      status: 503,
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "5" },
+    });
+  }
 
   if (!signedIn && !isPublic) {
     const redirectUrl = new URL("/login", request.url);
@@ -126,14 +140,15 @@ export async function proxy(request: NextRequest) {
     }
 
     // ---- Server-side session limits + deactivation ----
+    const limits = readSessionLimitConfig();
     const lastSignInAt = user.last_sign_in_at ? Date.parse(user.last_sign_in_at) : null;
-    const lastSeen = secret ? await verifyStamp(secret, user.id, request.cookies.get(SEEN_COOKIE)?.value) : null;
+    const lastSeen = secret && limits.inactivityMs !== null ? await verifyStamp(secret, user.id, request.cookies.get(SEEN_COOKIE)?.value) : null;
     const bannedUntil = (user as { banned_until?: string | null }).banned_until;
     const decision = decideProxyAccess({
       now,
       lastSeen,
       lastSignInAt,
-      limits: readSessionLimitConfig(),
+      limits,
       deactivated:
         user.app_metadata?.deactivated === true || (bannedUntil ? Date.parse(bannedUntil) > now : false),
       mustChangePasswordClaim:
@@ -186,7 +201,7 @@ export async function proxy(request: NextRequest) {
     }
 
     if (secret && !prefetch) {
-      if (lastSeen === null || now - lastSeen > SEEN_REFRESH_MS) {
+      if (limits.inactivityMs !== null && (lastSeen === null || now - lastSeen > SEEN_REFRESH_MS)) {
         response.cookies.set(SEEN_COOKIE, await signStamp(secret, user.id, now), COOKIE_OPTS);
       }
       if (setCheckCookie) {

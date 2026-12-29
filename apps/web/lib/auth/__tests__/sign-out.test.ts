@@ -15,28 +15,17 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/supabase/service", () => ({ isServiceRoleConfigured: () => false, createSupabaseServiceRoleClient: () => ({}) }));
 vi.mock("@/lib/audit/log", () => ({ recordAuditEvent: vi.fn(async () => undefined) }));
 
-import { idleSignOutAction, signOutAction } from "../actions";
-import { IDLE_LOGIN_PATH, loginNotice } from "../login-notices";
+import { signOutAction } from "../actions";
 
-describe("idle sign-out (A7)", () => {
+describe("signing out", () => {
   beforeEach(() => {
     h.signOut.mockClear();
     h.redirect.mockClear();
   });
 
-  it("the idle path carries the same code the proxy uses, and that code has a message", () => {
-    const code = new URL(IDLE_LOGIN_PATH, "http://x").searchParams.get("error") ?? undefined;
-    expect(code).toBe("session_idle");
-    expect(loginNotice(code)).toMatch(/signed out after a period of inactivity/i);
-  });
-
-  it("idleSignOutAction signs out and lands on /login with the inactivity notice", async () => {
-    await expect(idleSignOutAction()).rejects.toThrow("NEXT_REDIRECT:/login?error=session_idle");
-    expect(h.signOut).toHaveBeenCalledTimes(1);
-  });
-
-  it("a plain sign-out still goes to bare /login", async () => {
+  it("Log out ends the session and goes to the login page", async () => {
     await expect(signOutAction()).rejects.toThrow("NEXT_REDIRECT:/login");
+    expect(h.signOut).toHaveBeenCalledTimes(1);
     expect(h.redirect).toHaveBeenCalledWith("/login");
   });
 });

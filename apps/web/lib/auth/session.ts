@@ -2,6 +2,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadError } from "@/lib/errors/load-error";
+import { isPassingAuthFailure } from "./auth-check";
 
 export interface AccessGrant {
   scope_type: "global" | "organization" | "project";
@@ -45,7 +46,9 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
   // (JWKS-cached, no network round-trip when the project uses asymmetric signing keys; it falls
   // back to a server check otherwise) instead of paying for a second Auth round-trip per request.
   // Every query below is still RLS-scoped to this user, which remains the real boundary.
-  const { data: claimsData } = await supabase.auth.getClaims();
+  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+  // The login could not be checked (network, Auth server down): that is not "signed out" either.
+  if (isPassingAuthFailure(claimsError)) throw loadError("your account", { error: claimsError, status: 0 });
   const userId = claimsData?.claims?.sub;
   if (!userId) return null;
   const user = { id: userId };

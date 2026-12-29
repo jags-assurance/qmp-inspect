@@ -1,31 +1,35 @@
 // Server-side session limits + small signed cookies used by proxy.ts. Pure Web Crypto, so it runs in
 // the proxy and in unit tests alike.
 //
-//  * Absolute lifetime: measured from Supabase's own `last_sign_in_at` (set by the Auth server at
-//    sign-in, not by anything the browser can edit). Default 7 days (SESSION_MAX_HOURS).
-//  * Inactivity: a signed cookie holds the last time the proxy saw this user; if it is older than the
-//    limit (default 12 h, SESSION_INACTIVITY_HOURS) the session is ended server-side. This replaces
-//    relying on the browser idle timer alone (it drifts when a tablet sleeps). A request that
-//    arrives with no (or an unverifiable) cookie starts a fresh window — the absolute limit above is
-//    the hard bound against a stolen cookie jar.
+// There is no time limit by default: people stay signed in until they press Log out (the owner's
+// decision, 29 Dec 2026). Either limit can be switched on, without a code change, by setting its env var:
+//
+//  * SESSION_MAX_HOURS, absolute lifetime: measured from Supabase's own `last_sign_in_at` (set by the
+//    Auth server at sign-in, not by anything the browser can edit).
+//  * SESSION_INACTIVITY_HOURS, inactivity: a signed cookie holds the last time the proxy saw this user;
+//    if it is older than the limit the session is ended server-side. A request that arrives with no (or
+//    an unverifiable) cookie starts a fresh window.
+//
+// Also here:
 //  * A second signed cookie caches "this user's profile check passed" for a few minutes so the proxy
 //    does not query public.users on every request.
 
 const encoder = new TextEncoder();
 
 export interface SessionLimitConfig {
-  inactivityMs: number;
-  absoluteMs: number;
+  /** null = no limit. */
+  inactivityMs: number | null;
+  absoluteMs: number | null;
 }
 
 export function readSessionLimitConfig(env: Record<string, string | undefined> = process.env): SessionLimitConfig {
-  const hours = (value: string | undefined, fallback: number) => {
+  const limit = (value: string | undefined) => {
     const n = Number(value);
-    return Number.isFinite(n) && n > 0 ? n : fallback;
+    return Number.isFinite(n) && n > 0 ? n * 3_600_000 : null;
   };
   return {
-    inactivityMs: hours(env.SESSION_INACTIVITY_HOURS, 12) * 3_600_000,
-    absoluteMs: hours(env.SESSION_MAX_HOURS, 24 * 7) * 3_600_000,
+    inactivityMs: limit(env.SESSION_INACTIVITY_HOURS),
+    absoluteMs: limit(env.SESSION_MAX_HOURS),
   };
 }
 
@@ -38,8 +42,8 @@ export function evaluateSession(params: {
   config: SessionLimitConfig;
 }): SessionVerdict {
   const { now, lastSeen, lastSignInAt, config } = params;
-  if (lastSignInAt !== null && Number.isFinite(lastSignInAt) && now - lastSignInAt > config.absoluteMs) return "expired";
-  if (lastSeen !== null && Number.isFinite(lastSeen) && now - lastSeen > config.inactivityMs) return "idle";
+  if (config.absoluteMs !== null && lastSignInAt !== null && Number.isFinite(lastSignInAt) && now - lastSignInAt > config.absoluteMs) return "expired";
+  if (config.inactivityMs !== null && lastSeen !== null && Number.isFinite(lastSeen) && now - lastSeen > config.inactivityMs) return "idle";
   return "ok";
 }
 

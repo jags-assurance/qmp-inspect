@@ -40,12 +40,14 @@ describe("session limits and proxy decision", () => {
     expect(evaluateSession({ now: 5000, lastSeen: 1000, lastSignInAt: 0, config })).toBe("idle");
     expect(evaluateSession({ now: 20_000, lastSeen: 19_900, lastSignInAt: 0, config })).toBe("expired");
     expect(evaluateSession({ now: 5000, lastSeen: null, lastSignInAt: null, config })).toBe("ok");
+    const none = { inactivityMs: null, absoluteMs: null };
+    expect(evaluateSession({ now: 9e12, lastSeen: 1, lastSignInAt: 1, config: none })).toBe("ok");
   });
   it("reads env config", () => {
     const c = readSessionLimitConfig({ SESSION_INACTIVITY_HOURS: "2", SESSION_MAX_HOURS: "24" });
     expect(c.inactivityMs).toBe(2 * 3_600_000);
     expect(c.absoluteMs).toBe(24 * 3_600_000);
-    expect(readSessionLimitConfig({}).absoluteMs).toBe(168 * 3_600_000);
+    expect(readSessionLimitConfig({})).toEqual({ inactivityMs: null, absoluteMs: null });
   });
   it("signs and verifies stamps, binding them to the user", async () => {
     const token = await signStamp("secret", "u1", 123);
