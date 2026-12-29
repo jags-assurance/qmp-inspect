@@ -3,7 +3,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { buttonVariants } from "@/components/ui/button";
 import { Tx } from "@/components/domain/tx";
 import { T } from "@/components/domain/t";
-import { GuideHint, GuideSteps, GuideToggle, WhenGuideOff } from "@/components/domain/guide-mode";
+import { GuideHint, GuideSteps, WhenGuideOff } from "@/components/domain/guide-mode";
 import { cn } from "@/lib/cn";
 import type { NextStepItem, NextStepNotifyGroup } from "@/lib/dashboard/next-steps";
 import type { StageState } from "@/lib/itps/flow";
@@ -68,11 +68,10 @@ export function NextStepsCard({ items, total, notify = null, roleKey, isStaff }:
         <h2 className="text-base font-semibold text-ink"><T>Your sign-offs</T></h2>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {(items.length > 0 || notify) && <p className="text-xs text-muted"><T>Do these first.</T></p>}
-          <GuideToggle />
         </div>
       </div>
       <GuideHint title="Your guide: what to do here" className="mt-3">
-        <GuideSteps steps={[...how, "Press the green button on a step to open it. Turn the guide Off any time with the switch above."]} />
+        <GuideSteps steps={[...how, "Press the green button on a step to open it. Turn the guide Off any time with the switch at the top of the page."]} />
       </GuideHint>
 
       {items.length === 0 && !notify ? (

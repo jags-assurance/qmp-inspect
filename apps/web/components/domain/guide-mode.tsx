@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { GUIDE_MODE_STORAGE_KEY, parseGuideMode, serializeGuideMode } from "@/lib/guide/guide-mode";
 import { PAGE_HINTS, type PageHintKey } from "@/lib/guide/hints";
+import { useTranslate } from "@/lib/i18n/locale-context";
 import { Tx } from "./tx";
 
 interface GuideMode {
@@ -50,22 +51,27 @@ export function GuideModeProvider({ children }: { children: ReactNode }) {
   return <GuideModeContext.Provider value={value}>{children}</GuideModeContext.Provider>;
 }
 
-/** The one On/Off switch for the guide. */
+/** The one On/Off switch for the guide, in the top bar of every page. Below xl the word sits above the slider, to fit a phone. */
 export function GuideToggle() {
   const { on, ready, setOn } = useGuideMode();
+  const tl = useTranslate();
+  const label = tl(on ? "Guide: On" : "Guide: Off");
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={label}
+      title={tl(on ? "Hide the step-by-step help" : "Show step-by-step help on each page")}
       disabled={!ready}
       onClick={() => setOn(!on)}
-      className="no-print inline-flex min-h-8 items-center gap-2 text-sm font-medium text-ink disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
+      className="no-print inline-flex h-11 min-w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-xs font-medium text-ink hover:bg-surface-subtle disabled:opacity-60 xl:h-10 xl:flex-row xl:gap-2 xl:px-2 xl:text-sm"
     >
-      <span aria-hidden="true" className={`relative inline-block h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-success" : "bg-muted/40"}`}>
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
+      <span className="leading-none xl:hidden">{tl("Guide")}</span>
+      <span aria-hidden="true" className={`relative inline-block h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-success" : "bg-muted/60"}`}>
+        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${on ? "start-[1.125rem]" : "start-0.5"}`} />
       </span>
-      {on ? <Tx>Guide: On</Tx> : <Tx>Guide: Off</Tx>}
+      <span className="hidden whitespace-nowrap xl:inline">{label}</span>
     </button>
   );
 }

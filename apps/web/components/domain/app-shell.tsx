@@ -84,6 +84,7 @@ export async function AppShell({
   showTermsBanner = false,
   orgSwitcher = null,
   projectSelector = null,
+  guideSwitch = null,
   children,
 }: {
   navItems: NavItem[];
@@ -101,6 +102,8 @@ export async function AppShell({
   orgSwitcher?: { options: { id: string; name: string }[]; activeId: string | null } | null;
   /** The projects this login can see, for the header organisation/project picker. */
   projectSelector?: { options: ProjectSelectorOption[]; activeId: string | null } | null;
+  /** The guide's On/Off switch, on the pages that have a guide. */
+  guideSwitch?: ReactNode;
   children: ReactNode;
 }) {
   // Sidebar rail preference lives in a cookie so the first paint already matches (no expand-then-snap on laptops).
@@ -124,12 +127,12 @@ export async function AppShell({
         <div className="flex min-w-0 flex-1 flex-col">
           {/* ONE compact 56px row: menu (< lg) - breadcrumb - context - search - bell - avatar. The only sticky element. */}
           <header className="no-print sticky top-0 z-20 border-b border-border bg-surface pt-[env(safe-area-inset-top)] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] lg:ps-0 lg:pe-0">
-            <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
+            <div className="flex h-14 items-center gap-1 px-2 sm:gap-3 sm:px-6 lg:px-8">
               <MobileSidebarToggle />
               <div className="min-w-0 flex-1 lg:min-w-[9rem]">
                 <HeaderBreadcrumb root={breadcrumb} navItems={navItems} />
               </div>
-              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+              <div className="flex shrink-0 items-center sm:gap-2">
                 <Suspense fallback={<HeaderContextSkeleton />}>
                   <HeaderContext
                     orgSwitcher={orgSwitcher}
@@ -139,6 +142,7 @@ export async function AppShell({
                   />
                 </Suspense>
                 <CommandPalette navItems={navItems} />
+                {guideSwitch}
                 {/* Streamed: the bell used to be fetched before ANYTHING rendered, adding a round-trip to every
                     page first byte. The page now paints immediately and the bell fills in. */}
                 <Suspense fallback={<NotificationsBell userId={userId} initialNotifications={[]} />}>

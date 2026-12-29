@@ -9,7 +9,7 @@ import { applyTerms } from "@/lib/terminology/terms";
 import { TermsProvider } from "@/lib/terminology/terms-context";
 import { LocaleProvider } from "@/lib/i18n/locale-context";
 import { WorkGuide } from "@/components/domain/work-guide";
-import { GuideModeProvider } from "@/components/domain/guide-mode";
+import { GuideModeProvider, GuideToggle } from "@/components/domain/guide-mode";
 import { guideRole } from "@/lib/guide/processes";
 import { AppShell, type NavItem } from "@/components/domain/app-shell";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -315,34 +315,35 @@ export default async function InspectLayout({ children }: { children: React.Reac
     cookieStore.get(ACTIVE_PROJECT_COOKIE)?.value
   );
   return (
-    <AppShell
-      navItems={applyTermsToNav(localizeNavItems(navItems, locale), termOverrides)}
-      userId={session.userId}
-      userName={session.fullName}
-      userEmail={session.email}
-      userRole={applyTerms(userRole, termOverrides)}
-      breadcrumb="QMP Inspect"
-      orgBranding={orgBranding}
-      showTermsBanner={needsTerms}
-      orgSwitcher={orgSwitcher}
-      projectSelector={projectOptions.length > 0 ? { options: projectOptions, activeId: activeProjectId } : null}
-      userMenuLinks={[
-        { label: "Dashboard", href: "/inspect" },
-        ...(isAdminStaff(session) ? [{ label: "Settings", href: "/inspect/settings" }] : []),
-        { label: "Guide", href: "/inspect/guide" },
-        { label: "Help and support", href: "/inspect/support" },
-        { label: "What's new", href: "/inspect/whats-new" },
-        ...(mfaEnabled() ? [{ label: "Account security", href: "/inspect/account/security" }] : []),
-      ]}
-    >
-      <TermsProvider overrides={termOverrides}>
-        <LocaleProvider locale={locale}>
-          <GuideModeProvider>
+    <GuideModeProvider>
+      <AppShell
+        navItems={applyTermsToNav(localizeNavItems(navItems, locale), termOverrides)}
+        userId={session.userId}
+        userName={session.fullName}
+        userEmail={session.email}
+        userRole={applyTerms(userRole, termOverrides)}
+        breadcrumb="QMP Inspect"
+        guideSwitch={<LocaleProvider locale={locale}><GuideToggle /></LocaleProvider>}
+        orgBranding={orgBranding}
+        showTermsBanner={needsTerms}
+        orgSwitcher={orgSwitcher}
+        projectSelector={projectOptions.length > 0 ? { options: projectOptions, activeId: activeProjectId } : null}
+        userMenuLinks={[
+          { label: "Dashboard", href: "/inspect" },
+          ...(isAdminStaff(session) ? [{ label: "Settings", href: "/inspect/settings" }] : []),
+          { label: "Guide", href: "/inspect/guide" },
+          { label: "Help and support", href: "/inspect/support" },
+          { label: "What's new", href: "/inspect/whats-new" },
+          ...(mfaEnabled() ? [{ label: "Account security", href: "/inspect/account/security" }] : []),
+        ]}
+      >
+        <TermsProvider overrides={termOverrides}>
+          <LocaleProvider locale={locale}>
             <WorkGuide role={guideRole(session, isAdminStaff(session))} />
             {children}
-          </GuideModeProvider>
-        </LocaleProvider>
-      </TermsProvider>
-    </AppShell>
+          </LocaleProvider>
+        </TermsProvider>
+      </AppShell>
+    </GuideModeProvider>
   );
 }

@@ -126,7 +126,7 @@ export function WorkGuide({ role }: { role: GuideRole }) {
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-8 text-ink underline [@media(pointer:coarse)]:min-h-11">
               {open ? <Tx>Hide steps</Tx> : <Tx>All steps</Tx>}
             </button>
-            <button type="button" onClick={() => setOn(false)} className="min-h-8 text-muted underline [@media(pointer:coarse)]:min-h-11" title={tl("You can turn it on again from the dashboard")}>
+            <button type="button" onClick={() => setOn(false)} className="min-h-8 text-muted underline [@media(pointer:coarse)]:min-h-11" title={tl("You can turn it on again at the top of the page")}>
               <Tx>Turn off</Tx>
             </button>
           </div>

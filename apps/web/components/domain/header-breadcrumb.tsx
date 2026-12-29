@@ -34,9 +34,9 @@ export function HeaderBreadcrumb({ root, navItems }: { root: string; navItems: N
       <Link
         href={homeHref}
         title={root}
-        className={"shrink-0 items-center whitespace-nowrap rounded-sm font-medium hover:text-ink hover:underline [@media(pointer:coarse)]:min-h-11 " + (hasTrail ? "hidden sm:inline-flex" : "inline-flex text-ink")}
+        className={"min-w-0 items-center whitespace-nowrap sm:shrink-0 rounded-sm font-medium hover:text-ink hover:underline [@media(pointer:coarse)]:min-h-11 " + (hasTrail ? "hidden sm:inline-flex" : "inline-flex text-ink")}
       >
-        {root}
+        <span className="truncate">{root}</span>
       </Link>
       {section && (
         <>
