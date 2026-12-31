@@ -93,7 +93,7 @@ export async function ReportingView({ searchParams, embedded }: {
           <div className="mt-8 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
             <h2 className="text-sm font-semibold text-ink"><T>Monthly client report pack</T></h2>
             <MoreDetails className="mt-1"><p>
-              <T>Generates a PDF + CSV report pack (R109) covering</T> {selectedOrg.name}<T>&rsquo;s first-time pass rate, inspections completed, NCR summary and ITP completion, aggregated across all of their projects (or the one project you choose) for the chosen month. Rendering happens in the background — the table below updates automatically once it completes, no reload needed.</T>
+              <T>Generates a PDF + CSV report pack covering</T> {selectedOrg.name}<T>&rsquo;s first-time pass rate, inspections completed, NCR summary and ITP completion, aggregated across all of their projects (or the one project you choose) for the chosen month. Rendering happens in the background — the table below updates automatically once it completes, no reload needed.</T>
             </p></MoreDetails>
             <div className="mt-4">
               <MonthlyReportPackForm organizationId={selectedOrg.id} initialPacks={reportPacks} aiConfigured={await isAiEnabledForOrg(supabase, selectedOrg.id)} projects={orgProjects ?? []} />

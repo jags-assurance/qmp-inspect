@@ -97,11 +97,11 @@ function sampleCaption(sampleSize: number): string | undefined {
 }
 
 const PORTFOLIO_INSIGHTS_GUIDE_POINTS = [
-  "Admin-only — a live, in-app rollup across every client and project, computed from the same base tables Power BI reads (see Reporting) but through the ordinary RLS-scoped queries every other page uses, not the unscoped vw_powerbi_* views (those are for the standalone powerbi_reader login only).",
-  "\"Blocking\" levels used for hold-point turnaround are approximated across every organisation's own custom intervention levels, not one org's — there's no single org to scope to on a portfolio-wide page.",
-  "A stat shown with \"(n=...)\" or a small-sample caption is based on fewer than 5 underlying data points — read it as low-confidence, not a firm measurement.",
-  "Project Health is a computed indicator, not a stored field: Critical means an open Major NCR or 3+ overdue punch items; At risk means any open NCR, any overdue punch item, or ITP completion under 50%; On track means none of that.",
-  "The PDF button generates a point-in-time portfolio summary; the numbers on this page itself are always live on page load.",
+  "These are live totals for every client and project. Only a JAGS Admin can open this page.",
+  "First-time pass rate counts only the first inspection of each activity.",
+  "Health: Critical = an open Major NCR, or 3 or more overdue punch items. At risk = any open NCR, any overdue punch item, or under 50% of ITPs accepted. On track = none of these.",
+  "A number marked as based on a few data points is only a rough guide.",
+  "The PDF button saves the numbers as they are now, to send to someone.",
 ];
 
 export async function PortfolioInsightsView({ embedded }: { embedded?: boolean }) {
@@ -352,11 +352,7 @@ export async function PortfolioInsightsView({ embedded }: { embedded?: boolean }
             <PageGuide title={tl("Portfolio Insights — how this works")} points={PORTFOLIO_INSIGHTS_GUIDE_POINTS} />
           </div>
           <p className="mt-1 text-sm text-muted">
-            <T>A live, in-app summary across every client and project you have access to — the same aggregates Power BI Desktop reads (see</T>{" "}
-            <a href="/inspect/organisation/reporting" className="underline">
-              <T>Reporting</T>
-            </a>
-            <T>), computed here through the ordinary RLS-scoped queries every other page in this app uses. Admin-only.</T>
+            <T>Live totals for every client and project.</T>
           </p>
         </div>
         <PortfolioSummaryPdfButton latest={latestPortfolioSummaryPdf} />

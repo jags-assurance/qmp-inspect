@@ -362,9 +362,8 @@ export async function UsageAndCostView({
               points={[
                 "Admin-only, read-only cost-visibility reporting for the last 30 days — AI feature invocation counts with a $ cost ESTIMATE, and PDF render job counts/durations, filterable to one project.",
                 "The AI cost estimate uses Google's own published Gemini API list pricing (ai.google.dev/pricing) against the REAL input/output token counts Gemini reports for each call — not a flat per-call guess. It is still an estimate: actual billing depends on the real contract (e.g. Vertex AI committed-use pricing differs from the public API), and a model this app doesn't recognize, or a call logged before token tracking existed, shows as \"—\" rather than a misleading $0.00.",
-                "No $ estimate is shown for PDF render jobs — there's no published per-second rate for the Puppeteer compute this runs on, so render jobs stay a count/duration signal only, same as before this page's redesign.",
-                "A render job or AI call is attributed to a project via its payload/caller context (e.g. an ITP PDF's itp_id → project); a genuinely org-wide/portfolio-wide feature (e.g. the monthly report pack, or the one-click portfolio summary PDF) has no single project and is shown separately.",
-                "Computed from the same base tables (ai_usage_log, background_jobs) through the querying admin's own RLS-scoped session — not an unscoped analytics view — the same pattern as Portfolio Insights.",
+                "No $ estimate is shown for PDF render jobs — there's no published per-second rate, so PDF jobs show only how many ran and how long they took.",
+                "A render job or AI call is attributed to a project when it belongs to one; a genuinely org-wide/portfolio-wide feature (e.g. the monthly report pack, or the one-click portfolio summary PDF) has no single project and is shown separately.",
               ]}
             />
           </div>

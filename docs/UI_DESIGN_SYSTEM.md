@@ -88,7 +88,6 @@ All in `components/ui` unless noted. Server-safe means usable from a server comp
 | `PageHeader` | page-header | yes | top of every page: title, guide, badges, subtitle, meta, back link, `primaryAction`, `secondaryActions` (inline from sm, "..." menu on phones) | hand-roll an action row; put more than one primary |
 | `Card`, `Section` | section | yes | surfaces. `Section` adds header (title, description, actions), `collapsible` (native details), `flush` for edge-to-edge tables | nest cards in cards |
 | `StatTile`, `StatGrid` | stat-tile | tile is client (translates label) | KPI row; `StatGrid max` 2/3/4/6; tile `href` for drill-down; `tone` tints the icon chip | use for non-numeric content |
-| `StatCard` | stat-card | client | legacy alias of StatTile | use in new code |
 | `FilterBar`, `FilterField`, `Toolbar` | toolbar | client | filters inline from md, "Filters (n)" bottom sheet below md. Pass a `<form method="get">` as `filters` | put the Apply button outside the form |
 | `FILTER_CONTROL_CLASS` | filter-styles.ts | yes | class for native selects/inputs in filters | |
 | `FilterChips` | filter-chips | yes | status/quick filter links with counts; scrolls sideways on phones | use for more than ~8 options (use a select) |

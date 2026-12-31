@@ -57,10 +57,10 @@ export async function ChecklistLibraryView({ embedded }: { embedded?: boolean })
           <PageGuide
             title={tl("Checklist / Form Template Library — how this works")}
             points={[
-              "Building and editing templates (and seeing the whole library) is staff-only — a client user gets a read-only list, filtered by RLS to global templates plus any built specifically for their own organisation.",
-              "A template is a reusable set of check items, independent of any project — attaching it to an ITP activity's checklist copies its items into a fresh, project-scoped checklist, so the same global template can be reused across many different clients' ITPs, each getting its own independent, editable copy.",
-              "A template can be scoped to one client organisation instead of always being global/shared, so per-client variants never collide with each other or the shared library.",
-              "Nothing here re-filters the list by hand — the visibility rule (global, or scoped to an org you have access to, or everything if you're staff) is enforced directly by the database's RLS policies.",
+              "A template is a ready-made list of checks. Use it on an ITP activity and the activity gets its own copy.",
+              "Changing a template never changes a checklist that was already made from it.",
+              "A template can be for every client, or for one client only.",
+              "Only JAGS staff can add or change templates. A client sees the shared ones and its own.",
             ]}
           />
         </div>

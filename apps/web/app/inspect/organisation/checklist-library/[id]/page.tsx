@@ -64,10 +64,8 @@ export default async function ChecklistLibraryTemplateDetailPage({ params }: { p
             <PageGuide
               title={tl("Checklist / Form Template — how this works")}
               points={[
-                "Staff get the full builder here: edit the template's details (including which client org it's scoped to, if any), add/import/export items. A non-staff viewer only ever reaches a template RLS already resolved as visible to them (global, or scoped to their own org) and gets a read-only view — no edit form, no add/import/export actions.",
-                "You only ever reach this page for a template you're allowed to see — a non-staff user requesting one outside their visibility gets a plain 404, no separate redirect logic needed.",
-                "Editing items here never touches any ITP that already copied this template's items — those copies are independent per-project checklists from the moment they're created.",
-                "Import/Export (from Excel) and Export are staff-only, same as everything else on this page besides the read-only item list.",
+                "JAGS staff can change the details, add checks, and import or export them with Excel. Everyone else can only read.",
+                "Changing a template never changes a checklist that was already made from it.",
               ]}
             />
           </div>

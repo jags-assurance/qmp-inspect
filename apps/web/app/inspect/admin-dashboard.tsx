@@ -162,7 +162,6 @@ export function AdminDashboard({
             points={[
               "This view only renders for JAGS Admin — Field Engineers and every external party each get their own dashboard instead, scoped to their own work.",
               "\"Pending proposals\" are submissions to the Tier-1 ITP template library — a Field Engineer can propose a new template or an update, but only an Admin can approve one.",
-              "The portfolio table's active-project and open-NCR counts are computed per organisation from the same RLS-scoped rows every other page reads, not a separate summary table.",
               ...ADMIN_GUIDE,
             ]}
           />

@@ -11,7 +11,18 @@ Two kinds of email are sent:
 
 ## Hosted project
 
-In the Supabase Dashboard open Authentication > Email Templates. For each template below, set the subject and paste the full contents of the file into the message body, then Save.
+One command copies every template and subject from this repo into the project (PowerShell, from the repo root):
+
+```powershell
+$env:SUPABASE_ACCESS_TOKEN = Read-Host "Supabase access token"
+node scripts/push-email-templates.mjs <project-ref>
+node scripts/push-email-templates.mjs <project-ref> --apply
+Remove-Item Env:SUPABASE_ACCESS_TOKEN
+```
+
+The first run only shows what is different; `--apply` changes it and saves the old templates to a file. Make the token at https://supabase.com/dashboard/account/tokens and delete it afterwards. Run it again whenever a file in `supabase/templates` changes. On the Free plan a newer project must have custom SMTP before Supabase lets it change templates.
+
+By hand instead: in the Supabase Dashboard open Authentication > Email Templates. For each template below, set the subject and paste the full contents of the file into the message body, then Save.
 
 | Dashboard template | File | Subject |
 | --- | --- | --- |
@@ -21,6 +32,6 @@ In the Supabase Dashboard open Authentication > Email Templates. For each templa
 | Magic link | `supabase/templates/magic_link.html` | Your JAGS Assurance sign-in link |
 | Change email address | `supabase/templates/email_change.html` | Confirm your new JAGS Assurance email |
 
-The templates use `{{ .ConfirmationURL }}`, `{{ .Email }}`, `{{ .NewEmail }}` and `{{ .SiteURL }}`. Make sure Authentication > URL Configuration > Site URL is the production app URL, because the logo (`{{ .SiteURL }}/icon-192.png`) and footer links are built from it.
+The templates use `{{ .ConfirmationURL }}`, `{{ .Email }}`, `{{ .NewEmail }}` and `{{ .SiteURL }}`. Make sure Authentication > URL Configuration > Site URL is the production app URL, because the logo (`{{ .SiteURL }}/jags-logo.png`) and footer links are built from it.
 
 Delivery from the default Supabase sender is heavily rate limited. For production configure custom SMTP (Authentication > Emails > SMTP Settings), for example with Resend.
