@@ -23,12 +23,12 @@ export async function fetchAllPages<T>(
   for (let page = 0; page < maxPages; page++) {
     const from = page * pageSize;
     const { data, error } = await build(from, from + pageSize - 1);
-    if (error) throw new Error(`Data book render aborted — could not read ${label} (rows ${from}+): ${error.message}`);
+    if (error) throw new Error(`Could not read ${label} (rows ${from}+): ${error.message}`);
     const rows = data ?? [];
     all.push(...rows);
     if (rows.length < pageSize) return all;
   }
-  throw new Error(`Data book render aborted — ${label} exceeded ${maxPages * pageSize} rows; pagination did not finish.`);
+  throw new Error(`Too many rows: ${label} exceeded ${maxPages * pageSize} rows; pagination did not finish.`);
 }
 
 export function chunk<T>(values: T[], size: number = IN_CHUNK_SIZE): T[][] {

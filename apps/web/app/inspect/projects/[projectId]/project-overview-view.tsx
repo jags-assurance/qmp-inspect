@@ -1,3 +1,4 @@
+import { DATA_BOOKS_TABLE } from "@/lib/databook/types";
 import { SiteGeofenceSettings } from "./site-geofence-settings";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -34,6 +35,7 @@ import { StatGrid, StatTile } from "@/components/ui/stat-tile";
 import { PageGuide } from "@/components/domain/page-guide";
 import { fetchProjectTimeZone } from "@/lib/projects/timezone";
 import { EditProjectDetailsForm } from "./edit-project-details-form";
+import { FinishProject } from "./finish-project";
 import { ProjectStatusControl } from "./project-status-control";
 import { DangerDelete } from "@/components/domain/danger-delete";
 import { deleteProjectAction, getProjectDeletePreviewAction } from "@/lib/projects/delete-actions";
@@ -131,7 +133,6 @@ export async function ProjectOverviewView({
     { count: itpCountRaw },
     { count: openNcrCountRaw },
     { count: pendingInspectionCount },
-    { count: openPunchCountRaw },
     { count: openPunchAnyCountRaw },
     { data: assignedClientTeams },
   ] = await Promise.all([
@@ -179,13 +180,6 @@ export async function ProjectOverviewView({
       .is("overall_result", null),
     knownCounts
       ? Promise.resolve({ count: null })
-      : supabase
-          .from(PUNCH_LIST_ITEMS_TABLE)
-          .select("id", { count: "exact", head: true })
-          .eq("project_id", projectId)
-          .eq("status", "open"),
-    knownCounts
-      ? Promise.resolve({ count: null })
       : supabase.from(PUNCH_LIST_ITEMS_TABLE).select("id", { count: "exact", head: true }).eq("project_id", projectId).neq("status", "closed"),
     // Read-only visibility for client_team_project_assignments (organisation/client-teams' "Assign
     // to project" control) — previously that assignment had no consequence anywhere outside the
@@ -207,7 +201,6 @@ export async function ProjectOverviewView({
   // observations are shown separately so every number matches the list it links to.
   const openObservationCount = knownCounts?.openObservations ?? 0;
   const openNcrCount = knownCounts ? knownCounts.openNcrsAndObservations - openObservationCount : openNcrCountRaw;
-  const openPunchCount = knownCounts ? knownCounts.openPunchOpen : openPunchCountRaw;
   const openPunchAnyCount = knownCounts ? knownCounts.openPunchOutstanding : openPunchAnyCountRaw;
 
   // Reassignment is a sensitive affordance — gated the same way reassignSignoffPartyAction gates
@@ -321,6 +314,12 @@ export async function ProjectOverviewView({
     }
   }
 
+  // Finish project is offered until a final Data Book has been issued.
+  const offerFinish =
+    isAdminStaff(session) &&
+    project.status !== "cancelled" &&
+    !(await supabase.from(DATA_BOOKS_TABLE).select("id", { count: "exact", head: true }).eq("project_id", project.id).eq("status", "issued")).count;
+
   return (
     <OrgBrandScope
       colors={{
@@ -338,14 +337,11 @@ export async function ProjectOverviewView({
           <PageGuide
               title={tl("Project hub — how this works")}
               points={[
-                "The entry point into everything scoped to this project — ITPs, NCRs, registers, punch list, data book, reports, and every party engaged on it.",
-                "Adding parties is normally Admin-only; on a Self-Managed (Hybrid) or Full Client-Managed organisation's project, that org's own non-staff users get a second, separate form to add their own parties.",
-                "Provisioning a login for a party (turning \"No linked login yet\" into an active user) is available to an Admin, or to anyone holding the provision_party_login permission on this project — the way a Full Client-Managed org's own people onboard their own team without JAGS.",
-                "\"Responsible Person\", checklist execution, ITP creation toggles and hold-point enforcement settings are Admin-only — each one applies to THIS project only, never platform-wide.",
-                "Reassigning a party's sign-off responsibility is available to an Admin, a lead of a JAGS team assigned to this project, or (for that project's own client-type party) a client team lead.",
-                "Audit Log only appears here for JAGS staff — it's an internal governance view, not something a client or contractor party sees.",
-                "The status dropdown next to the project name (Admin-only) is the only place that changes a project's status — nothing else in the app sets it automatically, including compiling the Data Book or acknowledging Handover.",
-                "\"Deactivate all parties\" only unlocks once the project's status is completed or cancelled, so it can't be fired by mistake on a live project — and even then it's its own separate click, never automatic on the status change itself.",
+                "Everything for this project is here. Use the tabs, or press a number to open its list.",
+                "An Admin adds each company under Parties and gives its people a login. No login yet means that company cannot sign.",
+                "Deactivate stops a company and all its people from opening this project. You can reactivate it later.",
+                "Finish project shows what is still open. When nothing is, it completes the project and compiles the final Data Book in one press.",
+                "The status box next to the project name changes the status at any other time.",
               ]}
             />
         }
@@ -391,7 +387,7 @@ export async function ProjectOverviewView({
           )}
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-4 py-3 shadow-xs">
-        <span className="text-sm font-medium text-ink"><T>Responsible Person:</T></span>
+        <span className="text-sm font-medium text-ink"><T>Main contact:</T></span>
         {project.responsible_person ? (
           <span className="text-sm text-ink">
             {project.responsible_person.full_name}{" "}
@@ -407,25 +403,14 @@ export async function ProjectOverviewView({
             eligibleUsers={eligibleUsers}
           />
         )}
-        <span className="w-full text-xs text-muted">
-          <T>First contact for this project.</T>
-        </span>
       </div>
 
       <StatGrid max={4} className="mt-5">
         <StatTile label="ITPs" value={itpCount ?? 0} href={`/inspect/projects/${project.id}?tab=itps`} />
         <StatTile label="Pending inspections" value={pendingInspectionCount ?? 0} href={`/inspect/inspections?project=${project.id}`} />
         <StatTile label="Open NCRs" value={openNcrCount ?? 0} href={`/inspect/projects/${project.id}?tab=ncrs`} />
-        <StatTile label="Open punch items" value={openPunchCount ?? 0} href={`/inspect/projects/${project.id}?tab=punch-list`} />
+        <StatTile label="Open punch items" value={openPunchAnyCount ?? 0} href={`/inspect/projects/${project.id}?tab=punch-list`} />
       </StatGrid>
-      {openObservationCount > 0 && (
-        <p className="mt-2 text-sm text-muted">
-          <Link href="/inspect/observations" className="text-burgundy hover:underline">
-            {openObservationCount} open observation{openObservationCount === 1 ? "" : "s"}
-          </Link>{" "}
-          <T>(not counted as NCRs)</T>
-        </p>
-      )}
       {(project.status === "completed" || project.status === "cancelled") && (
         <p className="mt-3 rounded-md border border-border bg-off-white px-3 py-2 text-sm text-muted">
           <T>This project is</T> {project.status}. {(openNcrCount ?? 0) + (openPunchAnyCount ?? 0) > 0 && `${openNcrCount ?? 0} NCR(s) and ${openPunchAnyCount ?? 0} punch item(s) are still open. `}
@@ -438,8 +423,8 @@ export async function ProjectOverviewView({
       )}
       <nav aria-label={tl("Other modules")} className="no-print mt-4 flex flex-wrap gap-2 text-sm">
         <Link className={buttonVariants({ variant: "outline" })} href={`/inspect/start-work?project=${project.id}`}><T>Start work</T></Link>
-        <Link className={buttonVariants({ variant: "outline" })} href={`/inspect/inspections?project=${project.id}`}><T>Inspections</T></Link>
         <Link className={buttonVariants({ variant: "outline" })} href={`/inspect/vault?project=${project.id}`}><T>Vault</T></Link>
+        {offerFinish && <FinishProject projectId={project.id} />}
       </nav>
 
       {/* The workspace tab bar (see page.tsx) — replaces the two grids of section cards that used to
@@ -501,9 +486,7 @@ export async function ProjectOverviewView({
                   {!party.is_active && <span className="ms-2 text-xs text-muted"><T>(inactive)</T></span>}
                 </span>
                 <span className="flex items-center gap-2">
-                  <Badge tone={party.onboarded_by === "client" ? "info" : "neutral"}>
-                    {party.onboarded_by === "client" ? "Client-onboarded" : "JAGS-onboarded"}
-                  </Badge>
+                  {party.onboarded_by === "client" && <Badge tone="info"><T>Added by client</T></Badge>}
                   <span className="text-muted">{PARTY_TYPE_LABEL[party.party_type] ?? party.party_type}</span>
                 </span>
               </div>
@@ -552,7 +535,11 @@ export async function ProjectOverviewView({
           ))}
           {(parties ?? []).length === 0 && <li className="text-sm text-muted"><T>No parties recorded on this project yet.</T></li>}
         </ul>
-        {isAdminStaff(session) && <AddProjectPartyForm projectId={project.id} canGrantAccess />}
+        {isAdminStaff(session) && (
+          <Disclosure variant="card" className="mt-4" summary={<T>Add a company</T>} defaultOpen={(parties ?? []).length === 0}>
+            <AddProjectPartyForm projectId={project.id} canGrantAccess />
+          </Disclosure>
+        )}
         {canAddSelfManagedParty && <AddSelfManagedPartyForm projectId={project.id} />}
       </div>
       </ProjectSectionPanel>

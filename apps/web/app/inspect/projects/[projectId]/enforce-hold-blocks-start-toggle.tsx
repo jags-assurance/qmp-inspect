@@ -28,7 +28,7 @@ export function EnforceHoldBlocksStartToggle({
           onChange={(e) => e.currentTarget.form?.requestSubmit()}
           disabled={pending}
         />
-        <Tx>A Hold blocks starting the field inspection, not just completing it (R71)</Tx>
+        <Tx>A Hold blocks starting the field inspection, not just completing it</Tx>
       </label>
       {pending && <span className="text-xs text-muted"><Tx>Saving…</Tx></span>}
       {state.error && <span className="text-xs text-danger">{state.error}</span>}

@@ -12,6 +12,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { ActivityPanelItem } from "./activity-panel-item";
 import { buildActivityFlow, type FlowLevel } from "@/lib/itps/flow";
+import { PlanEditor } from "@/app/inspect/planner/plan-editor";
 import { cn } from "@/lib/cn";
 import { ItemControls } from "./item-controls";
 import { ActivityChecklistToggle } from "./activity-checklist-toggle";
@@ -300,6 +301,11 @@ export function ActivityWorkspace({
                       </dl>
                     );
                   })()}
+                  {canEditContent && isJagsStaff && (
+                    <div className="mt-3">
+                      <PlanEditor itemId={row.itemId} activity={row.activity} plannedDate={row.plannedDate ?? null} label={row.plannedDate ? "Change planned date" : "Set planned date"} />
+                    </div>
+                  )}
                 </section>
 
                 {/* 3. Who signs off, in the order they act */}
@@ -413,11 +419,13 @@ export function ActivityWorkspace({
                   </Disclosure>
                 )}
 
-                <p className="text-xs text-muted">
-                  <Link href={`/inspect/projects/${projectId}/audit-log`} className="text-brand hover:underline">
-                    <Tx>Activity history and audit log</Tx>
-                  </Link>
-                </p>
+                {isJagsStaff && (
+                  <p className="text-xs text-muted">
+                    <Link href={`/inspect/projects/${projectId}/audit-log`} className="text-brand hover:underline">
+                      <Tx>Activity history and audit log</Tx>
+                    </Link>
+                  </p>
+                )}
               </div>
             </ActivityPanelItem>
           </li>

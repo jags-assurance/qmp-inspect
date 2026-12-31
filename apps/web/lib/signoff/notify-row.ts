@@ -8,6 +8,7 @@ import type { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createNotification } from "@/lib/notifications/helpers";
 import { recordAuditEvent } from "@/lib/audit/log";
 import { ACTIVITY_SIGNOFF_PROGRESS_TABLE, type ActivitySignoffProgressRow } from "./db-types";
+import { visitDetails } from "./notice-text";
 import { INTERVENTION_LEVEL_TYPES_TABLE } from "@/lib/intervention-levels/types";
 
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -80,15 +81,16 @@ export async function notifySignoffRow(supabase: Client, progress: NotifiableRow
 
     const { data: context } = await supabase
       .from("itp_items")
-      .select("activity, itp_sections(itps(itp_number, project_id, projects(organization_id)))")
+      .select("activity, planned_date, itp_sections(itps(itp_number, project_id, projects(organization_id, name, project_number, site_location)))")
       .eq("id", progress.itp_item_id)
       .maybeSingle<{
         activity: string;
+        planned_date: string | null;
         itp_sections: {
           itps: {
             itp_number: string;
             project_id: string;
-            projects: { organization_id: string } | null;
+            projects: { organization_id: string; name: string; project_number: string; site_location: string | null } | null;
           } | null;
         } | null;
       }>();
@@ -119,7 +121,7 @@ export async function notifySignoffRow(supabase: Client, progress: NotifiableRow
         projectId: itp.project_id,
         recipientUserId: party.user_id,
         title: `${renotifyOnly ? "Reminder: " : ""}${levelLabel ?? progress.intervention} sign-off needed`,
-        body: `${itp.itp_number} — ${context?.activity ?? "an activity"}`,
+        body: visitDetails({ itpNumber: itp.itp_number, activity: context?.activity ?? "an activity", plannedDate: context?.planned_date, project: itp.projects }),
         link: itpId ? `/inspect/itps/${itpId}?activity=${progress.itp_item_id}` : `/inspect/projects/${itp.project_id}`,
       });
     }
@@ -192,18 +194,19 @@ export async function notifyPendingRowsBulk(
     const [{ data: itemContexts }, { data: parties }] = await Promise.all([
       supabase
         .from("itp_items")
-        .select("id, activity, itp_sections(itps(id, itp_number, project_id, projects(organization_id)))")
+        .select("id, activity, planned_date, itp_sections(itps(id, itp_number, project_id, projects(organization_id, name, project_number, site_location)))")
         .in("id", uniqueItemIds)
         .returns<
           {
             id: string;
             activity: string;
+            planned_date: string | null;
             itp_sections: {
               itps: {
                 id: string;
                 itp_number: string;
                 project_id: string;
-                projects: { organization_id: string } | null;
+                projects: { organization_id: string; name: string; project_number: string; site_location: string | null } | null;
               } | null;
             } | null;
           }[]
@@ -250,7 +253,7 @@ export async function notifyPendingRowsBulk(
             projectId: itp.project_id,
             recipientUserId: party.user_id,
             title: `${levelLabel} sign-off needed`,
-            body: `${itp.itp_number} — ${itemContext?.activity ?? "an activity"}`,
+            body: visitDetails({ itpNumber: itp.itp_number, activity: itemContext?.activity ?? "an activity", plannedDate: itemContext?.planned_date, project: itp.projects }),
             link: `/inspect/itps/${itp.id}?activity=${row.itp_item_id}`,
           });
         }

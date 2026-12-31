@@ -18,14 +18,14 @@ const MODES: { value: string; label: string; short: string; description: string 
     label: "Flexible (default)",
     short: "Only blocking levels like Hold must clear in order.",
     description:
-      "Only blocking levels like Hold must clear in sort_order before each other. Non-blocking levels (e.g. Witness, Review) can be signed off in any order.",
+      "Only blocking levels like Hold must be signed in the set order. Non-blocking levels (e.g. Witness, Review) can be signed off in any order.",
   },
   {
     value: "strict",
     label: "Strict",
     short: "Every level must be signed off in order.",
     description:
-      "Every level must be signed off in sort_order order, regardless of whether it's blocking — a lower-ordered level (blocking or not) must clear before a higher-ordered one can be signed.",
+      "Every level must be signed off in the set order, one after the other.",
   },
 ];
 

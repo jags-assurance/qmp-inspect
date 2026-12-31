@@ -1,3 +1,4 @@
+import { PROJECT_PARTY_MEMBERS_TABLE } from "@/lib/projects/party-access-types";
 import { cookies } from "next/headers";
 import { activityHref } from "@/lib/audit/activity-href";
 import { WhatNextCard } from "./what-next-card";
@@ -28,8 +29,10 @@ import { Suspense } from "react";
 import { ExpiringClearancesCard } from "@/components/domain/expiring-clearances-card";
 import { AdminDashboard } from "./admin-dashboard";
 import { NextStepsCard } from "./next-steps-card";
+import { WorkListCard } from "./work-list-card";
+import { ProjectStepsCard } from "./project-steps-card";
 import { loadNextSteps } from "@/lib/dashboard/next-steps";
-import { OverdueHoldsCard, OverdueHoldsTile } from "./admin-overdue-holds";
+import { getOverdueHoldPoints, OverdueHoldsCard, OverdueHoldsTile } from "./admin-overdue-holds";
 import { WatchlistSkeleton } from "@/components/ui/watchlist";
 import { StatTile } from "@/components/ui/stat-tile";
 import type { OrgHealth } from "@/lib/dashboard/widgets";
@@ -65,6 +68,16 @@ function timeAgo(iso: string | null): string | null {
   const days = Math.floor(hours / 24);
   if (days === 1) return "Yesterday";
   return `${days} days ago`;
+}
+
+/** Holds the list's place while it loads, so the page does not jump. */
+function WorkListSkeleton() {
+  return <div aria-hidden="true" className="h-56 animate-pulse rounded-lg border border-border bg-surface motion-reduce:animate-none" />;
+}
+
+async function AdminWorkList({ proposals }: { proposals: number }) {
+  const holds = await getOverdueHoldPoints();
+  return <WorkListCard holds={{ count: holds.length, oldestDays: Math.max(0, ...holds.map((h) => h.daysOpen)) }} proposals={proposals} />;
 }
 
 /**
@@ -270,8 +283,8 @@ export default async function InspectDashboardPage() {
   const loadItpsAwaitingAcceptance = async (): Promise<{ rows: AwaitingAcceptanceRow[]; total: number }> => {
     if (!isClientRole) return { rows: [], total: 0 };
     // Only list ITPs this login can actually accept (mirrors canAccept on the ITP page and accept_itp()):
-    // the assigned acceptor when one is set, otherwise the linked client party of the project.
-    const [{ data: itps }, { data: myClientParties }] = await Promise.all([
+    // the chosen person when there is one, otherwise anyone in the client's team on the project.
+    const [{ data: itps }, { data: myClientParties }, { data: myMemberships }] = await Promise.all([
       loaded(supabase
         .from("itps")
         .select("id, itp_number, title, project_id, assigned_acceptor_user_id, projects(name)")
@@ -283,11 +296,19 @@ export default async function InspectDashboardPage() {
         .select("project_id")
         .eq("user_id", session.userId)
         .eq("party_type", "client")
+        .eq("is_active", true)
         .returns<{ project_id: string }[]>(), "your project parties"),
+      loaded(supabase
+        .from(PROJECT_PARTY_MEMBERS_TABLE)
+        .select("project_parties!inner(project_id, party_type, is_active)")
+        .eq("user_id", session.userId)
+        .eq("project_parties.party_type", "client")
+        .eq("project_parties.is_active", true)
+        .returns<{ project_parties: { project_id: string } }[]>(), "your team memberships"),
     ]);
-    const myClientProjects = new Set((myClientParties ?? []).map((r) => r.project_id));
-    const acceptable = (itps ?? []).filter((i) =>
-      i.assigned_acceptor_user_id ? i.assigned_acceptor_user_id === session.userId : myClientProjects.has(i.project_id)
+    const myClientProjects = new Set([...(myClientParties ?? []).map((r) => r.project_id), ...(myMemberships ?? []).map((m) => m.project_parties.project_id)]);
+    const acceptable = (itps ?? []).filter(
+      (i) => myClientProjects.has(i.project_id) && (!i.assigned_acceptor_user_id || i.assigned_acceptor_user_id === session.userId)
     );
     return {
       rows: acceptable.slice(0, 5).map(({ id, itp_number, title, projects }) => ({ id, itp_number, title, projects })),
@@ -597,7 +618,10 @@ export default async function InspectDashboardPage() {
     itpNumber: string;
     createdAt: string;
     ageDays: number;
+    startedByMe: boolean;
   }
+  /** Every open checklist; the table on the page shows the first 8 (`pendingActions`). */
+  let allPending: PendingActionRow[] = [];
   let pendingActions: PendingActionRow[] = [];
   let overdueHoldPoints = 0;
   let oldestHoldPointDays = 0;
@@ -675,12 +699,14 @@ export default async function InspectDashboardPage() {
       const templateIds = (templates ?? []).map((t) => t.id);
       const { data: records } = await loaded(supabase
         .from(INSPECTION_RECORDS_TABLE)
-        .select("checklist_template_id, overall_result")
+        .select("checklist_template_id, overall_result, inspector_id")
         .in("checklist_template_id", templateIds.length > 0 ? templateIds : ["00000000-0000-0000-0000-000000000000"])
-        .returns<{ checklist_template_id: string | null; overall_result: string | null }[]>(), "the inspection records");
+        .returns<{ checklist_template_id: string | null; overall_result: string | null; inspector_id: string | null }[]>(), "the inspection records");
 
       const hasCompleted = new Set((records ?? []).filter((r) => r.overall_result !== null).map((r) => r.checklist_template_id));
-      const hasDraft = new Set((records ?? []).filter((r) => r.overall_result === null).map((r) => r.checklist_template_id));
+      const drafts = (records ?? []).filter((r) => r.overall_result === null);
+      const hasDraft = new Set(drafts.map((r) => r.checklist_template_id));
+      const hasOwnDraft = new Set(drafts.filter((r) => r.inspector_id === session.userId).map((r) => r.checklist_template_id));
 
       const pendingTemplates = (templates ?? []).filter((t) => !hasCompleted.has(t.id));
 
@@ -747,11 +773,12 @@ export default async function InspectDashboardPage() {
             itpNumber: itp?.itp_number ?? "",
             projectName: itp?.projects?.name ?? "",
             status: (hasDraft.has(t.id) ? "in_progress" : "not_started") as "in_progress" | "not_started",
+            startedByMe: hasOwnDraft.has(t.id),
             createdAt: t.created_at,
             ageDays,
           };
         })
-      ).slice(0, 8);
+      );
     };
 
     // "Overdue hold points": a blocking-level row notified but not signed off past its notice period.
@@ -801,7 +828,8 @@ export default async function InspectDashboardPage() {
       computePendingActions(),
       computeOverdueHoldPoints(),
     ]);
-    pendingActions = computedPendingActions;
+    allPending = computedPendingActions;
+    pendingActions = computedPendingActions.slice(0, 8);
     overdueHoldPoints = overdueResult.overdueHoldPoints;
     oldestHoldPointDays = overdueResult.oldestHoldPointDays;
     overdueHoldItems = overdueResult.items;
@@ -847,14 +875,14 @@ export default async function InspectDashboardPage() {
       };
     };
 
+    const steps = await loadNextSteps(supabase, { partyIds: (ownParties ?? []).map((p) => p.id), staff: false });
+    const stepsRole = isClientRole ? "client" : isMainContractorRole ? "main_contractor" : (ownParties?.[0]?.party_type ?? "subcontractor");
+
     return (
       <ExternalPartyDashboard
         topCards={topCards}
-        nextSteps={await (async () => {
-          const steps = await loadNextSteps(supabase, { partyIds: (ownParties ?? []).map((p) => p.id), staff: false });
-          const key = isClientRole ? "client" : isMainContractorRole ? "main_contractor" : (ownParties?.[0]?.party_type ?? "subcontractor");
-          return <NextStepsCard items={steps.items} total={steps.total} roleKey={key} isStaff={false} />;
-        })()}
+        nextSteps={<NextStepsCard items={steps.items} total={steps.total} roleKey={stepsRole} />}
+        shownSignoffIds={steps.items.map((i) => i.id)}
         clearancesWidget={
           <Suspense fallback={null}>
             <ExpiringClearancesCard />
@@ -923,14 +951,24 @@ export default async function InspectDashboardPage() {
   }
 
   if (isInspector) {
+    const mineIds = new Set((await assignedToMePromise!).map((a) => a.templateId));
     return (
       <InspectorDashboard
-        topCards={topCards}
-        nextSteps={await (async () => {
-          const steps = await loadNextSteps(supabase, { partyIds: [], staff: true });
-          return <NextStepsCard items={steps.items} total={steps.total} notify={steps.notify} roleKey="staff" isStaff />;
-        })()}
-        assignedToMe={await assignedToMePromise!}
+        workList={
+          <Suspense fallback={<WorkListSkeleton />}>
+            <WorkListCard
+              holds={{ count: overdueHoldPoints, oldestDays: oldestHoldPointDays }}
+              checklists={allPending.filter((a) => a.status === "not_started" || a.startedByMe || mineIds.has(a.templateId)).map((a) => ({ ...a, overdue: a.ageDays >= OVERDUE_DAYS, mine: mineIds.has(a.templateId) }))}
+              ncrs={ncrsAssignedToMe.map((n) => ({ id: n.id, ncrNumber: n.ncr_number, description: n.description, dueDate: n.due_date, projectName: n.projects?.name ?? "" }))}
+              assignments={pendingStandaloneAssignments}
+            />
+          </Suspense>
+        }
+        projectSteps={
+          <Suspense fallback={null}>
+            <ProjectStepsCard />
+          </Suspense>
+        }
         clearancesWidget={
           <Suspense fallback={null}>
             <ExpiringClearancesCard />
@@ -948,14 +986,6 @@ export default async function InspectDashboardPage() {
         pendingToday={pendingToday}
         pendingOverdue={pendingOverdue}
         pendingStandaloneAssignments={pendingStandaloneAssignments}
-        ncrsAssignedToMe={ncrsAssignedToMe.map((n) => ({
-          id: n.id,
-          ncrNumber: n.ncr_number,
-          severity: n.severity,
-          description: n.description,
-          dueDate: n.due_date,
-          projectName: n.projects?.name ?? "",
-        }))}
       />
     );
   }
@@ -964,11 +994,16 @@ export default async function InspectDashboardPage() {
   // dedicated dashboard component above.
   return (
     <AdminDashboard
-        topCards={topCards}
-        nextSteps={await (async () => {
-          const steps = await loadNextSteps(supabase, { partyIds: [], staff: true });
-          return <NextStepsCard items={steps.items} total={steps.total} notify={steps.notify} roleKey="staff" isStaff />;
-        })()}
+        workList={
+          <Suspense fallback={<WorkListSkeleton />}>
+            <AdminWorkList proposals={pendingProposalTotal} />
+          </Suspense>
+        }
+        projectSteps={
+          <Suspense fallback={null}>
+            <ProjectStepsCard />
+          </Suspense>
+        }
         clearancesWidget={
           <Suspense fallback={null}>
             <ExpiringClearancesCard />

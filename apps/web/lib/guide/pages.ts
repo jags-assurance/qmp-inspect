@@ -69,6 +69,20 @@ export const PAGE_GUIDES: PageGuideEntry[] = [
     ],
   },
   {
+    id: "planner",
+    group: "Start here",
+    path: "/planner",
+    title: "Plan the work",
+    say: "See who inspects what on each day. Do the late work first, or give it a new date.",
+    actions: [
+      choose("name:project", "Project"),
+      choose("name:person", "Person"),
+      press("text:Apply", "Show this work"),
+      press("text:Change", "Move the date or choose the person"),
+      press("text:Set date", "Give work without a date its day"),
+    ],
+  },
+  {
     id: "journey",
     group: "Start here",
     path: "/journey",

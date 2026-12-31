@@ -5,7 +5,7 @@ import { Tx } from "@/components/domain/tx";
 import { T } from "@/components/domain/t";
 import { GuideHint, GuideSteps, WhenGuideOff } from "@/components/domain/guide-mode";
 import { cn } from "@/lib/cn";
-import type { NextStepItem, NextStepNotifyGroup } from "@/lib/dashboard/next-steps";
+import type { NextStepItem } from "@/lib/dashboard/next-steps";
 import type { StageState } from "@/lib/itps/flow";
 
 /** What the process means for each kind of login, in a few plain sentences (shown folded, on every dashboard). */
@@ -29,11 +29,6 @@ const HOW_IT_WORKS: Record<string, string[]> = {
     "You test or certify at the steps given to you. Attach your certificates from the Document Vault on the activity.",
     "When it is your turn it shows up here with a green button. Open it, check, and press Sign off.",
     "A Hold means work waits for your sign-off, so please act on those first.",
-  ],
-  staff: [
-    "You run the process: press Notify so the right party is asked, and watch the steps turn green.",
-    "A step you can sign for JAGS shows up here with a green button. Open it and press Sign off.",
-    "A Hold stops the next work until it is signed, so clear Holds first.",
   ],
 };
 
@@ -59,47 +54,28 @@ function Dot({ state, you }: { state: StageState; you: boolean }) {
  * of sign-offs (green tick = done, green ring = happening now, grey = later) and one green button to open it. Kept
  * short on purpose (a handful of items), with the explanation folded away for people who want it.
  */
-export function NextStepsCard({ items, total, notify = null, roleKey, isStaff }: { items: NextStepItem[]; total: number; notify?: NextStepNotifyGroup | null; roleKey: string | null; isStaff: boolean }) {
-  const how = HOW_IT_WORKS[isStaff ? "staff" : (roleKey ?? "")] ?? HOW_IT_WORKS.subcontractor;
+export function NextStepsCard({ items, total, roleKey }: { items: NextStepItem[]; total: number; roleKey: string | null }) {
+  const how = HOW_IT_WORKS[roleKey ?? ""] ?? HOW_IT_WORKS.subcontractor;
   const more = total - items.length;
   return (
     <section aria-label="Your sign-offs" className="mb-6 mt-4 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-base font-semibold text-ink"><T>Your sign-offs</T></h2>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {(items.length > 0 || notify) && <p className="text-xs text-muted"><T>Do these first.</T></p>}
+          {items.length > 0 && <p className="text-xs text-muted"><T>Do these first.</T></p>}
         </div>
       </div>
       <GuideHint title="Your guide: what to do here" className="mt-3">
         <GuideSteps steps={[...how, "Press the green button on a step to open it. Turn the guide Off any time with the switch at the top of the page."]} />
       </GuideHint>
 
-      {items.length === 0 && !notify ? (
+      {items.length === 0 ? (
         <p className="mt-3 flex items-center gap-2 text-sm text-ink">
           <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-success text-xs font-bold text-white">✓</span>
           <T>No sign-off is waiting for you.</T>
         </p>
       ) : (
         <ul className="mt-3 divide-y divide-border">
-          {notify && (
-            <li className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-ink">
-                  {notify.count}{notify.approximate ? "+" : ""} <T>activities are waiting for you to ask the parties to sign.</T>
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  <T>Nobody has been asked yet. Open the ITP and press Notify on each one.</T>
-                </p>
-              </div>
-              <Link
-                href={notify.href}
-                prefetch={false}
-                className={cn(buttonVariants({ variant: "primary" }), "w-full shrink-0 border-success bg-success hover:bg-success/90 sm:w-auto")}
-              >
-                <Tx>{notify.itpCount === 1 ? "Open the ITP and notify" : "Choose an ITP to notify"}</Tx> →
-              </Link>
-            </li>
-          )}
           {items.map((item) => (
             <li key={item.id} className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
@@ -120,9 +96,7 @@ export function NextStepsCard({ items, total, notify = null, roleKey, isStaff }:
                   </ol>
                 )}
                 <p className="mt-1.5 text-xs text-ink">
-                  {item.kind === "notify" ? (
-                    <T>Nobody has been asked to sign this yet.</T>
-                  ) : item.position ? (
+                  {item.position ? (
                     <>
                       <span className="font-medium"><T>Step</T> {item.position.index} <T>of</T> {item.position.total}.</span> <Tx>{item.position.text}</Tx>
                     </>
@@ -135,7 +109,7 @@ export function NextStepsCard({ items, total, notify = null, roleKey, isStaff }:
                 prefetch={false}
                 className={cn(buttonVariants({ variant: "primary" }), "w-full shrink-0 border-success bg-success hover:bg-success/90 sm:w-auto")}
               >
-                <Tx>{item.kind === "notify" ? "Open and ask them" : "Open and sign off"}</Tx> →
+                <T>Open and sign off</T> →
               </Link>
             </li>
           ))}

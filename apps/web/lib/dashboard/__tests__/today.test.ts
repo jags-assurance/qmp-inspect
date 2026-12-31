@@ -1,20 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAdminToday, buildExternalToday, buildInspectorToday } from "../today";
-
-describe("buildInspectorToday", () => {
-  const base = { overdueHoldPoints: 0, oldestHoldPointDays: 0, standaloneAssignments: [], pendingToday: [], pendingOverdue: [] };
-  const action = (id: string, priority: "high" | "medium" | "low" = "low") => ({ templateId: id, checklistNumber: id, activity: "a", priority, projectName: "P", status: "not_started" as const });
-
-  it("orders overdue first, then today/high priority, then routine", () => {
-    const items = buildInspectorToday({ ...base, pendingActions: [action("r"), action("t"), action("o"), action("h", "high")], pendingToday: [{ templateId: "t" }], pendingOverdue: [{ templateId: "o" }] });
-    expect(items.map((i) => [i.id, i.urgency])).toEqual([["o", 2], ["t", 1], ["h", 1], ["r", 0]]);
-  });
-
-  it("puts overdue hold points at the top", () => {
-    const items = buildInspectorToday({ ...base, pendingActions: [action("o")], pendingOverdue: [{ templateId: "o" }], overdueHoldPoints: 3, oldestHoldPointDays: 17 });
-    expect(items[0]).toMatchObject({ kind: "hold", title: "3 overdue hold points", urgency: 2 });
-  });
-});
+import { buildAdminToday, buildExternalToday } from "../today";
 
 describe("buildExternalToday", () => {
   const now = Date.parse("2026-10-02T00:00:00Z");

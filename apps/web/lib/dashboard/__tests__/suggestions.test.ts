@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTodos, lastWorkedOn, rankByHabit, type WaitingRows } from "../suggestions";
+import { buildTodos, lastWorkedOn, mayApprove, mayReview, rankByHabit, type WaitingRows } from "../suggestions";
 
 const row = (id: string, project_id = "p1") => ({ id, project_id });
 const none: WaitingRows = { toReview: [], toRelease: [], itps: [], ncrs: [], punch: [], rejectedHandovers: [], booksToIssue: [] };
@@ -33,5 +33,18 @@ describe("what to do next", () => {
     expect(lastWorkedOn([act("auth", "sign_in"), act("ncr", "updated", "n1")])?.href).toBe("/inspect/ncrs/n1");
     expect(lastWorkedOn([act("ncr", "closed", "n1"), act("itp", "updated", "t1")])).toBeNull();
     expect(lastWorkedOn([])).toBeNull();
+  });
+});
+
+describe("own work is not offered for review", () => {
+  it("skips an inspection the person carried out", () => {
+    expect(mayReview({ inspector_id: "me" }, "me")).toBe(false);
+    expect(mayReview({ inspector_id: "other" }, "me")).toBe(true);
+  });
+  it("skips an ITP the person prepared or submitted, except for an Admin", () => {
+    expect(mayApprove({ prepared_by: "me", reviewed_by: null }, "me", false)).toBe(false);
+    expect(mayApprove({ prepared_by: "other", reviewed_by: "me" }, "me", false)).toBe(false);
+    expect(mayApprove({ prepared_by: "other", reviewed_by: "other" }, "me", false)).toBe(true);
+    expect(mayApprove({ prepared_by: "me", reviewed_by: "me" }, "me", true)).toBe(true);
   });
 });

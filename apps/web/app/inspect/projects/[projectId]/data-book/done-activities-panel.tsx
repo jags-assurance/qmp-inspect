@@ -1,3 +1,4 @@
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { formatLocationForDisplay } from "@/lib/checklists/location";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +23,6 @@ import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 
 const CAP = 200;
-const ITEM_FETCH_CAP = 3000;
 const TABS = [
   { key: "activities", label: "ITP activities" },
   { key: "inspections", label: "Inspections" },
@@ -154,23 +154,25 @@ export async function DoneActivitiesPanel({
   const tab: TabKey = (TABS.find((t) => t.key === done)?.key ?? "activities") as TabKey;
   const supabase = await createSupabaseServerClient();
 
-  const [itemsRes, inspRes, ncrRes, punchRes, ncrClosedCnt, punchClosedCnt] = await Promise.all([
-    supabase
+  const [items, allInsps, ncrRes, punchRes, ncrClosedCnt, punchClosedCnt] = await Promise.all([
+    fetchAll<ItemRow>((from, to) => supabase
       .from("itp_items")
       .select(
         "id, item_number, activity, discipline:master_disciplines(code, name), itp_sections!inner(section_number, itps!inner(id, itp_number, revision, status, project_id)), activity_party_intervention(intervention), activity_signoff_progress(status)"
       )
       .eq("itp_sections.itps.project_id", projectId)
       .in("itp_sections.itps.status", ["approved", "client_accepted"])
-      .limit(ITEM_FETCH_CAP)
-      .returns<ItemRow[]>(),
-    supabase
+      .order("id")
+      .range(from, to)
+      .returns<ItemRow[]>()),
+    fetchAll<InspRow>((from, to) => supabase
       .from(INSPECTION_RECORDS_TABLE)
       .select("id, record_number, itp_item_id, inspection_date, overall_result, itp_number, activity, irns(irn_number, voided_at)")
       .eq("project_id", projectId)
       .order("inspection_date", { ascending: false })
-      .limit(ITEM_FETCH_CAP)
-      .returns<InspRow[]>(),
+      .order("id")
+      .range(from, to)
+      .returns<InspRow[]>()),
     supabase
       .from(NCRS_TABLE)
       .select("id, ncr_number, severity, status, description, closed_at, created_at")
@@ -190,8 +192,6 @@ export async function DoneActivitiesPanel({
     supabase.from(PUNCH_LIST_ITEMS_TABLE).select("id", { count: "exact", head: true }).eq("project_id", projectId).eq("status", "closed"),
   ]);
 
-  const items = itemsRes.data ?? [];
-  const allInsps = inspRes.data ?? [];
   // Drafts (no overall_result) are not completed inspections.
   const insps = allInsps.filter((r) => r.overall_result !== null);
 

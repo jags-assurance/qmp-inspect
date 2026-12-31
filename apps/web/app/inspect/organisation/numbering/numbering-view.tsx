@@ -145,7 +145,7 @@ export async function NumberingSettingsView({ searchParams, embedded }: {
               : [
                   "Admin-only. One org-level engagement mode drives both branding and how every document type is numbered for that client.",
                   "A Self-Managed or Full Client-Managed client can configure their own org's numbering directly (this same page, scoped to their org) — engagement mode/scope, sign-off sequencing, ITP approval workflow and report packs stay Admin-only regardless.",
-                  "Party sign-off sequencing controls whether non-blocking intervention levels (e.g. Witness, Review) must also clear in sort_order, the same way blocking levels like Hold already do.",
+                  "Sign-off order controls whether non-blocking intervention levels (e.g. Witness, Review) must also be signed in the set order, as a Hold already must.",
                   "ITP approval workflow: by default any JAGS staff login can submit/approve an ITP; pin a slot to one specific reviewer/approver if the client's process requires a named person. A JAGS Admin can always act regardless of this setting.",
                   "Monthly/weekly client report packs moved to Reporting (Insights & Usage) — this page now covers numbering/engagement/workflow only.",
                 ]
@@ -189,9 +189,9 @@ export async function NumberingSettingsView({ searchParams, embedded }: {
               </div>
 
               <div className="mt-8 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
-                <h2 className="text-sm font-semibold text-ink"><T>Party sign-off sequencing (R67)</T></h2>
+                <h2 className="text-sm font-semibold text-ink"><T>Sign-off order</T></h2>
                 <MoreDetails className="mt-1">
-                  <p><T>Controls whether non-blocking intervention levels (e.g. Witness, Review) must also clear in sort_order, the same way blocking levels like Hold already do.</T></p>
+                  <p><T>Controls whether non-blocking intervention levels (e.g. Witness, Review) must also be signed in the set order, as a Hold already must.</T></p>
                 </MoreDetails>
                 <div className="mt-4">
                   <ItpSequencingModeForm
@@ -204,7 +204,7 @@ export async function NumberingSettingsView({ searchParams, embedded }: {
               <div className="mt-8 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
                 <h2 className="text-sm font-semibold text-ink"><T>Sign-off automation</T></h2>
                 <MoreDetails className="mt-1">
-                  <p><T>Both options are off by default. They only save routine clicks: a Hold or a Review is never skipped, and nobody&apos;s sign-off is ever recorded for them.</T></p>
+                  <p><T>They only save routine clicks: a Hold or a Review is never skipped, and nobody&apos;s sign-off is ever recorded for them.</T></p>
                 </MoreDetails>
                 <div className="mt-4">
                   <SignoffAutomationForm
@@ -255,7 +255,7 @@ export async function NumberingSettingsView({ searchParams, embedded }: {
               <div className="mt-8 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
                 <h2 className="text-sm font-semibold text-ink"><T>ITP approval workflow</T></h2>
                 <MoreDetails className="mt-1">
-                  <p><T>By default, any JAGS staff login can submit an ITP for review or approve it once under review (R79). Pin either step to one specific person if this client&rsquo;s process requires a named reviewer or approver — leave a slot on &ldquo;Unrestricted&rdquo; to keep today&rsquo;s behaviour. A JAGS Admin can always act regardless of this setting.</T></p>
+                  <p><T>By default, any JAGS staff login can submit an ITP for review or approve it once under review. Pin either step to one specific person if this client&rsquo;s process requires a named reviewer or approver — leave a slot on &ldquo;Unrestricted&rdquo; to keep today&rsquo;s behaviour. A JAGS Admin can always act regardless of this setting.</T></p>
                 </MoreDetails>
                 <div className="mt-4">
                   <ItpApprovalWorkflowForm

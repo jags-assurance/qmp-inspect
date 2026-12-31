@@ -8,8 +8,6 @@ import { T } from "@/components/domain/t";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireSession } from "@/lib/auth/session";
 import { buttonVariants } from "@/components/ui/button";
-import { StatusLegend } from "@/components/ui/status-legend";
-import { StatTile, StatGrid } from "@/components/ui/stat-tile";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { FilterChips } from "@/components/ui/filter-chips";
@@ -47,23 +45,12 @@ export default async function NcrsPage({
   const page = Math.max(1, Number(pageParam ?? "1") || 1);
   const supabase = await createSupabaseServerClient();
 
-  // NCRs don't carry a discipline_id column of their own — they only reach one through the
-  // (optional, nullable) itp_item_id link to itp_items.discipline_id. So the filter is applied as
-  // an id allowlist, same shape as apps/web/app/inspect/itps/page.tsx: resolve the matching
-  // itp_item ids first, then .in() the NCR query by those. An NCR raised standalone (no
-  // itp_item_id) simply never matches a discipline filter — it's still shown in the unfiltered
-  // register, never excluded from that.
-  // The discipline list, that id allowlist and the project's time zone don't depend on each other.
-  const [disciplines, itpItemIdFilter, filterTz] = await Promise.all([
+  // NCRs reach a discipline only through their (optional) ITP activity, so the filter is an inner join on it:
+  // the database does the matching, however many activities the discipline has. An NCR raised on its own (no
+  // activity) never matches a discipline, but always shows in the unfiltered register.
+  const activityJoin = disciplineId ? "itp_items!inner" : "itp_items";
+  const [disciplines, filterTz] = await Promise.all([
     getActiveMasterDisciplines(),
-    disciplineId
-      ? supabase
-          .from("itp_items")
-          .select("id")
-          .eq("discipline_id", disciplineId)
-          .returns<{ id: string }[]>()
-          .then(({ data }): string[] | null => (data ?? []).map((i) => i.id))
-      : null,
     // A single-project view judges overdue on that project's site day; the cross-project register uses the env site zone.
     projectId ? fetchProjectTimeZone(supabase, projectId) : null,
   ]);
@@ -82,28 +69,25 @@ export default async function NcrsPage({
   // the count into its own minimal-shape query sidesteps that entirely.
   let countQuery = supabase
     .from(NCRS_TABLE)
-    .select("id", { count: "exact", head: true })
+    .select(disciplineId ? "id, itp_items!inner(id)" : "id", { count: "exact", head: true })
     .neq("severity", "observation");
   let tableQuery = supabase
     .from(NCRS_TABLE)
     .select(
-      "id, ncr_number, severity, description, status, due_date, created_at, project_id, projects(name, project_number), itp_items(master_disciplines(code, name))"
+      `id, ncr_number, severity, description, status, due_date, created_at, project_id, projects(name, project_number), ${activityJoin}(master_disciplines(code, name))`
     )
     .neq("severity", "observation");
 
-  if (itpItemIdFilter) {
-    const noMatch = itpItemIdFilter.length === 0;
-    countQuery = noMatch ? countQuery.eq("id", "00000000-0000-0000-0000-000000000000") : countQuery.in("itp_item_id", itpItemIdFilter);
-    tableQuery = noMatch ? tableQuery.eq("id", "00000000-0000-0000-0000-000000000000") : tableQuery.in("itp_item_id", itpItemIdFilter);
+  if (disciplineId) {
+    countQuery = countQuery.eq("itp_items.discipline_id", disciplineId);
+    tableQuery = tableQuery.eq("itp_items.discipline_id", disciplineId);
   }
   // Status chips/counts ignore the status and overdue filters so every chip keeps showing its total.
   // ONE light query (status, due date, created date only) feeds every stat card, chip count and the aging
   // chart, computed here. That is one database round trip, not a dozen counts that would each re-run the
   // row-level security checks over the whole table on every page view.
-  let statsQuery = supabase.from(NCRS_TABLE).select("status, due_date, created_at").neq("severity", "observation");
-  if (itpItemIdFilter) {
-    statsQuery = itpItemIdFilter.length === 0 ? statsQuery.eq("id", "00000000-0000-0000-0000-000000000000") : statsQuery.in("itp_item_id", itpItemIdFilter);
-  }
+  let statsQuery = supabase.from(NCRS_TABLE).select(disciplineId ? "status, due_date, created_at, itp_items!inner(id)" : "status, due_date, created_at").neq("severity", "observation");
+  if (disciplineId) statsQuery = statsQuery.eq("itp_items.discipline_id", disciplineId);
   statsQuery = applyNcrFilters(statsQuery, { ...sp, status: undefined, overdue: undefined }, session.userId, filterTz);
   const STATUSES = ["open", "in_progress", "pending_verification", "closed"] as const;
   countQuery = applyNcrFilters(countQuery, sp, session.userId, filterTz);
@@ -143,8 +127,8 @@ export default async function NcrsPage({
         .is("responsible_party_id", null)
     : Promise.resolve({ count: 0 });
   const [stats, { count: totalCount }, { data: ncrs }, { count: unownedCount }, { count: unownedObservationCount }] = await Promise.all([
-    // The owner filter is not understood by the SQL aggregate, so a filtered view counts from its own rows.
-    sp.owner === "none"
+    // The owner and discipline filters are not understood by the SQL aggregate, so such a view counts from its own rows.
+    sp.owner === "none" || disciplineId
       ? fetchStatRows().then((r) => registerStatsFromRows(r, nowMs, siteToday(new Date(), resolveSiteTimeZone(filterTz))))
       : loadRegisterStats(
       supabase,
@@ -154,7 +138,6 @@ export default async function NcrsPage({
         severity: sp.severity,
         assignee: sp.assignee,
         userId: session.userId,
-        itpItemIds: itpItemIdFilter,
         todayIso: siteToday(new Date(), resolveSiteTimeZone(filterTz)),
         nowMs,
       },
@@ -170,7 +153,7 @@ export default async function NcrsPage({
 
   const rows = ncrs ?? [];
   const rowTimeZones = Object.fromEntries(await fetchProjectTimeZones(supabase, rows.map((r) => r.project_id ?? "")));
-  const { total, open, closed, overdue, statusCounts } = stats;
+  const { total, open, overdue, statusCounts } = stats;
   const agingCounts = stats.aging;
   const hrefWith = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
@@ -180,6 +163,7 @@ export default async function NcrsPage({
   };
   const exportQs = new URLSearchParams();
   for (const k of ["status", "severity", "project", "assignee", "owner", "overdue", "sort", "q"] as const) if (sp[k]) exportQs.set(k, sp[k]!);
+  if (disciplineId) exportQs.set("discipline", disciplineId);
   const filtersActive = Boolean(sp.status || sp.severity || sp.assignee || sp.owner || sp.overdue || q || projectId || disciplineId);
   const activeFilterCount = [sp.severity, sp.assignee, sp.owner, disciplineId, sp.sort && sp.sort !== "newest" ? sp.sort : ""].filter(Boolean).length;
   const notice = "flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-ink";
@@ -210,21 +194,9 @@ export default async function NcrsPage({
               "Anyone with project access can raise an NCR via \"+ Raise NCR\" — raising one always also creates a matching project punch-list item, since every NCR must be closed out before handover regardless of severity.",
               "Sending an NCR for verification needs root cause, corrective and preventive action and at least one evidence photo or document. Closing additionally needs verification notes, and is done by a JAGS admin or someone granted the close NCR permission - not the raiser or the assignee. Raised in error? Withdraw it (with a reason) instead of working it to closure.",
               "The discipline filter only matches NCRs raised against a specific ITP item — a standalone/walkdown NCR has no discipline of its own and always stays visible unfiltered.",
-              "Stat cards and the aging chart are computed from every matching NCR, not just the current page. \"Overdue\" uses the site's calendar day.",
+              "The status counts and the ageing chart are computed from every matching NCR, not just the current page. \"Overdue\" uses the site's calendar day.",
             ]}
           />
-        }
-        meta={
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <Link href="/inspect/observations" className="inline-flex min-h-9 items-center text-brand hover:underline">
-              <T>See observations →</T>
-            </Link>
-            {session.isJagsStaff && (
-              <Link href="/inspect/ncrs/scorecard" className="inline-flex min-h-9 items-center text-brand hover:underline">
-                <T>Vendor scorecard →</T>
-              </Link>
-            )}
-          </span>
         }
         primaryAction={
           <Link href="/inspect/ncrs/new" className={buttonVariants()}>
@@ -264,23 +236,6 @@ export default async function NcrsPage({
           </Link>
         </p>
       )}
-
-      <StatGrid max={4}>
-        <StatTile label="Total" value={total} />
-        <StatTile label="Open" value={open} />
-        <StatTile
-          label="Overdue"
-          value={overdue}
-          tone={overdue > 0 ? "danger" : undefined}
-          icon={overdue > 0 ? (
-            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4">
-              <circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M10 6v4.5l2.5 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
-          ) : undefined}
-        />
-        <StatTile label="Closed" value={closed} />
-      </StatGrid>
 
       <FilterChips label={tl("Filter by status")} items={chips} />
 
@@ -331,7 +286,6 @@ export default async function NcrsPage({
       </Section>
 
       <div>
-        <StatusLegend className="mb-2" />
         <NcrsTable
           rows={rows}
           timeZones={rowTimeZones}

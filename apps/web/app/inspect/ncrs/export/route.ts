@@ -50,7 +50,8 @@ export async function GET(req: NextRequest) {
   };
   const filterTz = sp.project ? await fetchProjectTimeZone(supabase, sp.project) : null;
   const build = (cols: string) => {
-    let query = supabase.from(NCRS_TABLE).select(cols).neq("severity", "observation");
+    let query = supabase.from(NCRS_TABLE).select(sp.discipline ? `${cols}, itp_items!inner(id)` : cols).neq("severity", "observation");
+    if (sp.discipline) query = query.eq("itp_items.discipline_id", sp.discipline);
     query = applyNcrFilters(query, sp, session.userId, filterTz);
     if (sp.q) {
       const q = sp.q.replace(/[%,()]/g, " ");

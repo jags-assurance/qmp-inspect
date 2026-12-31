@@ -325,7 +325,7 @@ export function CloseOutForm({
       {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
 
       {!isClosed && (
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3" data-decide={(canClose && status === "pending_verification") || undefined}>
           <Button type="submit" name="close_now" value="false" data-guide="ncr-save" data-guide-done={status === "open" && !!assignedTo && !!dueDate} variant="outline" disabled={pending || capaLocked}>
             {pending ? "Saving…" : "Save progress"}
           </Button>

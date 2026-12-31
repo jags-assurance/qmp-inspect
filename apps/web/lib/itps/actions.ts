@@ -27,6 +27,7 @@ import { logAiUsage } from "@/lib/ai/log";
 import { findCachedAiResponse, hashAiCacheInput } from "@/lib/ai/cache";
 import { geminiProvider, getGeminiModel, PROMPT_VERSIONS, withGeminiUsage, type GeminiTokenUsage } from "@/lib/ai/gemini-provider";
 import { safeDbMessage } from "@/lib/errors/safe-message";
+import { projectClientUserIds } from "@/lib/ncrs/recipients";
 
 // Default section structure from the Requirements doc (R24 examples) — a starting point the user
 // can add to, rename, or reorder; sections are explicitly not fixed.
@@ -335,9 +336,6 @@ export async function addItpItemAction(_prev: AddItemState, formData: FormData):
   let addBump: BumpResult | null = null;
 
   if (isIssued) {
-    if (!revisionReason) {
-      return { error: "This ITP has already been issued — a reason is required to add an activity and create a new revision." };
-    }
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -345,7 +343,8 @@ export async function addItpItemAction(_prev: AddItemState, formData: FormData):
       supabase,
       itpId,
       `Added activity ${itemNumber}: ${activity} — ${revisionReason}`,
-      user?.id ?? null
+      user?.id ?? null,
+      !!revisionReason
     );
     if (addBump.error) return { error: addBump.error };
   }
@@ -560,8 +559,7 @@ export async function bulkAddItpItemsAction(_prev: BulkAddItemsState, formData: 
     data: { user },
   } = await supabase.auth.getUser();
   if (isIssued) {
-    if (!revisionReason) return { error: "This ITP has already been issued — a reason is required to add activities and create a new revision." };
-    bulkBump = await bumpRevisionIfIssued(supabase, itpId, `Added ${rows.length} activities (bulk) — ${revisionReason}`, user?.id ?? null);
+    bulkBump = await bumpRevisionIfIssued(supabase, itpId, `Added ${rows.length} activities (bulk) — ${revisionReason}`, user?.id ?? null, !!revisionReason);
     if (bulkBump.error) return { error: bulkBump.error };
   }
   if (itp?.status === "superseded" || itp?.status === "withdrawn") return { error: `This ITP is ${itp.status} and can no longer be edited.` };
@@ -688,9 +686,6 @@ export async function editItpItemAction(_prev: EditItemState, formData: FormData
   let editBump: BumpResult | null = null;
 
   if (isIssued) {
-    if (!revisionReason) {
-      return { error: "This ITP has already been issued — a reason is required to edit an activity and create a new revision." };
-    }
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -698,7 +693,8 @@ export async function editItpItemAction(_prev: EditItemState, formData: FormData
       supabase,
       itpId,
       `Edited activity ${itemNumber}: ${activity} — ${revisionReason}`,
-      user?.id ?? null
+      user?.id ?? null,
+      !!revisionReason
     );
     if (editBump.error) return { error: editBump.error };
   }
@@ -807,7 +803,6 @@ export async function deleteItpItemAction(_prev: DeleteItemState, formData: Form
   const isIssued = resolved.status === "approved" || resolved.status === "client_accepted";
   let deleteBump: BumpResult | null = null;
   if (isIssued) {
-    if (!revisionReason) return { error: "This ITP has already been issued — a reason is required to delete an activity." };
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -815,7 +810,8 @@ export async function deleteItpItemAction(_prev: DeleteItemState, formData: Form
       supabase,
       itpId,
       `Deleted activity ${resolved.itemNumber}: ${resolved.activity} — ${revisionReason}`,
-      user?.id ?? null
+      user?.id ?? null,
+      !!revisionReason
     );
     if (deleteBump.error) return { error: deleteBump.error };
   }
@@ -882,7 +878,6 @@ async function moveItpItem(formData: FormData, direction: "up" | "down"): Promis
   if (resolved.status === "superseded" || resolved.status === "withdrawn") return { error: `This ITP is ${resolved.status}, so it can't be changed.` };
   let moveBump: BumpResult | null = null;
   if (resolved.status === "approved" || resolved.status === "client_accepted") {
-    if (!revisionReason) return { error: "Give a reason: this ITP is already issued, so moving an activity starts a new revision." };
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -890,7 +885,8 @@ async function moveItpItem(formData: FormData, direction: "up" | "down"): Promis
       supabase,
       resolved.itpId,
       `Moved activity ${resolved.itemNumber} ${direction} — ${revisionReason}`,
-      user?.id ?? null
+      user?.id ?? null,
+      !!revisionReason
     );
     if (moveBump.error) return { error: moveBump.error };
   }
@@ -972,9 +968,6 @@ export async function setInterventionAction(formData: FormData): Promise<SetInte
   }
   let revisionBump: BumpResult | null = null;
   if (resolvedItem.status === "approved" || resolvedItem.status === "client_accepted") {
-    if (!revisionReason) {
-      return { error: "This ITP has already been issued — a reason is required to change a sign-off level." };
-    }
     const {
       data: { user: revisionUser },
     } = await supabase.auth.getUser();
@@ -982,7 +975,8 @@ export async function setInterventionAction(formData: FormData): Promise<SetInte
       supabase,
       itpId,
       `Sign-off level ${intervention || "cleared"} (was ${currentLevel?.intervention ?? "none"}) — ${revisionReason}`,
-      revisionUser?.id ?? null
+      revisionUser?.id ?? null,
+      !!revisionReason
     );
     if (revisionBump.error) return { error: revisionBump.error };
   }
@@ -1347,8 +1341,8 @@ export async function advanceItpStatusAction(
       // (itps_client_submit_for_review, 20260921000000_self_managed_submit_and_checklist_gen.sql) —
       // JAGS still has to Approve, so whichever JAGS staff can reach this org need to actually notice
       // the new "under_review" ITP is waiting on them, rather than a client-driven submission going
-      // unnoticed until someone happens to check the register. Never fires for a JAGS-staff submission
-      // (nothing for staff to notify themselves about).
+      // unnoticed until someone happens to check the register. A submission by JAGS staff needs a second
+      // person too, so the Admins are told; the submitter never is.
       if (nextStatus === "under_review" && organizationId) {
         // R79 extension: if this project has a configured review chain, snapshot it onto the ITP
         // right now and let startReviewChainForItp notify only the FIRST reviewer — the broad
@@ -1358,7 +1352,7 @@ export async function advanceItpStatusAction(
           ? await supabase.from("users").select("is_jags_staff").eq("id", user.id).maybeSingle<{ is_jags_staff: boolean }>()
           : { data: null };
 
-        if (!chainStarted && !submitter?.is_jags_staff) {
+        if (!chainStarted) {
           const { data: grants } = await supabase
             .from("access_grants")
             .select("user_id")
@@ -1369,12 +1363,17 @@ export async function advanceItpStatusAction(
           if (staffUserIds.size > 0) {
             const { data: staffUsers } = await supabase
               .from("users")
-              .select("id")
+              .select("id, staff_role")
               .in("id", Array.from(staffUserIds))
               .eq("is_jags_staff", true)
-              .returns<{ id: string }[]>();
+              .eq("is_active", true)
+              .returns<{ id: string; staff_role: string | null }[]>();
 
-            for (const staffUser of staffUsers ?? []) {
+            // A colleague's own submission goes to the Admins only: every other person hearing of it would be noise.
+            const others = (staffUsers ?? []).filter((u) => u.id !== user?.id);
+            const admins = others.filter((u) => !u.staff_role || u.staff_role === "admin");
+            const reviewers = submitter?.is_jags_staff && admins.length > 0 ? admins : others;
+            for (const staffUser of reviewers) {
               await createNotification(supabase, {
                 organizationId,
                 projectId: itp?.project_id ?? null,
@@ -1423,21 +1422,18 @@ export async function advanceItpStatusAction(
         // (accept_itp()) — notify their linked user directly rather than relying on them noticing
         // it on their own dashboard.
         if (itp && organizationId) {
-          const { data: clientParty } = await supabase
-            .from("project_parties")
-            .select("user_id")
-            .eq("project_id", itp.project_id)
-            .eq("party_type", "client")
-            .eq("is_active", true)
-            .not("user_id", "is", null)
-            .returns<{ user_id: string | null }[]>();
-
-          for (const party of clientParty ?? []) {
-            if (!party.user_id) continue;
+          // The person chosen to accept it, when there is one; otherwise everyone who acts for the client.
+          const { data: chosen } = await supabase
+            .from("itps")
+            .select("assigned_acceptor_user_id")
+            .eq("id", itpId)
+            .maybeSingle<{ assigned_acceptor_user_id: string | null }>();
+          const acceptors = chosen?.assigned_acceptor_user_id ? [chosen.assigned_acceptor_user_id] : await projectClientUserIds(supabase, itp.project_id);
+          for (const recipientUserId of acceptors) {
             const sent = await createNotification(supabase, {
               organizationId,
               projectId: itp.project_id,
-              recipientUserId: party.user_id,
+              recipientUserId,
               title: "ITP ready for your acceptance",
               body: `${itp.itp_number} — ${itp.title}`,
               link: `/inspect/itps/${itpId}`,
@@ -1574,14 +1570,7 @@ export async function approveItpRevisionAction(_prev: ApproveRevisionState, form
         actorId: session.userId,
         summary: `${itp.itp_number} revision ${itp.revision} approved${isChanger ? " (by the person who made the change)" : ""}`,
       });
-      const { data: clientParties } = await supabase
-        .from("project_parties")
-        .select("user_id")
-        .eq("project_id", itp.project_id)
-        .eq("party_type", "client")
-        .eq("is_active", true)
-        .not("user_id", "is", null)
-        .returns<{ user_id: string | null }[]>();
+      const clientUserIds = await projectClientUserIds(supabase, itp.project_id);
       const { data: acceptorRow } = await supabase
         .from("itps")
         .select("assigned_acceptor_user_id")
@@ -1590,7 +1579,7 @@ export async function approveItpRevisionAction(_prev: ApproveRevisionState, form
       const recipients = revisionApprovalRecipients({
         approverId: session.userId,
         changedBy: itp.revision_changed_by,
-        clientUserIds: (clientParties ?? []).map((p) => p.user_id),
+        clientUserIds,
         assignedAcceptorId: reacceptanceRequired ? acceptorRow?.assigned_acceptor_user_id ?? null : null,
       });
       for (const recipient of recipients) {
@@ -1865,7 +1854,7 @@ export interface AssignItpAcceptorState {
 /**
  * Admin-only: assigns (or clears) the ONE specific client-side login who may accept this ITP,
  * written to itps.assigned_acceptor_user_id. Null (the default, or after clearing) keeps today's
- * behaviour — any login linked to the project's client party can accept, unchanged. The real
+ * behaviour — anyone in the client's team (main contact or named member) can accept. The real
  * restriction once an acceptor IS assigned is enforced inside accept_itp() itself (see
  * supabase/migrations/20260930040000_itp_review_chain_override_and_assigned_acceptor.sql) — this
  * action's own checks (candidate must actually be an active client party on this ITP's project) are
@@ -1897,16 +1886,7 @@ export async function assignItpAcceptorAction(_prev: AssignItpAcceptorState, for
 
   let newAcceptorId: string | null = null;
   if (acceptorUserId) {
-    const { data: candidate } = await supabase
-      .from("project_parties")
-      .select("id")
-      .eq("project_id", itp.project_id)
-      .eq("party_type", "client")
-      .eq("user_id", acceptorUserId)
-      .eq("is_active", true)
-      .maybeSingle<{ id: string }>();
-
-    if (!candidate) {
+    if (!(await projectClientUserIds(supabase, itp.project_id)).includes(acceptorUserId)) {
       return { error: "That person isn't an active client-party login on this ITP's project." };
     }
     newAcceptorId = acceptorUserId;
@@ -1926,7 +1906,7 @@ export async function assignItpAcceptorAction(_prev: AssignItpAcceptorState, for
         actorId: session.userId,
         summary: newAcceptorId
           ? `Assigned acceptor set on ${itp.itp_number}`
-          : `Assigned acceptor cleared on ${itp.itp_number} — any linked client party can accept again`,
+          : `Assigned acceptor cleared on ${itp.itp_number} — anyone in the client's team can accept again`,
         changes: { acceptor_user_id: newAcceptorId },
       });
     }

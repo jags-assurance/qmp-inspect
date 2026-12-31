@@ -107,14 +107,12 @@ export default async function ReportsDocumentsPage({
         backHref={selectedProject ? `/inspect/projects/${selectedProject}` : undefined}
         backLabel="Back to Project"
         title={<T>Reports &amp; Documents</T>}
-        subtitle={<T>Pick a project below.</T>}
+        subtitle={selectedProject ? undefined : <T>Pick a project below.</T>}
         guide={
           <PageGuide
             title={tl("Reports & Documents — how this works")}
             points={[
-              "This page is purely a navigation hub — pick a project and it just links you into that project's own Reports, Data Book, Activity, KPIs and (JAGS staff only) Audit Log pages.",
-              "Nothing here is filtered by module license or role beyond the project picker itself — each destination page applies its own RLS to decide what you actually see once you get there.",
-              "\"Audit Log\" only appears for JAGS staff — it's not part of what a client or contractor can open.",
+              "Choose a project, then open its reports. You see only what your company may see.",
             ]}
           />
         }

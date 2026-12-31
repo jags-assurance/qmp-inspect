@@ -524,3 +524,11 @@ main li a:not([class]) {
     break-after: avoid;
   }
 }
+
+/* The decision box an approval email leads to (components/domain/jump-to-decision.tsx). */
+.decide-highlight {
+  outline: 3px solid var(--color-gold, #c9a227);
+  outline-offset: 6px;
+  border-radius: 8px;
+  scroll-margin-top: 6rem;
+}

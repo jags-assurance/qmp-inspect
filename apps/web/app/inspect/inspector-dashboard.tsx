@@ -10,12 +10,7 @@ import { PendingActionsTable, type PendingActionItem } from "@/components/domain
 import type { AssignmentType, AssignmentStatus } from "@/lib/standalone/actions";
 import { PageGuide } from "@/components/domain/page-guide";
 import { QuickRaiseObservation } from "@/components/domain/quick-raise-observation";
-import { TodayQueue } from "@/components/domain/today-queue";
-import { buildInspectorToday } from "@/lib/dashboard/today";
-import { AssignedToMe } from "@/components/domain/assigned-to-me";
-import type { AssignedActivity } from "@/lib/checklists/assigned-queries";
 import { T } from "@/components/domain/t";
-import { buttonVariants } from "@/components/ui/button";
 
 export interface OverdueHoldRow {
   id: string;
@@ -87,18 +82,14 @@ export function InspectorDashboard({
   pendingToday,
   pendingOverdue,
   pendingStandaloneAssignments,
-  ncrsAssignedToMe = [],
-  assignedToMe = [],
   clearancesWidget = null,
-  nextSteps = null,
-  topCards = null,
+  workList,
+  projectSteps,
 }: {
-  /** Guide switch and "What to do next", shown under the title. */
-  topCards?: ReactNode;
-  /** "Your next steps" card (process flow + green button). */
-  nextSteps?: ReactNode;
-  /** Activities assigned to this inspector personally (itp_items.assigned_to_user_id). */
-  assignedToMe?: AssignedActivity[];
+  /** "What to do next": everything waiting for this person as one numbered list. */
+  workList: ReactNode;
+  /** The project's stages and its next step. */
+  projectSteps: ReactNode;
   /** Streamed server widget: calibrations / certificates that are lapsed or lapsing. */
   clearancesWidget?: ReactNode;
   /** The worst overdue holds (capped), each deep-linking to its ITP. */
@@ -114,12 +105,9 @@ export function InspectorDashboard({
   pendingToday: PendingActionItem[];
   pendingOverdue: PendingActionItem[];
   pendingStandaloneAssignments: PendingStandaloneAssignmentItem[];
-  ncrsAssignedToMe?: { id: string; ncrNumber: string; severity: string; description: string; dueDate: string | null; projectName: string }[];
 }) {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-
-  const continueItem = pendingActions.find((a) => a.status === "in_progress") ?? pendingActions[0] ?? null;
 
   return (
     <div>
@@ -143,44 +131,17 @@ export function InspectorDashboard({
           />
         }
         primaryAction={
-          // Both field actions stay visible on a phone. Quick observation owns a side panel and a toast, so it must
+          // Starting work is the first line of the list below. Quick observation owns a side panel and a toast, so it must
           // never sit inside the header's "..." menu (that menu unmounts its content as soon as it closes).
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            {continueItem ? (
-              <Link href={`/inspect/checklists/${continueItem.templateId}`} className={buttonVariants()}>
-                {continueItem.status === "in_progress" ? <T>Continue inspection</T> : <T>Start next inspection</T>}
-              </Link>
-            ) : (
-              <Link href="/inspect/start-work" className={buttonVariants()}>
-                <T>Start work</T>
-              </Link>
-            )}
-            <QuickRaiseObservation />
-          </div>
+          <QuickRaiseObservation />
         }
       />
-      {topCards && <div className="mt-4">{topCards}</div>}
-      {nextSteps}
-
-      {/* Order: what needs my attention first, KPIs next, then the full lists. */}
-      <div className="space-y-5">
-        <TodayQueue
-          className="mt-0"
-          description="Everything on your plate across checklists, hold points and assignments, most urgent first."
-          items={buildInspectorToday({
-            pendingActions,
-            pendingToday,
-            pendingOverdue,
-            overdueHoldPoints,
-            oldestHoldPointDays,
-            standaloneAssignments: pendingStandaloneAssignments,
-          })}
-          emptyText="Nothing waiting. Start a new inspection from Start work, or review Inspections."
-        />
-        <AssignedToMe items={assignedToMe} className="mt-0" />
+      {/* One numbered list first, then where the project stands. Everything after that is for looking things up. */}
+      <div className="mt-4 space-y-5">
+        {workList}
+        {projectSteps}
         {clearancesWidget}
 
-        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2 xl:has-[>:only-child]:grid-cols-1 empty:hidden">
         {overdueHoldItems.length > 0 && (
           <Section
             id="overdue-holds"
@@ -212,37 +173,6 @@ export function InspectorDashboard({
             </ul>
           </Section>
         )}
-
-        {ncrsAssignedToMe.length > 0 && (
-          <Section
-            title={<Tx>NCRs assigned to me</Tx>}
-            actions={
-              <Link href="/inspect/ncrs" className="inline-flex min-h-9 items-center text-sm font-medium text-brand hover:underline">
-                <T>All NCRs</T>
-              </Link>
-            }
-          >
-            <ul className="-my-2 divide-y divide-border">
-              {ncrsAssignedToMe.map((n) => (
-                <li key={n.id}>
-                  <Link
-                    href={`/inspect/ncrs/${n.id}`}
-                    className="flex min-h-11 flex-col gap-0.5 rounded-md py-2 hover:bg-surface-subtle sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-                  >
-                    <span className="min-w-0 truncate text-sm font-medium text-ink" title={`${n.ncrNumber} - ${n.description}`}>
-                      {n.ncrNumber} - {n.description}
-                    </span>
-                    <span className="text-xs text-muted">
-                      {n.projectName}
-                      {n.dueDate ? ` - due ${n.dueDate}` : ""}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
-        </div>
 
         <StatGrid max={4}>
           <StatTile
@@ -303,7 +233,7 @@ export function InspectorDashboard({
           />
         </StatGrid>
 
-        {/* The same checklists are already in "Today" above, so the full table (with its All / Today / Overdue
+        {/* The next checklists are already in the list above, so the full table (with its All / Today / Overdue
             tabs) stays folded until someone wants the complete list. */}
         <Disclosure
           id="pending-actions"

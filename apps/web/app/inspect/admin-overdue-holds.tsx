@@ -68,12 +68,13 @@ const CLOCK_ICON = (
 
 export async function OverdueHoldsTile() {
   const items = await getOverdueHoldPoints();
-  return <StatTile label="Overdue hold points" value={items.length} href="#overdue-holds" tone="danger" icon={CLOCK_ICON} />;
+  return <StatTile label="Overdue hold points" value={items.length} href={items.length > 0 ? "#overdue-holds" : undefined} tone="danger" icon={CLOCK_ICON} />;
 }
 
 export async function OverdueHoldsCard() {
   const tl = await getTranslator();
   const items = await getOverdueHoldPoints();
+  if (items.length === 0) return null;
   return (
     <Watchlist
       anchorId="overdue-holds"

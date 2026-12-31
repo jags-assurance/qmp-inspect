@@ -42,6 +42,7 @@ const GROUPS: { label: string; items: { label: string; href: string; always?: bo
     items: [
       { label: "Projects", href: "/inspect/projects" },
       { label: "ITPs", href: "/inspect/itps" },
+      { label: "Planner", href: "/inspect/planner" },
     ],
   },
 ];

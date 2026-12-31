@@ -203,7 +203,6 @@ export function DataBookIndex({ parts }: { parts: Part[] }) {
 }
 
 const NAV: { href: string; label: string }[] = [
-  { href: "#status", label: "Status" },
   { href: "#gates", label: "Ready to generate?" },
   { href: "#generate", label: "Generate" },
   { href: "#index", label: "Index" },
@@ -215,11 +214,11 @@ const NAV: { href: string; label: string }[] = [
 ];
 
 /** Sticky mini-nav: a left rail on desktop, a horizontally scrolling bar on mobile. */
-export function DataBookMiniNav() {
+export function DataBookMiniNav({ hide = [] }: { hide?: string[] }) {
   return (
     <nav aria-label="Data Book sections" className="sticky top-[calc(var(--header-h)+env(safe-area-inset-top))] z-10 -mx-1 overflow-x-auto bg-off-white/95 px-1 py-2 backdrop-blur lg:static lg:mx-0 lg:overflow-visible lg:bg-transparent lg:p-0">
       <ul className="flex gap-1 lg:sticky lg:top-4 lg:flex-col">
-        {NAV.map((n) => (
+        {NAV.filter((n) => !hide.includes(n.href)).map((n) => (
           <li key={n.href} className="shrink-0">
             <a
               href={n.href}

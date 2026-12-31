@@ -9,6 +9,7 @@ import { Section } from "@/components/ui/section";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/data-table";
 import { SidePanel, useUrlPanel } from "@/components/ui/side-panel";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Watchlist } from "@/components/ui/watchlist";
 import { MoreDetails } from "@/components/domain/more-details";
 import { PageGuide } from "@/components/domain/page-guide";
@@ -108,13 +109,13 @@ export function AdminDashboard({
   overdueHoldsTile,
   overdueHoldsCard,
   clearancesWidget = null,
-  nextSteps = null,
-  topCards = null,
+  workList,
+  projectSteps,
 }: {
-  /** Guide switch and "What to do next", shown under the title. */
-  topCards?: ReactNode;
-  /** "Your next steps" card (process flow + green button). */
-  nextSteps?: ReactNode;
+  /** "What to do next": everything waiting for this person as one numbered list. */
+  workList: ReactNode;
+  /** The project's stages and its next step. */
+  projectSteps: ReactNode;
   /** Streamed server widget: calibrations / certificates that are lapsed or lapsing. */
   clearancesWidget?: ReactNode;
   firstName: string;
@@ -172,8 +173,11 @@ export function AdminDashboard({
           </Link>
         }
       />
-      {topCards && <div className="mt-4">{topCards}</div>}
-      {nextSteps}
+      {/* One numbered list first, then where the project stands. Everything after that is for looking things up. */}
+      <div className="mb-6 mt-4 space-y-5">
+        {workList}
+        {projectSteps}
+      </div>
 
       {/* Ordered by urgency — what needs action today first, reference counts (projects, ITPs) last. */}
       <StatGrid max={6}>
@@ -240,13 +244,9 @@ export function AdminDashboard({
         />
       </StatGrid>
 
-      {/* Window-grid layout (new purpose: every section as its own window, not one column of
-          stacked panels) — three small real-time watchlists side by side on a wide screen (Overdue
-          Hold Points / Open NCRs / Recent Activity), each independently scrollable so one long list
-          never pushes the others down the page, with the two wide DataTables (Proposals,
-          Organisations) as their own full-width windows below. */}
+      {/* Lists of open problems, side by side; each is left out when it is empty. */}
       {clearancesWidget}
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 items-start gap-4 empty:hidden sm:gap-6 lg:grid-cols-2 lg:has-[>:only-child]:grid-cols-1">
         {overdueHoldsCard}
 
         {/* The "Open NCRs" tile above already says 0, so an empty card is dropped rather than shown. */}
@@ -277,40 +277,6 @@ export function AdminDashboard({
             </Link>
           )}
         />}
-
-        <Watchlist
-          title={tl("Recent activity")}
-          description="Across every organisation your access reaches."
-          items={recentActivity}
-          emptyText="No recent activity."
-          renderItem={(event) => {
-            const body = (
-            <>
-              <p className="text-ink">
-                {event.actorName && <span className="font-medium">{event.actorName}</span>}
-                {event.actorName ? " — " : ""}
-                {event.summary}
-              </p>
-              <p className="mt-0.5 flex items-center justify-between gap-3 text-xs text-muted">
-                <span className="min-w-0 truncate" title={event.projectLabel ?? undefined}>
-                  {event.projectLabel ?? ""}
-                </span>
-                <span className="shrink-0 whitespace-nowrap" suppressHydrationWarning>
-                  {timeAgo(event.createdAt)}
-                </span>
-              </p>
-            </>
-            );
-            return event.href ? (
-              <Link href={event.href} className="block rounded-md px-1.5 py-1 hover:bg-surface-subtle">
-                {body}
-                <span className="mt-1 block text-xs font-medium text-burgundy"><Tx>Open →</Tx></span>
-              </Link>
-            ) : (
-              body
-            );
-          }}
-        />
       </div>
 
       {/* Full-width window below the 3-up grid — a wide DataTable (5 columns plus the inline
@@ -416,6 +382,44 @@ export function AdminDashboard({
             ]}
           />
       </Section>
+
+      {recentActivity.length > 0 && (
+      <Disclosure variant="card" className="mt-6" summary={<Tx>Recent activity</Tx>}>
+        <Watchlist
+          title={tl("Recent activity")}
+          description="Across every organisation your access reaches."
+          items={recentActivity}
+          emptyText="No recent activity."
+          renderItem={(event) => {
+            const body = (
+            <>
+              <p className="text-ink">
+                {event.actorName && <span className="font-medium">{event.actorName}</span>}
+                {event.actorName ? " — " : ""}
+                {event.summary}
+              </p>
+              <p className="mt-0.5 flex items-center justify-between gap-3 text-xs text-muted">
+                <span className="min-w-0 truncate" title={event.projectLabel ?? undefined}>
+                  {event.projectLabel ?? ""}
+                </span>
+                <span className="shrink-0 whitespace-nowrap" suppressHydrationWarning>
+                  {timeAgo(event.createdAt)}
+                </span>
+              </p>
+            </>
+            );
+            return event.href ? (
+              <Link href={event.href} className="block rounded-md px-1.5 py-1 hover:bg-surface-subtle">
+                {body}
+                <span className="mt-1 block text-xs font-medium text-burgundy"><Tx>Open →</Tx></span>
+              </Link>
+            ) : (
+              body
+            );
+          }}
+        />
+      </Disclosure>
+      )}
 
       <SidePanel
         open={!!openProposal}

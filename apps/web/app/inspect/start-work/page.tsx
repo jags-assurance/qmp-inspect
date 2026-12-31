@@ -7,11 +7,14 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ACTIVITY_SIGNOFF_PROGRESS_TABLE } from "@/lib/signoff/db-types";
 import { INTERVENTION_LEVEL_TYPES_TABLE } from "@/lib/intervention-levels/types";
 import { CHECKLIST_TEMPLATES_TABLE, INSPECTION_RECORDS_TABLE } from "@/lib/checklists/db-types";
+import { chunkIds, fetchAll } from "@/lib/supabase/fetch-all";
+import { resolveSiteTimeZone, siteToday } from "@/lib/ncrs/site-date";
 import { ScanSearchInput } from "./scan-search-input";
 import { SaveOfflineButton } from "./save-offline-button";
 import { loadArchivedTemplateIds } from "@/lib/checklists/archived-templates";
 import { filterByArchive, parseArchiveFilter } from "@/lib/checklists/template-ui-logic";
 import { filterAssignedToMe, parseAssignedFilter } from "@/lib/checklists/assignment-logic";
+import { loadError } from "@/lib/errors/load-error";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
 import { withActiveProject } from "@/lib/projects/active-project";
@@ -41,7 +44,7 @@ interface TemplateRow {
     activity: string;
     planned_date: string | null;
     assigned_to_user_id?: string | null;
-    itp_sections: { itps: { id: string; itp_number: string; status: string; projects: { id: string; name: string; organization_id: string; enforce_hold_blocks_start: boolean } | null } | null } | null;
+    itp_sections: { itps: { id: string; itp_number: string; status: string; projects: { id: string; name: string; organization_id: string; timezone?: string | null; enforce_hold_blocks_start: boolean } | null } | null } | null;
   } | null;
 }
 
@@ -64,74 +67,108 @@ export default async function StartWorkPage({
 
   const supabase = await createSupabaseServerClient();
   const templateSelect = (withAssignee: boolean) =>
-    `id, checklist_number, itp_item_id, itp_items(id, item_number, activity, planned_date, ${withAssignee ? "assigned_to_user_id, " : ""}itp_sections(itps(id, itp_number, status, projects(id, name, organization_id, enforce_hold_blocks_start))))`;
-  const [archivedIds, firstTemplates, { data: records }] = await Promise.all([
+    `id, checklist_number, itp_item_id, itp_items!inner(id, item_number, activity, planned_date, ${withAssignee ? "assigned_to_user_id, " : ""}itp_sections!inner(itps!inner(id, itp_number, status, projects(id, name, organization_id, timezone, enforce_hold_blocks_start))))`;
+  // Only checklists of approved ITPs, and every page of them: one plain read stops at 1000 rows without saying so.
+  const loadTemplates = (withAssignee: boolean) =>
+    fetchAll<TemplateRow>((from, to) =>
+      supabase
+        .from(CHECKLIST_TEMPLATES_TABLE)
+        .select(templateSelect(withAssignee))
+        .in("itp_items.itp_sections.itps.status", ["approved", "client_accepted"])
+        .order("id")
+        .range(from, to)
+        .returns<TemplateRow[]>()
+    );
+  type RecordRow = { checklist_template_id: string; overall_result: string | null };
+  const [archivedIds, allTemplates, records] = await Promise.all([
     loadArchivedTemplateIds(supabase),
-    supabase.from(CHECKLIST_TEMPLATES_TABLE).select(templateSelect(true)).limit(1000).returns<TemplateRow[]>(),
-    supabase
-      .from(INSPECTION_RECORDS_TABLE)
-      .select("itp_item_id, checklist_template_id, overall_result")
-      .limit(5000)
-      .returns<{ itp_item_id: string; checklist_template_id: string; overall_result: string | null }[]>(),
+    // Until 20261114000101 is applied the assignee column does not exist: retry without it so the page still loads.
+    loadTemplates(true).catch(() => loadTemplates(false)),
+    fetchAll<RecordRow>((from, to) =>
+      supabase
+        .from(INSPECTION_RECORDS_TABLE)
+        .select("id, checklist_template_id, overall_result")
+        .order("id")
+        .range(from, to)
+        .returns<RecordRow[]>()
+    ),
   ]);
-  // Until 20261114000101 is applied the assignee column does not exist: retry without it so the page still loads.
-  let allTemplates = firstTemplates.data;
-  if (firstTemplates.error) {
-    allTemplates = (await supabase.from(CHECKLIST_TEMPLATES_TABLE).select(templateSelect(false)).limit(1000).returns<TemplateRow[]>()).data;
-  }
 
   // Archived checklists are hidden from start-work unless the Archived filter is on.
-  const templates = filterByArchive(allTemplates ?? [], archivedIds, archiveFilter);
+  const templates = filterByArchive(allTemplates, archivedIds, archiveFilter);
 
   const stateByTemplate = new Map<string, StatusKey>();
-  for (const r of records ?? []) {
+  for (const r of records) {
     const cur = stateByTemplate.get(r.checklist_template_id);
     if (r.overall_result === null) stateByTemplate.set(r.checklist_template_id, "in_progress");
     else if (cur !== "in_progress") stateByTemplate.set(r.checklist_template_id, "completed");
   }
 
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const soonDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7);
-  const soonStr = `${soonDate.getFullYear()}-${String(soonDate.getMonth() + 1).padStart(2, "0")}-${String(soonDate.getDate()).padStart(2, "0")}`;
+  // "Today" is the day at that project's site, the same rule the NCR register uses.
+  const now = new Date();
+  const dayCache = new Map<string, { todayStr: string; soonStr: string }>();
+  const daysFor = (projectTimeZone: string | null) => {
+    const tz = resolveSiteTimeZone(projectTimeZone);
+    const known = dayCache.get(tz);
+    if (known) return known;
+    const todayStr = siteToday(now, tz);
+    const soon = new Date(`${todayStr}T00:00:00Z`);
+    soon.setUTCDate(soon.getUTCDate() + 7);
+    const days = { todayStr, soonStr: soon.toISOString().slice(0, 10) };
+    dayCache.set(tz, days);
+    return days;
+  };
 
   // ONE batched query for "awaiting hold release": pending/notified sign-off rows for the shown
   // activities, intersected with the organisation's blocking level codes (one more small query).
-  const itemIds = [...new Set((templates ?? []).map((t) => t.itp_item_id))];
+  const itemIds = [...new Set(templates.filter((t) => stateByTemplate.get(t.id) !== "completed").map((t) => t.itp_item_id))];
   // A level assigned on the grid with no progress row yet still holds (same rule as
   // canCompleteInspection, which the checklist page uses): without it an activity showed as ready
   // here but its checklist then refused to start.
   type ProgressRow = { itp_item_id: string; project_party_id: string; intervention: string; status: string };
   type AssignedRow = { itp_item_id: string; project_party_id: string; intervention: string };
-  const [{ data: progressRows }, { data: assignedRows }, { data: blockingLevels }] = await Promise.all([
-    itemIds.length
-      ? supabase
-          .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
-          .select("itp_item_id, project_party_id, intervention, status")
-          .in("itp_item_id", itemIds)
-          .limit(10000)
-          .returns<ProgressRow[]>()
-      : Promise.resolve({ data: [] as ProgressRow[] }),
-    itemIds.length
-      ? supabase
-          .from("activity_party_intervention")
-          .select("itp_item_id, project_party_id, intervention")
-          .in("itp_item_id", itemIds)
-          .limit(10000)
-          .returns<AssignedRow[]>()
-      : Promise.resolve({ data: [] as AssignedRow[] }),
+  const chunks = chunkIds(itemIds);
+  const [progressRows, assignedRows, blockingRes] = await Promise.all([
+    Promise.all(
+      chunks.map((ids) =>
+        fetchAll<ProgressRow>((from, to) =>
+          supabase
+            .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
+            .select("itp_item_id, project_party_id, intervention, status")
+            .in("itp_item_id", ids)
+            .order("id")
+            .range(from, to)
+            .returns<ProgressRow[]>()
+        )
+      )
+    ).then((pages) => pages.flat()),
+    Promise.all(
+      chunks.map((ids) =>
+        fetchAll<AssignedRow>((from, to) =>
+          supabase
+            .from("activity_party_intervention")
+            .select("itp_item_id, project_party_id, intervention")
+            .in("itp_item_id", ids)
+            .order("id")
+            .range(from, to)
+            .returns<AssignedRow[]>()
+        )
+      )
+    ).then((pages) => pages.flat()),
     supabase
       .from(INTERVENTION_LEVEL_TYPES_TABLE)
       .select("organization_id, code")
       .eq("is_blocking", true)
       .returns<{ organization_id: string; code: string }[]>(),
   ]);
-  const blockingKeys = new Set((blockingLevels ?? []).map((l) => `${l.organization_id}:${l.code}`));
+  // A failed read must not hide the "Awaiting hold release" badge.
+  if (blockingRes.error) throw loadError("the hold levels", { error: blockingRes.error });
+  const blockingKeys = new Set((blockingRes.data ?? []).map((l) => `${l.organization_id}:${l.code}`));
   const signedOff = new Set(
-    (progressRows ?? []).filter((r) => r.status === "signed_off").map((r) => `${r.itp_item_id}:${r.project_party_id}:${r.intervention}`)
+    progressRows.filter((r) => r.status === "signed_off").map((r) => `${r.itp_item_id}:${r.project_party_id}:${r.intervention}`)
   );
   const openByItem = new Map<string, string[]>();
-  for (const r of [...(progressRows ?? []), ...(assignedRows ?? [])]) {
+  for (const r of [...progressRows, ...assignedRows]) {
     if (signedOff.has(`${r.itp_item_id}:${r.project_party_id}:${r.intervention}`)) continue;
     openByItem.set(r.itp_item_id, [...(openByItem.get(r.itp_item_id) ?? []), r.intervention]);
   }
@@ -150,6 +187,7 @@ export default async function StartWorkPage({
       projectId: t.itp_items!.itp_sections!.itps!.projects?.id ?? "",
       projectName: t.itp_items!.itp_sections!.itps!.projects?.name ?? "—",
       plannedDate: t.itp_items!.planned_date,
+      ...daysFor(t.itp_items!.itp_sections!.itps!.projects?.timezone ?? null),
       assignedToUserId: t.itp_items!.assigned_to_user_id ?? null,
       awaitingHold: (openByItem.get(t.itp_item_id) ?? []).some((code) =>
         blockingKeys.has(`${t.itp_items!.itp_sections!.itps!.projects?.organization_id ?? ""}:${code}`)
@@ -160,20 +198,20 @@ export default async function StartWorkPage({
   const rank: Record<StatusKey, number> = { in_progress: 0, not_started: 1, completed: 2 };
   const withFlags = activities.map((a) => ({
     ...a,
-    overdue: !!a.plannedDate && a.plannedDate < todayStr && a.status !== "completed",
-    dueSoon: !!a.plannedDate && a.plannedDate >= todayStr && a.plannedDate <= soonStr && a.status !== "completed",
+    overdue: !!a.plannedDate && a.plannedDate < a.todayStr && a.status !== "completed",
+    dueSoon: !!a.plannedDate && a.plannedDate >= a.todayStr && a.plannedDate <= a.soonStr && a.status !== "completed",
   }));
   const overdueCount = withFlags.filter((a) => a.overdue).length;
   const dueSoonCount = withFlags.filter((a) => a.dueSoon).length;
   const heldCount = withFlags.filter((a) => a.awaitingHold && a.status !== "completed").length;
   const assignedMine = filterAssignedToMe(withFlags, session.userId).filter((a) => a.status !== "completed");
-  const visible = (assignedFilter === "me" ? assignedMine : withFlags)
+  const matching = (assignedFilter === "me" ? assignedMine : withFlags)
     .filter((a) => !dueFilter || (dueFilter === "overdue" ? a.overdue : dueFilter === "soon" ? a.dueSoon : a.awaitingHold && a.status !== "completed"))
     .filter((a) => !statusFilter || a.status === statusFilter)
     .filter((a) => !projectFilter || a.projectId === projectFilter)
     .filter((a) => !q || `${a.activity} ${a.itpNumber} ${a.checklistNumber} ${a.projectName}`.toLowerCase().includes(q))
-    .sort((a, b) => Number(b.overdue) - Number(a.overdue) || rank[a.status] - rank[b.status] || (a.plannedDate ?? "9999").localeCompare(b.plannedDate ?? "9999"))
-    .slice(0, 100);
+    .sort((a, b) => Number(b.overdue) - Number(a.overdue) || rank[a.status] - rank[b.status] || (a.plannedDate ?? "9999").localeCompare(b.plannedDate ?? "9999"));
+  const visible = matching.slice(0, 100);
 
   const activeFilterCount = [projectFilter, statusFilter, dueFilter, archiveFilter === "archived" ? "archived" : "", assignedFilter].filter(Boolean).length;
   const selectCls = FILTER_CONTROL_CLASS;
@@ -194,7 +232,7 @@ export default async function StartWorkPage({
         subtitle={<T>Pick up work that is ready, or start something new.</T>}
         primaryAction={
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <Link href="/inspect/itps/new" className={buttonVariants()}><T>+ New ITP project</T></Link>
+            <Link href="/inspect/itps/new" className={buttonVariants({ variant: "outline" })}><T>+ New ITP project</T></Link>
             <Link href="/inspect/standalone/new" className={buttonVariants({ variant: "outline" })}><T>+ Standalone assignment</T></Link>
           </div>
         }
@@ -213,7 +251,7 @@ export default async function StartWorkPage({
 
       <section className="mt-8 space-y-3" aria-labelledby="activities-heading">
         <div>
-          <h2 id="activities-heading" className="text-lg font-semibold text-ink"><T>Activities ready for site work</T> <span className="text-sm font-normal text-muted">({visible.length})</span></h2>
+          <h2 id="activities-heading" className="text-lg font-semibold text-ink"><T>Activities ready for site work</T> <span className="text-sm font-normal text-muted">({matching.length > visible.length ? `${visible.length} / ${matching.length}` : visible.length})</span></h2>
           <p className="mt-1 text-sm text-muted">
             <T>Activities on approved ITPs. Open Holds show when you open one.</T>
           </p>

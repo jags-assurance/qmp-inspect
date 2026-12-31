@@ -13,6 +13,8 @@
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NCRS_TABLE } from "@/lib/ncrs/types";
+import { fetchAllInChunks, loadItemsForSections, loadSectionsForItps } from "@/lib/kpis/queries";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 
 export interface DataBookDisciplineRow {
   disciplineCode: string;
@@ -38,55 +40,54 @@ interface DisciplineAgg {
 export async function computeDataBookDisciplineBreakdown(projectId: string): Promise<DataBookDisciplineRow[]> {
   const supabase = await createSupabaseServerClient();
 
-  const { data: itps } = await supabase
-    .from("itps")
-    .select("id")
-    .eq("project_id", projectId)
-    .in("status", ["approved", "client_accepted"])
-    .returns<{ id: string }[]>();
-  const itpIds = (itps ?? []).map((itp) => itp.id);
-  if (itpIds.length === 0) return [];
+  // Paged reads that throw on an error, so a big project is never silently under-counted here.
+  const itps = await fetchAll<{ id: string }>((from, to) =>
+    supabase.from("itps").select("id").eq("project_id", projectId).in("status", ["approved", "client_accepted"]).order("id").range(from, to)
+  );
+  if (itps.length === 0) return [];
+  const sections = await loadSectionsForItps(supabase, itps.map((itp) => itp.id));
+  const sectionToItp = new Map(sections.map((s) => [s.id, s.itp_id]));
 
-  const { data: sections } = await supabase
-    .from("itp_sections")
-    .select("id, itp_id")
-    .in("itp_id", itpIds)
-    .returns<{ id: string; itp_id: string }[]>();
-  const sectionIds = (sections ?? []).map((s) => s.id);
-  const sectionToItp = new Map((sections ?? []).map((s) => [s.id, s.itp_id]));
-  if (sectionIds.length === 0) return [];
-
-  const { data: items } = await supabase
-    .from("itp_items")
-    .select("id, section_id, discipline_id")
-    .in("section_id", sectionIds)
-    .not("discipline_id", "is", null)
-    .returns<{ id: string; section_id: string; discipline_id: string }[]>();
-  const itemIds = (items ?? []).map((i) => i.id);
+  const allItems = await loadItemsForSections<{ id: string; section_id: string; discipline_id: string | null }>(
+    supabase,
+    sections.map((s) => s.id),
+    "id, section_id, discipline_id"
+  );
+  const items = allItems.filter((i): i is typeof i & { discipline_id: string } => i.discipline_id !== null);
+  const itemIds = items.map((i) => i.id);
   if (itemIds.length === 0) return [];
 
-  const disciplineByItem = new Map(items!.map((i) => [i.id, i.discipline_id]));
-  const itpByItem = new Map(items!.map((i) => [i.id, sectionToItp.get(i.section_id) ?? null]));
+  const disciplineByItem = new Map(items.map((i) => [i.id, i.discipline_id]));
+  const itpByItem = new Map(items.map((i) => [i.id, sectionToItp.get(i.section_id) ?? null]));
 
-  const [{ data: records }, { data: ncrs }] = await Promise.all([
-    supabase
-      .from("inspection_records")
-      .select("itp_item_id, overall_result, created_at")
-      .in("itp_item_id", itemIds)
-      .order("created_at", { ascending: true })
-      .returns<{ itp_item_id: string; overall_result: "pass" | "fail" | "partial" | null; created_at: string }[]>(),
-    supabase
-      .from(NCRS_TABLE)
-      .select("id, itp_item_id")
-      .eq("project_id", projectId)
-      .not("itp_item_id", "is", null)
-      .returns<{ id: string; itp_item_id: string }[]>(),
+  type RecordRow = { itp_item_id: string; overall_result: "pass" | "fail" | "partial" | null; created_at: string };
+  const [records, ncrs] = await Promise.all([
+    fetchAllInChunks<RecordRow, string>(itemIds, (ids, from, to) =>
+      supabase
+        .from("inspection_records")
+        .select("itp_item_id, overall_result, created_at")
+        .in("itp_item_id", ids)
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to)
+        .returns<RecordRow[]>()
+    ),
+    fetchAll<{ id: string; itp_item_id: string }>((from, to) =>
+      supabase
+        .from(NCRS_TABLE)
+        .select("id, itp_item_id")
+        .eq("project_id", projectId)
+        .not("itp_item_id", "is", null)
+        .order("id")
+        .range(from, to)
+        .returns<{ id: string; itp_item_id: string }[]>()
+    ),
   ]);
 
   // First attempt per item — same "earliest inspection_record wins" rule as computeProjectKpis and
   // computeFirstTimePassRateByDiscipline in lib/kpis/compute.ts.
   const firstAttemptByItem = new Map<string, { overall_result: "pass" | "fail" | "partial" | null }>();
-  for (const record of records ?? []) {
+  for (const record of records) {
     if (!firstAttemptByItem.has(record.itp_item_id)) firstAttemptByItem.set(record.itp_item_id, record);
   }
 
@@ -100,7 +101,7 @@ export async function computeDataBookDisciplineBreakdown(projectId: string): Pro
     return entry;
   }
 
-  for (const item of items ?? []) {
+  for (const item of items) {
     const itpId = itpByItem.get(item.id);
     if (itpId) agg(item.discipline_id).itpIds.add(itpId);
   }
@@ -114,7 +115,7 @@ export async function computeDataBookDisciplineBreakdown(projectId: string): Pro
     if (record.overall_result === "pass") entry.firstTimePasses += 1;
   }
 
-  for (const ncr of ncrs ?? []) {
+  for (const ncr of ncrs) {
     const disciplineId = disciplineByItem.get(ncr.itp_item_id);
     if (!disciplineId) continue;
     agg(disciplineId).ncrCount += 1;

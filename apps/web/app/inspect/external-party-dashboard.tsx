@@ -155,12 +155,15 @@ export function ExternalPartyDashboard({
   totals,
   clearancesWidget = null,
   nextSteps = null,
+  shownSignoffIds = [],
   topCards = null,
 }: {
   /** Guide switch and "What to do next", shown under the title. */
   topCards?: ReactNode;
   /** "Your next steps" card (process flow + green button). */
   nextSteps?: ReactNode;
+  /** Sign-offs already shown by `nextSteps`, so the list below does not repeat them. */
+  shownSignoffIds?: string[];
   /** Streamed server widget: calibrations / certificates that are lapsed or lapsing. */
   clearancesWidget?: ReactNode;
   punchAssignedToMe?: AssignedPunchRow[];
@@ -201,7 +204,6 @@ export function ExternalPartyDashboard({
     ncrs: totals?.ncrs ?? ncrsAssignedToMe.length,
     punch: totals?.punch ?? punchAssignedToMe.length,
   };
-  const needsAttention = t.acceptance + t.review + t.signoffs + t.ncrs + t.punch;
   const moreLink = (shown: number, total: number, href: string, label: string) =>
     total > shown ? (
       <p className="mt-3 text-sm">
@@ -439,19 +441,6 @@ export function ExternalPartyDashboard({
           </svg>
         }
         />
-        <StatTile
-          tone="warning"
-          label="Needs your attention"
-          value={needsAttention}
-          href={needsAttention > 0 ? "#today-queue-title" : undefined}
-          icon={
-          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4">
-          <circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M10 6.5v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          <circle cx="10" cy="13" r="0.75" fill="currentColor" />
-          </svg>
-        }
-        />
       </StatGrid>
       </div>
 
@@ -551,6 +540,14 @@ export function ExternalPartyDashboard({
   };
   const widgetOrder = widgetOrderFor(resolveDashboardRole(roleKey, managesOwnOrg));
 
+  const todayItems = buildExternalToday({
+    acceptance: itpsAwaitingAcceptance,
+    review: workAwaitingReview,
+    signoffs: pendingSignoffs.filter((s) => !shownSignoffIds.includes(s.id)),
+    ncrs: ncrsAssignedToMe,
+    punch: punchAssignedToMe,
+  });
+
   return (
     <div>
       <PageHeader
@@ -560,7 +557,7 @@ export function ExternalPartyDashboard({
         <PageGuide
           title={tl("Dashboard — how this works")}
           points={[
-            "The stat cards and queues below are scoped to your organisation's own access — RLS decides what you see, not this page.",
+            "You see only your own company's projects and work.",
             "\"Needs attention\" combines ITPs awaiting your acceptance, work awaiting your review, sign-offs pending on you, and NCRs assigned to you — click any row to act on it directly.",
             "Accepting an ITP is a whole-ITP client step, separate from signing off an individual intervention grid cell (that's the contractor/subcontractor/TPI's job on that activity).",
             "\"Your projects\" links straight into each project's Reports, Data Book, Activity and KPIs — no need to go through the Projects register first.",
@@ -572,17 +569,14 @@ export function ExternalPartyDashboard({
       {topCards && <div className="mt-4">{topCards}</div>}
       {nextSteps}
 
-      <TodayQueue
-        emptyText="You are all caught up. Check Reports & documents below, or open Inspections to follow progress."
-        description="Most urgent first."
-        items={buildExternalToday({
-          acceptance: itpsAwaitingAcceptance,
-          review: workAwaitingReview,
-          signoffs: pendingSignoffs,
-          ncrs: ncrsAssignedToMe,
-          punch: punchAssignedToMe,
-        })}
-      />
+      {/* Sign-offs already shown with their own button in "Your sign-offs" are not listed a second time. */}
+      {(shownSignoffIds.length === 0 || todayItems.length > 0) && (
+        <TodayQueue
+          emptyText="You are all caught up. Check Reports & documents below, or open Inspections to follow progress."
+          description="Most urgent first."
+          items={todayItems}
+        />
+      )}
       {clearancesWidget}
 
       {/* The queue widgets list the same items as "Today" above, so they stay folded as the full lists. */}

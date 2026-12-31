@@ -104,9 +104,9 @@ export function SidebarShell({
   const isLg = useMediaQuery("(min-width: 64rem)", true);
   const isDesk = useMediaQuery("(min-width: 90rem)", true);
   const pref = useSyncExternalStore(subscribePref, readPref, () => initialRailPref);
-  // Rail PREFERENCE (default rail). Visuals are pure CSS: `lg:max-desk:` utilities only apply on laptops
+  // Rail PREFERENCE (default full menu, so every icon has its name; the icon rail is a choice). Visuals are pure CSS: `lg:max-desk:` utilities only apply on laptops
   // (1024-1439px), so desktop and the drawer are always full and there is no first-paint jump.
-  const railPref = pref !== "0";
+  const railPref = pref === "1";
   // Effective rail (JS, used only for labels / toggle state): laptop range and preferred.
   const rail = railPref && isLg && !isDesk;
   const rp = (cls: string) => (railPref ? cls : "");

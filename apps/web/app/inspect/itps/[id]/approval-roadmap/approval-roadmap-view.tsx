@@ -229,9 +229,16 @@ export async function ApprovalRoadmapView({ id, embedded = false }: { id: string
       return people.length ? `${p.name} (${people.slice(0, 3).join(", ")})` : p.name;
     });
 
+  // Each client company's main contact, then its team members: any of them may accept.
   const clientPartyUsers = (parties ?? [])
-    .filter((p) => p.party_type === "client" && p.is_active && p.user_id)
-    .map((p) => ({ userId: p.user_id as string, name: p.name }));
+    .filter((p) => p.party_type === "client" && p.is_active)
+    .flatMap((p) => {
+      const ids = [p.user_id, ...(partyMembers ?? []).filter((m) => m.project_party_id === p.id).map((m) => m.user_id)];
+      return [...new Set(ids.filter((id): id is string => !!id))].map((userId) => {
+        const person = nameById.get(userId);
+        return { userId, name: person ? `${person} (${p.name})` : p.name };
+      });
+    });
 
   // The PLAN: this ITP's own override if it has one, else the project's default chain — the same
   // precedence startReviewChainForItp itself uses when the ITP is actually submitted. Shown before

@@ -41,7 +41,12 @@ export async function loadJourney(session: SessionContext, sp: { org?: string; p
   ]);
   const orgList = orgs ?? [];
   if (admin && orgsError) return null;
-  const org = orgList.find((o) => o.id === sp.org) ?? orgList[0] ?? null;
+  // The project chosen in the header may belong to another organisation than the newest one: follow the project.
+  const wanted = sp.project ?? activeId;
+  const { data: chosen } = admin && !sp.org && wanted
+    ? await supabase.from("projects").select("organization_id").eq("id", wanted).maybeSingle<{ organization_id: string }>()
+    : { data: null };
+  const org = orgList.find((o) => o.id === (sp.org ?? chosen?.organization_id)) ?? orgList[0] ?? null;
 
   type ProjRow = { id: string; project_number: string; name: string; status: string; allow_contractor_itp_creation: boolean; allow_client_itp_creation: boolean };
   let projQuery = supabase

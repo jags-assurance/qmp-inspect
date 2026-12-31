@@ -1,3 +1,5 @@
+import { resolveSiteTimeZone, siteToday } from "@/lib/ncrs/site-date";
+import { fetchProjectTimeZone } from "@/lib/projects/timezone";
 import Link from "next/link";
 import { T } from "@/components/domain/t";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -45,19 +47,8 @@ export default async function ObservationsPage({
 
   const disciplines = await getActiveMasterDisciplines();
 
-  // Same shape as apps/web/app/inspect/ncrs/page.tsx: observations reuse the ncrs table (graded
-  // by severity), so they reach a discipline the same indirect way — via the optional itp_item_id
-  // link to itp_items.discipline_id.
-  let itpItemIdFilter: string[] | null = null;
-  if (disciplineId) {
-    const { data: taggedItems } = await supabase
-      .from("itp_items")
-      .select("id")
-      .eq("discipline_id", disciplineId)
-      .returns<{ id: string }[]>();
-
-    itpItemIdFilter = (taggedItems ?? []).map((i) => i.id);
-  }
+  // An observation reaches a discipline only through its (optional) ITP activity: an inner join, like the NCR page.
+  const activityJoin = disciplineId ? ", itp_items!inner(id)" : "";
 
   // ONE light query (status, due date, created date) feeds every stat card and the aging chart — it used
   // to be four head counts plus a separate open-ages query, each re-running the ncrs row-level security
@@ -65,18 +56,16 @@ export default async function ObservationsPage({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- ncrs is an untyped table handle
   const baseFilters = (q: any): any => {
     let out = q;
-    if (itpItemIdFilter) {
-      out = itpItemIdFilter.length === 0 ? out.eq("id", "00000000-0000-0000-0000-000000000000") : out.in("itp_item_id", itpItemIdFilter);
-    }
+    if (disciplineId) out = out.eq("itp_items.discipline_id", disciplineId);
     if (projectId) out = out.eq("project_id", projectId);
     if (ownerNone) out = out.is("assigned_to", null).is("responsible_party_id", null);
     return out;
   };
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = siteToday(new Date(), resolveSiteTimeZone(projectId ? await fetchProjectTimeZone(supabase, projectId) : null));
   let tableQuery = baseFilters(
     supabase
       .from(NCRS_TABLE)
-      .select("id, ncr_number, severity, description, status, due_date, created_at, projects(name, project_number)", {
+      .select(`id, ncr_number, severity, description, status, due_date, created_at, projects(name, project_number)${activityJoin}`, {
         count: "exact",
       })
       .eq("severity", "observation")
@@ -90,18 +79,18 @@ export default async function ObservationsPage({
   const offset = (page - 1) * NCR_TABLE_PAGE_SIZE;
   const nowMs = new Date().getTime();
   const [stats, { data: observations, count: totalCount, error: observationsError }] = await Promise.all([
-    ownerNone
+    ownerNone || disciplineId
       ? fetchAll<ObservationStatRow>((from, to) =>
-          baseFilters(supabase.from(NCRS_TABLE).select("status, due_date, created_at").eq("severity", "observation"))
+          baseFilters(supabase.from(NCRS_TABLE).select(`status, due_date, created_at${activityJoin}`).eq("severity", "observation"))
             .order("id")
             .range(from, to)
         ).then((r) => registerStatsFromRows(r, nowMs, todayIso))
       : loadRegisterStats(
       supabase,
-      { observations: true, projectId, itpItemIds: itpItemIdFilter, todayIso, nowMs },
+      { observations: true, projectId, todayIso, nowMs },
       () =>
         fetchAll<ObservationStatRow>((from, to) =>
-          baseFilters(supabase.from(NCRS_TABLE).select("status, due_date, created_at").eq("severity", "observation"))
+          baseFilters(supabase.from(NCRS_TABLE).select(`status, due_date, created_at${activityJoin}`).eq("severity", "observation"))
             .order("id")
             .range(from, to)
         )
@@ -135,11 +124,6 @@ export default async function ObservationsPage({
               "The discipline filter only matches observations raised against a specific ITP item — a standalone one has no discipline and stays visible unfiltered.",
             ]}
           />
-        }
-        meta={
-          <Link href="/inspect/ncrs" className="inline-flex min-h-9 items-center text-brand hover:underline">
-            <T>See NCRs →</T>
-          </Link>
         }
         primaryAction={<RaiseObservationPanel />}
       />

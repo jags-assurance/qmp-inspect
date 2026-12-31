@@ -12,8 +12,8 @@ export interface SignoffAutomationSettingsState {
 }
 
 /**
- * Admin-only: turns the two phase-2 sign-off automations on or off for an organisation (both default
- * off). Checkbox semantics: an unchecked box is absent from the form data, which means off.
+ * Admin-only: turns the two phase-2 sign-off automations on or off for an organisation (automatic
+ * notices start on for a new organisation, "proceed" starts off). Checkbox semantics: an unchecked box is absent from the form data, which means off.
  */
 export async function updateSignoffAutomationSettingsAction(
   _prev: SignoffAutomationSettingsState,

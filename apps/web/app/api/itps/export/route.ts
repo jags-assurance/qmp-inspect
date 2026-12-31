@@ -2,6 +2,8 @@ import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ITP_PHASES, ITP_PHASE_LABEL, normalizeItpPhase } from "@/lib/itps/phase";
+import { itpIdsForDiscipline, itpSearchClause } from "@/lib/itps/register-search";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { sharedRateLimitResponse } from "@/lib/api/rate-limit";
 
 /**
@@ -30,18 +32,15 @@ export async function GET(request: Request) {
   const projectId = url.searchParams.get("project") ?? "";
   const phaseParam = url.searchParams.get("phase") ?? "";
   const phase = phaseParam && (ITP_PHASES as readonly string[]).includes(phaseParam) ? normalizeItpPhase(phaseParam) : null;
-  const q = (url.searchParams.get("q") ?? "").replace(/[,()%*]/g, " ").trim();
+  const q = (url.searchParams.get("q") ?? "");
 
   let itpIdFilter: string[] | null = null;
   if (disciplineId) {
-    const { data: taggedItems } = await supabase
-      .from("itp_items")
-      .select("section_id, itp_sections(itp_id)")
-      .eq("discipline_id", disciplineId)
-      .returns<{ section_id: string; itp_sections: { itp_id: string } | null }[]>();
-    itpIdFilter = [...new Set((taggedItems ?? []).map((i) => i.itp_sections?.itp_id).filter((id): id is string => Boolean(id)))];
+    itpIdFilter = await itpIdsForDiscipline(supabase, disciplineId);
   }
 
+  const searchClause = await itpSearchClause(supabase, q);
+  const buildQuery = () => {
   let query = supabase
     .from("itps")
     .select("itp_number, title, status, revision, phase, applicable_standard, projects(name, organizations(name))");
@@ -53,23 +52,26 @@ export async function GET(request: Request) {
   if (phase) query = query.eq("phase", phase);
   const st = url.searchParams.get("status") ?? "";
   if (["draft", "under_review", "approved", "client_accepted"].includes(st)) query = query.eq("status", st);
-  if (q) query = query.or(`itp_number.ilike.%${q}%,title.ilike.%${q}%`);
+  if (searchClause) query = query.or(searchClause);
+  return query;
+  };
 
-  const { data: itps, error } = await query
-    .order("created_at", { ascending: false })
-    .returns<
-      {
-        itp_number: string;
-        title: string;
-        status: string;
-        revision: number;
-        phase: string;
-        applicable_standard: string | null;
-        projects: { name: string; organizations: { name: string } | null } | null;
-      }[]
-    >();
-
-  if (error) {
+  type ExportRow = {
+    itp_number: string;
+    title: string;
+    status: string;
+    revision: number;
+    phase: string;
+    applicable_standard: string | null;
+    projects: { name: string; organizations: { name: string } | null } | null;
+  };
+  let itps: ExportRow[];
+  try {
+    itps = await fetchAll<ExportRow>((from, to) =>
+      buildQuery().order("created_at", { ascending: false }).order("id").range(from, to).returns<ExportRow[]>()
+    );
+  } catch (err) {
+    console.error("[itps] export failed:", err);
     return NextResponse.json({ error: "Could not export the register." }, { status: 500 });
   }
 

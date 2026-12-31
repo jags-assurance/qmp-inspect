@@ -39,7 +39,7 @@ export default async function ItpMasterLibraryPage() {
           <PageGuide
               title={tl("Master ITP Library — how this works")}
               points={[
-                "JAGS-staff-only at every level — RLS-enforced, not just a UI redirect; a client or contractor login can never see this library or its templates.",
+                "Only JAGS staff can see this library. A client or contractor can never open it.",
                 "These are reusable templates JAGS builds up across projects, never shown to clients directly — a project's own ITP is created FROM one, then customised.",
                 "Content only enters the library through the proposal-approval flow: a JAGS Admin reviews a proposal (raised from an approved/client-accepted project ITP) before it becomes, or updates, a master template.",
                 "Each template keeps a version history — see a template's own page for its past revisions as frozen snapshots.",

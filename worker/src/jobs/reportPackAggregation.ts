@@ -8,6 +8,7 @@
 // template/CSV. The query/aggregation logic itself is generic over any date range, so it lives here
 // once.
 import { supabase } from "../supabase";
+import { fetchAllIn } from "./dataBookHelpers";
 import type { MonthlyReportProjectRow } from "./monthlyReportTemplate";
 
 export interface InspectionRecordRow {
@@ -76,64 +77,68 @@ export async function aggregateReportPackData(
   }
   const projectIds = projectRows.map((p) => p.id);
 
+  // Every read below is paged: the database returns at most 1000 rows per request, so a single read
+  // under-counts a big portfolio without any error.
   // ITPs across the org's projects (all-time snapshot for completion %, per R109/compute.ts).
-  const itpsResult =
-    projectIds.length > 0
-      ? await supabase.from("itps").select("id, project_id, status").in("project_id", projectIds).returns<
-          { id: string; project_id: string; status: "draft" | "under_review" | "approved" | "client_accepted" }[]
-        >()
-      : { data: [] as { id: string; project_id: string; status: "draft" | "under_review" | "approved" | "client_accepted" }[], error: null };
-
-  if (itpsResult.error) {
-    throw new Error(`Failed to load ITPs: ${itpsResult.error.message}`);
-  }
+  type ItpRow = { id: string; project_id: string; status: "draft" | "under_review" | "approved" | "client_accepted" };
+  const readNcrs = (column: "created_at" | "closed_at") =>
+    fetchAllIn<NcrRow>("NCRs", projectIds, (ids, from, to) =>
+      supabase
+        .from("ncrs")
+        .select("id, project_id, severity, status, created_at, closed_at")
+        .in("project_id", ids)
+        .gte(column, startIso)
+        .lt(column, endIso)
+        .order("id")
+        .range(from, to)
+        .returns<NcrRow[]>()
+    );
+  const [allItps, allRecords, openedRows, closedRows] = await Promise.all([
+    fetchAllIn<ItpRow>("ITPs", projectIds, (ids, from, to) =>
+      supabase.from("itps").select("id, project_id, status").in("project_id", ids).order("id").range(from, to).returns<ItpRow[]>()
+    ),
+    // Inspection records for the period - the same "overall_result is not null = completed" logic as
+    // computeProjectKpis() in apps/web/lib/kpis/compute.ts, scoped to the reporting period.
+    fetchAllIn<InspectionRecordRow>("inspection records", projectIds, (ids, from, to) =>
+      supabase
+        .from("inspection_records")
+        .select("id, project_id, itp_item_id, overall_result, created_at")
+        .in("project_id", ids)
+        .gte("created_at", startIso)
+        .lt("created_at", endIso)
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to)
+        .returns<InspectionRecordRow[]>()
+    ),
+    readNcrs("created_at"),
+    readNcrs("closed_at"),
+  ]);
   // Defence in depth for project-scoped packs: the queries already filter by project_id, but a row for
   // any other project is dropped here too, so a project pack can never carry another project's figures.
   const inScope = new Set(projectIds);
-  const itps = (itpsResult.data ?? []).filter((r) => inScope.has(r.project_id));
+  const itps = allItps.filter((r) => inScope.has(r.project_id));
+  const inspectionRecords = allRecords.filter((r) => inScope.has(r.project_id));
+  const ncrsOpenedInPeriod = openedRows.filter((n) => inScope.has(n.project_id) && n.created_at >= startIso && n.created_at < endIso);
+  const ncrsClosedInPeriod = closedRows.filter((n) => inScope.has(n.project_id) && n.closed_at && n.closed_at >= startIso && n.closed_at < endIso);
 
-  // Inspection records for the period, across the org's projects — the same "overall_result is not
-  // null = completed" logic as computeProjectKpis() in apps/web/lib/kpis/compute.ts, scoped to the
-  // reporting period instead of a single project.
-  const inspectionRecordsResult =
-    projectIds.length > 0
-      ? await supabase
-          .from("inspection_records")
-          .select("id, project_id, itp_item_id, overall_result, created_at")
-          .in("project_id", projectIds)
-          .gte("created_at", startIso)
-          .lt("created_at", endIso)
-          .order("created_at", { ascending: true })
-          .returns<InspectionRecordRow[]>()
-      : { data: [] as InspectionRecordRow[], error: null };
-
-  if (inspectionRecordsResult.error) {
-    throw new Error(`Failed to load inspection records: ${inspectionRecordsResult.error.message}`);
-  }
-  const inspectionRecords = (inspectionRecordsResult.data ?? []).filter((r) => inScope.has(r.project_id));
-
-  // NCRs opened OR closed in the period, across the org's projects.
-  const ncrsResult =
-    projectIds.length > 0
-      ? await supabase
-          .from("ncrs")
-          .select("id, project_id, severity, status, created_at, closed_at")
-          .in("project_id", projectIds)
-          .returns<NcrRow[]>()
-      : { data: [] as NcrRow[], error: null };
-
-  if (ncrsResult.error) {
-    throw new Error(`Failed to load NCRs: ${ncrsResult.error.message}`);
-  }
-  const allNcrs = (ncrsResult.data ?? []).filter((n) => inScope.has(n.project_id));
-  const ncrsOpenedInPeriod = allNcrs.filter((n) => n.created_at >= startIso && n.created_at < endIso);
-  const ncrsClosedInPeriod = allNcrs.filter((n) => n.closed_at && n.closed_at >= startIso && n.closed_at < endIso);
-
-  // --- First-time pass rate, scoped to first attempts recorded within the period ---
+  // --- First-time pass rate: activities whose FIRST EVER inspection was in the period. A re-inspection of
+  // something first inspected earlier is not a first attempt (the KPI page counts the same way). ---
   const firstAttemptByItem = new Map<string, InspectionRecordRow>();
   for (const record of inspectionRecords) {
-    if (!firstAttemptByItem.has(record.itp_item_id)) firstAttemptByItem.set(record.itp_item_id, record);
+    if (record.itp_item_id && !firstAttemptByItem.has(record.itp_item_id)) firstAttemptByItem.set(record.itp_item_id, record);
   }
+  const earlier = await fetchAllIn<{ itp_item_id: string }>("earlier inspection records", [...firstAttemptByItem.keys()], (ids, from, to) =>
+    supabase
+      .from("inspection_records")
+      .select("itp_item_id")
+      .in("itp_item_id", ids)
+      .lt("created_at", startIso)
+      .order("id")
+      .range(from, to)
+      .returns<{ itp_item_id: string }[]>()
+  );
+  for (const row of earlier) firstAttemptByItem.delete(row.itp_item_id);
   const firstAttempts = [...firstAttemptByItem.values()].filter((r) => r.overall_result !== null);
   const firstTimePasses = firstAttempts.filter((r) => r.overall_result === "pass");
   const firstTimePassRate = firstAttempts.length > 0 ? (firstTimePasses.length / firstAttempts.length) * 100 : null;

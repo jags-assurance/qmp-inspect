@@ -21,7 +21,7 @@ export function AddSectionForm({ itpId, isIssued }: { itpId: string; isIssued: b
   const keepValuesSubmit = useKeepFormValues(state, formAction);
 
   return (
-    <form onSubmit={keepValuesSubmit} className="mt-4 flex flex-wrap items-end gap-3 rounded-lg border border-border bg-surface p-4">
+    <form onSubmit={keepValuesSubmit} className="mt-4 flex flex-wrap items-end gap-3">
       <input type="hidden" name="itp_id" value={itpId} />
       <div className="w-full sm:min-w-56 flex-1">
         <FormField label="New section title">

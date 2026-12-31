@@ -14,63 +14,6 @@ function isPast(iso: string | null | undefined, now: number): boolean {
   return Number.isFinite(t) && t < now;
 }
 
-// ---- Inspector ----------------------------------------------------------------------------
-
-export interface InspectorTodayInput {
-  pendingActions: { templateId: string; checklistNumber: string; activity: string; priority: "high" | "medium" | "low"; projectName: string; status: "not_started" | "in_progress" }[];
-  pendingToday: { templateId: string }[];
-  pendingOverdue: { templateId: string }[];
-  overdueHoldPoints: number;
-  oldestHoldPointDays: number;
-  standaloneAssignments: { id: string; assignmentNumber: string; equipmentDescription: string; status: string; projectName: string }[];
-}
-
-export function buildInspectorToday(input: InspectorTodayInput): TodayItem[] {
-  const overdue = new Set(input.pendingOverdue.map((a) => a.templateId));
-  const today = new Set(input.pendingToday.map((a) => a.templateId));
-  const items: TodayItem[] = [];
-
-  if (input.overdueHoldPoints > 0) {
-    items.push({
-      id: "overdue-holds",
-      kind: "hold",
-      title: `${input.overdueHoldPoints} overdue hold point${input.overdueHoldPoints === 1 ? "" : "s"}`,
-      meta: "Blocking sign-offs notified past their notice period",
-      badge: `oldest ${input.oldestHoldPointDays}d`,
-      urgency: 2,
-      href: "/inspect/itps",
-      actionLabel: "Review",
-    });
-  }
-
-  for (const a of input.pendingActions) {
-    const urgency: TodayItem["urgency"] = overdue.has(a.templateId) ? 2 : today.has(a.templateId) || a.priority === "high" ? 1 : 0;
-    items.push({
-      id: a.templateId,
-      kind: "inspection",
-      title: `${a.checklistNumber} — ${a.activity}`,
-      meta: `${a.projectName} · ${a.status === "in_progress" ? "in progress" : "not started"}`,
-      badge: overdue.has(a.templateId) ? "overdue" : a.priority === "high" ? "high priority" : undefined,
-      urgency,
-      href: `/inspect/checklists/${a.templateId}`,
-      actionLabel: a.status === "in_progress" ? "Continue" : "Start",
-    });
-  }
-
-  for (const s of input.standaloneAssignments) {
-    items.push({
-      id: s.id,
-      kind: "assignment",
-      title: `${s.assignmentNumber} — ${s.equipmentDescription}`,
-      meta: s.projectName,
-      urgency: 1,
-      href: `/inspect/standalone/${s.id}`,
-    });
-  }
-
-  return items.sort(byUrgency);
-}
-
 // ---- External parties (client / contractor / subcontractor / TPI) -------------------------
 
 export interface ExternalTodayInput {

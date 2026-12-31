@@ -22,6 +22,11 @@ function Icon(props: SVGProps<SVGSVGElement>) {
 }
 
 const ICONS: Record<string, (props: SVGProps<SVGSVGElement>) => React.ReactElement> = {
+  Planner: (p) => (
+    <Icon {...p}>
+      <path d="M3.5 5h13v11.5h-13zM3.5 8.5h13M7 3v3M13 3v3M6.5 11.5h2M11.5 11.5h2M6.5 14h2" />
+    </Icon>
+  ),
   Workflow: (p) => (
     <Icon {...p}>
       <path d="M3.5 5l1.2 1.2L7 4M3.5 10.5l1.2 1.2L7 9.5M10 5.2h6.5M10 10.7h6.5M10 16h6.5" />

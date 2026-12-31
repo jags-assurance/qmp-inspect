@@ -29,15 +29,13 @@ function seed(opts: { leakOtherProject: boolean }) {
   const ncr = (id: string, project_id: string, severity: string) => ({ id, project_id, severity, status: "open", created_at: "2026-11-03T00:00:00Z", closed_at: null });
   const all = (rows: unknown[]) => ({ data: opts.leakOtherProject ? rows : rows.filter((r) => (r as { project_id: string }).project_id === P1) });
   mock.on("itps", "select", all([{ id: "i1", project_id: P1, status: "client_accepted" }, { id: "i2", project_id: P2, status: "draft" }, { id: "i3", project_id: P2, status: "draft" }]));
-  mock.on(
-    "inspection_records",
-    "select",
-    all([
-      { id: "r1", project_id: P1, itp_item_id: "x1", overall_result: "pass", created_at: "2026-11-03T00:00:00Z" },
-      { id: "r2", project_id: P2, itp_item_id: "x2", overall_result: "fail", created_at: "2026-11-03T00:00:00Z" },
-      { id: "r3", project_id: P2, itp_item_id: "x3", overall_result: "fail", created_at: "2026-11-04T00:00:00Z" },
-    ])
-  );
+  const inPeriod = all([
+    { id: "r1", project_id: P1, itp_item_id: "x1", overall_result: "pass", created_at: "2026-11-03T00:00:00Z" },
+    { id: "r2", project_id: P2, itp_item_id: "x2", overall_result: "fail", created_at: "2026-11-03T00:00:00Z" },
+    { id: "r3", project_id: P2, itp_item_id: "x3", overall_result: "fail", created_at: "2026-11-04T00:00:00Z" },
+  ]);
+  // Every record is inside the period, so the "first inspected before it?" read finds nothing.
+  mock.on("inspection_records", "select", (c) => (c.filters.some((f) => f[0] === "gte") ? inPeriod : { data: [] }));
   mock.on("ncrs", "select", all([ncr("n1", P1, "minor_ncr"), ncr("n2", P2, "major_ncr"), ncr("n3", P2, "major_ncr")]));
 }
 
@@ -71,6 +69,27 @@ describe("aggregateReportPackData project scope", () => {
     expect(agg.perProject.map((p) => p.projectId).sort()).toEqual([P1, P2]);
     expect(agg.inspectionsCompleted).toBe(3);
     expect(agg.ncrsOpened).toBe(3);
+  });
+
+  it("an activity first inspected before the period is not a first attempt", async () => {
+    const seeded = [
+      { id: "r1", project_id: P1, itp_item_id: "x1", overall_result: "pass", created_at: "2026-11-03T00:00:00Z" },
+      { id: "r2", project_id: P1, itp_item_id: "x2", overall_result: "fail", created_at: "2026-11-03T00:00:00Z" },
+    ];
+    mock.on("inspection_records", "select", (c) => ({ data: c.filters.some((f) => f[0] === "gte") ? seeded : [{ itp_item_id: "x1" }] }));
+    const agg = await aggregateReportPackData(ORG, START, END, P1);
+    expect(agg.firstTimePassCounts).toEqual({ firstAttempts: 1, firstTimePasses: 0 });
+    expect(agg.inspectionsCompleted).toBe(2);
+  });
+
+  it("reads every page, not only the first 1000 rows", async () => {
+    const many = Array.from({ length: 2300 }, (_, i) => ({ id: `r${i}`, project_id: P1, itp_item_id: `x${i}`, overall_result: "pass", created_at: "2026-11-03T00:00:00Z" }));
+    mock.on("inspection_records", "select", (c) => {
+      if (!c.filters.some((f) => f[0] === "gte")) return { data: [] };
+      const range = c.filters.find((f) => f[0] === "range") as [string, number, number];
+      return { data: many.slice(range[1], range[2] + 1) };
+    });
+    expect((await aggregateReportPackData(ORG, START, END, P1)).inspectionsCompleted).toBe(2300);
   });
 
   it("rejects a project that is not in the organisation", async () => {

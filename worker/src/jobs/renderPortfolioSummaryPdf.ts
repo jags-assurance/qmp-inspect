@@ -8,6 +8,7 @@ import {
 } from "./portfolioSummaryTemplate";
 import type { RenderPortfolioSummaryPdfPayload } from "./types";
 import { printDocument } from "./printDocument";
+import { fetchAllIn } from "./dataBookHelpers";
 
 const GENERATED_DOCUMENTS_BUCKET = "generated-documents";
 
@@ -29,17 +30,6 @@ interface ItpRow {
   id: string;
   project_id: string;
   status: "draft" | "under_review" | "approved" | "client_accepted";
-}
-
-interface ItpSectionRow {
-  id: string;
-  itp_id: string;
-}
-
-interface ItpItemRow {
-  id: string;
-  section_id: string;
-  evidence_type: 1 | 2 | 3;
 }
 
 interface InspectionRecordRow {
@@ -96,46 +86,25 @@ export async function renderPortfolioSummaryPdf(
     (organizations ?? []).map((o) => [o.id, o.engagement_mode === "jags_led" ? null : o.brand_primary_color] as const)
   );
 
-  const itpsResult =
-    projectIds.length > 0
-      ? await supabase.from("itps").select("id, project_id, status").in("project_id", projectIds).returns<ItpRow[]>()
-      : { data: [] as ItpRow[], error: null };
-  if (itpsResult.error) throw new Error(`Failed to load ITPs: ${itpsResult.error.message}`);
-  const itps = itpsResult.data ?? [];
-  const itpIds = itps.map((i) => i.id);
-
-  const sectionsResult =
-    itpIds.length > 0
-      ? await supabase.from("itp_sections").select("id, itp_id").in("itp_id", itpIds).returns<ItpSectionRow[]>()
-      : { data: [] as ItpSectionRow[], error: null };
-  if (sectionsResult.error) throw new Error(`Failed to load ITP sections: ${sectionsResult.error.message}`);
-  const sections = sectionsResult.data ?? [];
-  const sectionIds = sections.map((s) => s.id);
-
-  const itemsResult =
-    sectionIds.length > 0
-      ? await supabase.from("itp_items").select("id, section_id, evidence_type").in("section_id", sectionIds).returns<ItpItemRow[]>()
-      : { data: [] as ItpItemRow[], error: null };
-  if (itemsResult.error) throw new Error(`Failed to load ITP items: ${itemsResult.error.message}`);
-
-  const recordsResult =
-    projectIds.length > 0
-      ? await supabase
-          .from("inspection_records")
-          .select("id, project_id, itp_item_id, overall_result, created_at")
-          .in("project_id", projectIds)
-          .order("created_at", { ascending: true })
-          .returns<InspectionRecordRow[]>()
-      : { data: [] as InspectionRecordRow[], error: null };
-  if (recordsResult.error) throw new Error(`Failed to load inspection records: ${recordsResult.error.message}`);
-  const records = recordsResult.data ?? [];
-
-  const ncrsResult =
-    projectIds.length > 0
-      ? await supabase.from("ncrs").select("id, project_id, status").in("project_id", projectIds).returns<NcrRow[]>()
-      : { data: [] as NcrRow[], error: null };
-  if (ncrsResult.error) throw new Error(`Failed to load NCRs: ${ncrsResult.error.message}`);
-  const ncrs = ncrsResult.data ?? [];
+  // Paged reads: one request returns at most 1000 rows, so a single read under-counts a big portfolio.
+  const [itps, records, ncrs] = await Promise.all([
+    fetchAllIn<ItpRow>("ITPs", projectIds, (ids, from, to) =>
+      supabase.from("itps").select("id, project_id, status").in("project_id", ids).order("id").range(from, to).returns<ItpRow[]>()
+    ),
+    fetchAllIn<InspectionRecordRow>("inspection records", projectIds, (ids, from, to) =>
+      supabase
+        .from("inspection_records")
+        .select("id, project_id, itp_item_id, overall_result, created_at")
+        .in("project_id", ids)
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to)
+        .returns<InspectionRecordRow[]>()
+    ),
+    fetchAllIn<NcrRow>("NCRs", projectIds, (ids, from, to) =>
+      supabase.from("ncrs").select("id, project_id, status").in("project_id", ids).order("id").range(from, to).returns<NcrRow[]>()
+    ),
+  ]);
   const openNcrs = ncrs.filter((n) => n.status !== "closed");
 
   // --- ITP completion %, per project then averaged (matches Portfolio Insights' own logic) ---
@@ -160,7 +129,7 @@ export async function renderPortfolioSummaryPdf(
   // --- First-time pass rate (earliest inspection_record per itp_item, portfolio-wide, all-time) ---
   const firstAttemptByItem = new Map<string, InspectionRecordRow>();
   for (const record of records) {
-    if (!firstAttemptByItem.has(record.itp_item_id)) firstAttemptByItem.set(record.itp_item_id, record);
+    if (record.itp_item_id && !firstAttemptByItem.has(record.itp_item_id)) firstAttemptByItem.set(record.itp_item_id, record);
   }
   const firstAttempts = [...firstAttemptByItem.values()].filter((r) => r.overall_result !== null);
   const firstTimePasses = firstAttempts.filter((r) => r.overall_result === "pass");

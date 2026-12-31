@@ -19,6 +19,8 @@ import { ACTIVITY_SIGNOFF_PROGRESS_TABLE, type SignoffStatus } from "@/lib/signo
 import { NCRS_TABLE, type NcrRow } from "@/lib/ncrs/types";
 import { INTERVENTION_LEVEL_TYPES_TABLE } from "@/lib/intervention-levels/types";
 import { fetchAll } from "@/lib/supabase/fetch-all";
+import { resolveSiteTimeZone, siteToday } from "@/lib/ncrs/site-date";
+import { fetchProjectTimeZone } from "@/lib/projects/timezone";
 import {
   buildMonthlyTrends,
   buildPunchBySource,
@@ -507,31 +509,42 @@ export interface OverdueItem {
  * separately from a plain open-items list.
  */
 export async function computeOverdueItems(supabase: SupabaseClient, projectId: string): Promise<OverdueItem[]> {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  // "Overdue" starts on the project's own site day, the same as the NCR and Punch list pages.
+  const todayIso = siteToday(new Date(), resolveSiteTimeZone(await fetchProjectTimeZone(supabase, projectId)));
 
-  const [ncrsResult, punchResult] = await Promise.all([
-    supabase
-      .from(NCRS_TABLE)
-      .select("id, ncr_number, description, due_date, status")
-      .eq("project_id", projectId)
-      .neq("status", "closed")
-      .not("due_date", "is", null)
-      .lt("due_date", todayIso)
-      .returns<{ id: string; ncr_number: string; description: string; due_date: string; status: string }[]>(),
-    supabase
-      .from("punch_list_items")
-      .select("id, description, due_date, status")
-      .eq("project_id", projectId)
-      .neq("status", "closed")
-      .not("due_date", "is", null)
-      .lt("due_date", todayIso)
-      .returns<{ id: string; description: string; due_date: string; status: string }[]>(),
+  type NcrRowLite = { id: string; ncr_number: string; description: string; due_date: string; status: string };
+  type PunchRowLite = { id: string; description: string; due_date: string; status: string };
+  const [ncrRows, punchRows] = await Promise.all([
+    fetchAll<NcrRowLite>((from, to) =>
+      supabase
+        .from(NCRS_TABLE)
+        .select("id, ncr_number, description, due_date, status")
+        .eq("project_id", projectId)
+        .neq("status", "closed")
+        .not("due_date", "is", null)
+        .lt("due_date", todayIso)
+        .order("id")
+        .range(from, to)
+        .returns<NcrRowLite[]>()
+    ),
+    fetchAll<PunchRowLite>((from, to) =>
+      supabase
+        .from("punch_list_items")
+        .select("id, description, due_date, status")
+        .eq("project_id", projectId)
+        .neq("status", "closed")
+        .not("due_date", "is", null)
+        .lt("due_date", todayIso)
+        .order("id")
+        .range(from, to)
+        .returns<PunchRowLite[]>()
+    ),
   ]);
 
   const now = Date.now();
   const daysSince = (dateStr: string) => Math.floor((now - new Date(dateStr).getTime()) / (1000 * 60 * 60 * 24));
 
-  const overdueNcrs: OverdueItem[] = (ncrsResult.data ?? []).map((n) => ({
+  const overdueNcrs: OverdueItem[] = ncrRows.map((n) => ({
     kind: "ncr" as const,
     id: n.id,
     reference: n.ncr_number,
@@ -539,7 +552,7 @@ export async function computeOverdueItems(supabase: SupabaseClient, projectId: s
     dueDate: n.due_date,
     daysOverdue: daysSince(n.due_date),
   }));
-  const overduePunch: OverdueItem[] = (punchResult.data ?? []).map((p) => ({
+  const overduePunch: OverdueItem[] = punchRows.map((p) => ({
     kind: "punch" as const,
     id: p.id,
     reference: p.id.slice(0, 8),
@@ -593,41 +606,57 @@ export interface OpenHoldItem {
  * hold-point-turnaround average already on this dashboard, which only reflects CLOSED holds.
  */
 export async function computeOpenHolds(supabase: SupabaseClient, projectId: string): Promise<OpenHoldItem[]> {
-  const { data: itemRows } = await supabase
-    .from("itp_items")
-    .select("id, activity, itp_sections(itps(itp_number, project_id))")
-    .returns<
-      { id: string; activity: string; itp_sections: { itps: { itp_number: string; project_id: string } | null } | null }[]
-    >();
-
-  const itemsForProject = (itemRows ?? []).filter((row) => row.itp_sections?.itps?.project_id === projectId);
-  const itemIds = itemsForProject.map((row) => row.id);
-  if (itemIds.length === 0) return [];
-
-  const [{ data: signoffs }, { data: levelTypes }, { data: parties }] = await Promise.all([
-    supabase
-      .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
-      .select("itp_item_id, project_party_id, intervention, status, notified_at")
-      .in("itp_item_id", itemIds)
-      .in("status", ["pending", "notified"])
-      .returns<{ itp_item_id: string; project_party_id: string; intervention: string; status: SignoffStatus; notified_at: string | null }[]>(),
-    supabase.from(INTERVENTION_LEVEL_TYPES_TABLE).select("code, is_blocking").returns<{ code: string; is_blocking: boolean }[]>(),
-    supabase.from("project_parties").select("id, name").eq("project_id", projectId).returns<{ id: string; name: string }[]>(),
+  const [itps, projectRes, parties] = await Promise.all([
+    fetchAll<{ id: string; itp_number: string }>((from, to) =>
+      supabase.from("itps").select("id, itp_number").eq("project_id", projectId).order("id").range(from, to)
+    ),
+    supabase.from("projects").select("organization_id").eq("id", projectId).maybeSingle<{ organization_id: string }>(),
+    fetchAll<{ id: string; name: string }>((from, to) =>
+      supabase.from("project_parties").select("id, name").eq("project_id", projectId).order("id").range(from, to)
+    ),
   ]);
+  if (projectRes.error) throw new Error(`Could not load the project: ${projectRes.error.message}`);
+  if (itps.length === 0 || !projectRes.data) return [];
 
-  const blockingCodes = new Set((levelTypes ?? []).filter((l) => l.is_blocking).map((l) => l.code));
-  const itemById = new Map(itemsForProject.map((row) => [row.id, row]));
-  const partyNameById = new Map((parties ?? []).map((p) => [p.id, p.name]));
+  const sections = await loadSectionsForItps(supabase, itps.map((i) => i.id));
+  const items = await loadItemsForSections<{ id: string; activity: string; section_id: string }>(supabase, sections.map((s) => s.id), "id, activity, section_id");
+  if (items.length === 0) return [];
+  const [signoffs, levelRes] = await Promise.all([
+    fetchAllInChunks<{ itp_item_id: string; project_party_id: string; intervention: string; status: SignoffStatus; notified_at: string | null }, string>(
+      items.map((i) => i.id),
+      (chunk, from, to) =>
+        supabase
+          .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
+          .select("itp_item_id, project_party_id, intervention, status, notified_at")
+          .in("itp_item_id", chunk)
+          .in("status", ["pending", "notified"])
+          .order("id")
+          .range(from, to)
+          .returns<{ itp_item_id: string; project_party_id: string; intervention: string; status: SignoffStatus; notified_at: string | null }[]>()
+    ),
+    supabase
+      .from(INTERVENTION_LEVEL_TYPES_TABLE)
+      .select("code, is_blocking")
+      .eq("organization_id", projectRes.data.organization_id)
+      .returns<{ code: string; is_blocking: boolean }[]>(),
+  ]);
+  if (levelRes.error) throw new Error(`Could not load the sign-off levels: ${levelRes.error.message}`);
+
+  const blockingCodes = new Set((levelRes.data ?? []).filter((l) => l.is_blocking).map((l) => l.code));
+  const itpBySection = new Map(sections.map((s) => [s.id, s.itp_id]));
+  const itpNumberById = new Map(itps.map((i) => [i.id, i.itp_number]));
+  const itemById = new Map(items.map((i) => [i.id, i]));
+  const partyNameById = new Map(parties.map((p) => [p.id, p.name]));
   const now = Date.now();
 
-  return (signoffs ?? [])
+  return signoffs
     .filter((row) => blockingCodes.has(row.intervention))
     .map((row) => {
       const item = itemById.get(row.itp_item_id);
       return {
         itpItemId: row.itp_item_id,
         activity: item?.activity ?? "Unknown activity",
-        itpNumber: item?.itp_sections?.itps?.itp_number ?? "—",
+        itpNumber: itpNumberById.get(itpBySection.get(item?.section_id ?? "") ?? "") ?? "—",
         partyName: partyNameById.get(row.project_party_id) ?? "Unknown party",
         status: row.status,
         notifiedAt: row.notified_at,

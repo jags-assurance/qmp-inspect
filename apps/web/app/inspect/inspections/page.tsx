@@ -9,7 +9,6 @@ import { FilterBar, FilterField } from "@/components/ui/toolbar";
 import { FilterChips, type FilterChip } from "@/components/ui/filter-chips";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-styles";
 import { EmptyState } from "@/components/ui/empty-state";
-import { StatusLegend } from "@/components/ui/status-legend";
 import { IRNS_TABLE } from "@/lib/checklists/db-types";
 import { InspectionsTable, type InspectionListRow } from "./inspections-table";
 import { INSPECTIONS_PAGE_SIZE } from "./page-size";
@@ -58,26 +57,24 @@ export default async function InspectionsPage({ searchParams }: { searchParams: 
     .order("name")
     .returns<{ id: string; name: string }[]>();
 
-  // IRN status filter. issued/void use an embedded inner join on irns (no id lists in the URL).
-  // "none" (no live IRN) cannot be an inner join, so it is resolved over a bounded window of
-  // candidate record ids, checked against irns in chunks of 200 ids (see below).
+  // IRN status filter, done by the database so every record counts, however old. issued/void need a matching
+  // IRN (inner join); "none" keeps the records whose join on live (not voided) IRNs comes back empty.
   const irnMode: "issued" | "void" | "none" | null =
     sp.irn === "issued" || sp.irn === "none" || sp.irn === "void" ? sp.irn : null;
-  const NONE_WINDOW = 2000;
-  const CHUNK = 200;
 
-  const build = (head: boolean, idsOnly = false) => {
-    const embed = irnMode === "issued" || irnMode === "void" ? ", irns!inner(voided_at)" : "";
+  const build = (head: boolean) => {
+    const embed = irnMode === "none" ? ", irns!left(id)" : irnMode ? ", irns!inner(voided_at)" : "";
     let query = supabase
       .from("inspection_records")
       .select(
-        head || idsOnly
+        head
           ? `id${embed}`
           : `id, record_number, project_name, itp_number, activity, location, inspection_date, overall_result, users!inspection_records_inspector_id_fkey(full_name)${embed}`,
         head ? { count: "exact", head: true } : undefined
       );
     if (irnMode === "issued") query = query.is("irns.voided_at", null);
     else if (irnMode === "void") query = query.not("irns.voided_at", "is", null);
+    else if (irnMode === "none") query = query.is("irns.voided_at", null).is("irns", null);
     if (sp.project) query = query.eq("project_id", sp.project);
     if (sp.result === "in_progress") query = query.is("overall_result", null);
     else if (sp.result === "pass" || sp.result === "fail" || sp.result === "partial") query = query.eq("overall_result", sp.result);
@@ -91,57 +88,17 @@ export default async function InspectionsPage({ searchParams }: { searchParams: 
   };
 
   const offset = (page - 1) * INSPECTIONS_PAGE_SIZE;
-  let count: number | null = 0;
-  let recs: RecordQueryRow[] = [];
-  if (irnMode === "none") {
-    const { data: cand } = await build(false, true)
+  const [{ count, error: countError }, { data: records, error: recordsError }] = await Promise.all([
+    build(true),
+    build(false)
       .order("inspection_date", { ascending: false })
       .order("created_at", { ascending: false })
-      .limit(NONE_WINDOW)
-      .returns<{ id: string }[]>();
-    const candIds = (cand ?? []).map((c) => c.id);
-    const live = new Set<string>();
-    // The chunk lookups are independent, so they run together instead of one after another.
-    const chunks: string[][] = [];
-    for (let i = 0; i < candIds.length; i += CHUNK) chunks.push(candIds.slice(i, i + CHUNK));
-    const liveResults = await Promise.all(
-      chunks.map((chunkIds) =>
-        supabase
-          .from(IRNS_TABLE)
-          .select("inspection_record_id")
-          .in("inspection_record_id", chunkIds)
-          .is("voided_at", null)
-          .returns<{ inspection_record_id: string }[]>()
-      )
-    );
-    for (const { data: liveRows } of liveResults) for (const r of liveRows ?? []) live.add(r.inspection_record_id);
-    const noneIds = candIds.filter((cid) => !live.has(cid));
-    count = noneIds.length;
-    const pageIds = noneIds.slice(offset, offset + INSPECTIONS_PAGE_SIZE);
-    if (pageIds.length) {
-      const { data: pageRecs, error: pageError } = await supabase
-        .from("inspection_records")
-        .select("id, record_number, project_name, itp_number, activity, location, inspection_date, overall_result, users!inspection_records_inspector_id_fkey(full_name)")
-        .in("id", pageIds)
-        .returns<RecordQueryRow[]>();
-      if (pageError) throw loadError("the inspections list", { error: pageError });
-      const order = new Map(pageIds.map((pid, i) => [pid, i]));
-      recs = (pageRecs ?? []).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-    }
-  } else {
-    const [{ count: c }, { data: records, error: recordsError }] = await Promise.all([
-      build(true),
-      build(false)
-        .order("inspection_date", { ascending: false })
-        .order("created_at", { ascending: false })
-        .range(offset, offset + INSPECTIONS_PAGE_SIZE - 1)
-        .returns<RecordQueryRow[]>(),
-    ]);
-    // A failed row query used to render as an empty register beside a correct count.
-    if (recordsError) throw loadError("the inspections list", { error: recordsError });
-    count = c;
-    recs = records ?? [];
-  }
+      .range(offset, offset + INSPECTIONS_PAGE_SIZE - 1)
+      .returns<RecordQueryRow[]>(),
+  ]);
+  // A failed row query used to render as an empty register beside a correct count.
+  if (recordsError || countError) throw loadError("the inspections list", { error: recordsError ?? countError });
+  const recs = records ?? [];
 
   const ids = recs.map((r) => r.id);
   const [{ data: irns }, { data: ncrs }] = ids.length
@@ -293,7 +250,6 @@ export default async function InspectionsPage({ searchParams }: { searchParams: 
           </div>
         ) : (
           <>
-            <StatusLegend className="mb-2" />
             <InspectionsTable rows={rows} totalCount={count ?? 0} />
           </>
         )}

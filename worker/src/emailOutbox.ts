@@ -195,7 +195,7 @@ export async function sweepNotificationOutbox(): Promise<number> {
     if (!isTransmittalDue({ status: row.status, attempts: row.attempts, nextAttemptAt: row.next_attempt_at }, now)) continue;
     if (!pastHeadStart(row.created_at, now)) continue;
     try {
-      const { data: n } = await db.from("notifications").select("title, body, link").eq("id", row.notification_id).maybeSingle();
+      const { data: n } = await db.from("notifications").select("title, body, link, organizations(name), projects(name)").eq("id", row.notification_id).maybeSingle();
       if (!n) {
         await db.from("email_outbox").update({ status: "skipped", last_error: "notification no longer exists" }).eq("id", row.id).eq("status", "pending");
         continue;
@@ -216,7 +216,7 @@ export async function sweepNotificationOutbox(): Promise<number> {
           transmittal_id: "",
           recipient_email: decision.email,
           subject: emailSubject(n.title, n.body),
-          body_html: renderNotificationEmailHtml({ title: n.title, body: n.body, link: n.link, appUrl }),
+          body_html: renderNotificationEmailHtml({ title: n.title, body: n.body, link: n.link, appUrl, brand: { orgName: [n.organizations?.name, n.projects?.name].filter(Boolean).join(" · ") } }),
           status: row.status,
           attempts: row.attempts,
           next_attempt_at: row.next_attempt_at,

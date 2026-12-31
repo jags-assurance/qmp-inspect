@@ -38,13 +38,10 @@ async function bumpIfIssuedOrError(
   if (LOCKED_STATUSES.has(status)) return { error: `This ITP is ${status} and can no longer be edited.` };
   if (status !== "approved" && status !== "client_accepted") return { error: null };
 
-  if (!revisionReason) {
-    return { error: "This ITP has already been issued — a reason is required to change its sections and create a new revision." };
-  }
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const bump = await bumpRevisionIfIssued(supabase, itpId, `${actionDescription} — ${revisionReason}`, user?.id ?? null);
+  const bump = await bumpRevisionIfIssued(supabase, itpId, `${actionDescription} — ${revisionReason}`, user?.id ?? null, !!revisionReason);
   return { error: bump.error, bump };
 }
 

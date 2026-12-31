@@ -155,7 +155,7 @@ export function AddItemForm({
           type="number"
           min={0}
           placeholder={tl("Default")}
-          title={tl("R25: optional per-activity notice period, in hours. Leave blank to use the project/organisation default for the level assigned on each cell.")}
+          title={tl("Optional: a notice period for this activity, in hours. Leave blank to use the project/organisation default for the level assigned on each cell.")}
           className="mt-1 w-24 rounded-md border border-border bg-surface px-2.5 py-2 text-sm outline-none focus:border-burgundy"
         />
         </FormField>

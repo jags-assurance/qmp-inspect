@@ -100,8 +100,7 @@ export default async function NcrDetailPage({ params, searchParams }: { params: 
             <PageGuide
               title={tl("NCR detail — how this works")}
               points={[
-                "Flow: Open, In progress, Pending verification, Closed. \"Send for verification\" needs root cause, corrective action and preventive action saved first.",
-                "Sending for verification needs root cause, corrective and preventive action saved and at least one evidence photo or linked document.",
+                "Flow: Open, In progress, Pending verification, Closed. \"Send for verification\" needs root cause, corrective and preventive action saved, and at least one photo or linked document.",
                 "Only a JAGS admin or someone granted the close NCR permission verifies and closes, and not on an NCR they raised themselves, are assigned to, or wrote the corrective action for (admins may, with a written override reason). Closing needs root cause, corrective, preventive action, verification notes and evidence. JAGS staff can return a pending NCR for rework with a reason; CAPA and evidence are locked for others while it awaits verification.",
                 "An NCR raised in error or as a duplicate is withdrawn (with a reason), not worked to closure; withdrawn items do not count against handover.",
                 "A closed NCR can be re-opened by JAGS staff with a reason; it returns to In progress and its punch item re-opens.",
@@ -286,7 +285,7 @@ export default async function NcrDetailPage({ params, searchParams }: { params: 
 
         <div className="flex min-w-0 flex-col gap-5">
           {ncr.itp_items && (
-            <Section title={<T>Linked Checklist Item</T>}>
+            <Section title={<T>ITP activity</T>}>
               <div className="mt-2 flex items-center gap-3 rounded-md border border-border bg-off-white px-3 py-2">
                 <span className="doc-id text-xs text-muted">{ncr.itp_items.item_number}</span>
                 <span className="flex-grow truncate text-sm text-ink">{ncr.itp_items.activity}</span>
@@ -317,9 +316,6 @@ export default async function NcrDetailPage({ params, searchParams }: { params: 
                 ))}
               </ul>
             )}
-            <Link href={`/inspect/projects/${ncr.project_id}/punch-list`} className="mt-2 inline-block text-xs text-burgundy hover:underline">
-              <T>Open the project punch list →</T>
-            </Link>
           </Section>
 
 

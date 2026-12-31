@@ -153,7 +153,7 @@ export async function NcrClientAcceptancePanel({
               }
             />
           )}
-          {canDecide && <ClientAcceptanceForm ncrId={ncrId} />}
+          {canDecide && <div data-decide><ClientAcceptanceForm ncrId={ncrId} /></div>}
         </div>
       )}
     </div>

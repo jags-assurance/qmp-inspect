@@ -31,7 +31,7 @@ export function SignoffAutomationForm({
       <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-3 has-[:checked]:border-burgundy">
         <input type="checkbox" name="auto_notify_signoffs" defaultChecked={autoNotify} disabled={!available} className="mt-1" />
         <span>
-          <span className="block text-sm font-medium text-ink">Notify the next people automatically</span>
+          <span className="block text-sm font-medium text-ink">Notify the next people automatically (recommended)</span>
           <span className="block text-xs text-muted">
             When an ITP is approved or accepted, or a lower step is cleared, the next people who need to sign are
             notified without anyone pressing Notify. Each is notified once.

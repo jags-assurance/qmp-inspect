@@ -17,7 +17,6 @@ import { PageGuide } from "@/components/domain/page-guide";
 import { userNames } from "@/lib/ncrs/recipients";
 import { LoadMore } from "@/components/domain/load-more";
 import { describeListWindow, hrefWithLimit, type ListLimitOptions } from "@/lib/pagination/list-limit";
-import { StatusLegend } from "@/components/ui/status-legend";
 import { countPunchByStatus, listHitCap } from "@/lib/projects/open-counts";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
@@ -177,15 +176,15 @@ export async function PunchListView({
             />
           </div>
           <p className="mt-1 text-sm text-muted">
-            {project.organizations?.name} · {project.name}. {openCount} <T>open item</T>{openCount === 1 ? "" : "s"}
+            {project.organizations?.name} · {project.name}
           </p>
         </div>
-        <Link
+        {!embedded && <Link
           href={`/inspect/projects/${projectId}/guide`}
           className={buttonVariants({ variant: "outline", size: "sm", className: "shrink-0" })}
         >
           <T>? Project Guide</T>
-        </Link>
+        </Link>}
       </div>
 
       {openCount > 0 ? (
@@ -211,9 +210,6 @@ export async function PunchListView({
 
       <WalkdownsPanel projectId={projectId} />
 
-      <Disclosure variant="pill" summary={<><T>Status legend</T></>} className="mt-6">
-        <StatusLegend className="mt-2" />
-</Disclosure>
       <div className="mt-2">
         <PunchListTable
           projectId={projectId}

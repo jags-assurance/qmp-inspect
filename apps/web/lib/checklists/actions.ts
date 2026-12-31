@@ -1407,6 +1407,18 @@ export async function completeInspectionCore(formData: FormData): Promise<Comple
           .in("source_inspection_record_id", supersededRecordIds)
           .eq("source", "inspection_failure")
           .eq("status", "open");
+        // An item already marked fixed closes too: this passed re-inspection is its check. Not when the same
+        // person fixed it - the database wants a different person to verify, and one refused row stops them all.
+        if (!supersedeError && signer?.id) {
+          const { error: resolvedError } = await writer
+            .from(PUNCH_LIST_ITEMS_TABLE)
+            .update({ status: "closed", verification_notes: note, withdrawn_at: now, withdrawn_by: signer.id, withdrawn_reason: note, closed_by: signer.id, closed_at: now })
+            .in("source_inspection_record_id", supersededRecordIds)
+            .eq("source", "inspection_failure")
+            .eq("status", "resolved")
+            .neq("resolved_by", signer.id);
+          if (resolvedError && !isMissingSchemaError(resolvedError)) console.error("[punch] closing fixed items failed", resolvedError.message);
+        }
         if (!supersedeError || isMissingSchemaError(supersedeError)) break;
         console.error("[punch] supersede failed", supersedeError.message);
         if (attempt === 0) await new Promise((r) => setTimeout(r, 600));

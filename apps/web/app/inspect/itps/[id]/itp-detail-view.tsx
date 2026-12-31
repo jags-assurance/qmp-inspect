@@ -1,3 +1,4 @@
+import { PROJECT_PARTY_MEMBERS_TABLE } from "@/lib/projects/party-access-types";
 import { notFound } from "next/navigation";
 import { normaliseRequiredRegisters } from "@/lib/itps/required-registers";
 import Link from "next/link";
@@ -84,7 +85,6 @@ import { SectionControls } from "./section-controls";
 import { OfflineRevisionForm } from "./offline-revision-form";
 // R23: three-phase ITP lifecycle badge (Development/Execution/Handover) — a real, derived column
 // distinct from the status stepper below (see lib/itps/phase.ts's doc comment).
-import { ITP_PHASE_LABEL, ITP_PHASE_TONE, normalizeItpPhase } from "@/lib/itps/phase";
 // R111: honest "AI not configured" gate (R43's pattern) for the translate-content panel below.
 import { parseItpTranslations } from "@/lib/itps/translations";
 import { describeItpExit } from "@/lib/itps/exit-notice";
@@ -136,12 +136,11 @@ function statusStepIndex(status: string): number {
 }
 
 const GUIDE_POINTS = [
-  "The H/W/R/S grid records which party intervenes at what level on each activity (Hold/Witness/Review/Surveillance, or a custom level your org configures) — a blocking level (e.g. Hold) stops the next step until that party signs off.",
-  "A party can only sign off their own intervention point: staff can always countersign, but an external login can only sign for the project party their account is linked to, and only while that party is active.",
-  "Editing content (sections/items/the grid) is allowed on a 'draft' ITP for JAGS staff, or for the client/contractor party that originated it if their project opted them into ITP creation — approving is JAGS-only for a Full-Service or Self-Managed (\"Hybrid\") client, but on a Full Client-Managed client a person who specifically holds the approve_itp permission can approve it themselves too.",
-  "Once the ITP is approved or client-accepted, adding items/sections counts as an edit-after-issue and bumps the revision, with a frozen snapshot kept in revision history.",
-  "Checklists → and Completion roadmap → are separate pages: this page is where content, sign-offs and evidence are actually recorded; those summarise status without duplicating the forms.",
-  "Recording evidence (checklist answers, measurements, or linking a document) follows the same rule as sign-off: staff can always do it, the party actually assigned to that activity can self-execute it (client only if your project opted them in), and a TPI/lab party never can — it can only sign off its own witness/review cells.",
+  "Each activity shows what each party must do: H Hold, W Witness, R Review, S Surveillance. A Hold stops the next work until it is signed.",
+  "You can sign only for your own company. JAGS staff can also sign for a party when needed.",
+  "Press an activity to open it: sign, add evidence, set the date or see its checklist there.",
+  "Changing the plan after it is approved starts a new revision. The old version stays in the history.",
+  "The roadmaps, PDF, Word and Excel are under More.",
 ];
 
 const EVIDENCE_LABEL: Record<number, string> = {
@@ -742,6 +741,8 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
   // the ITP has left draft/under_review — reused by AddSectionForm and SectionControls below,
   // same condition AddItemForm already keys its own "isIssued" prop off of.
   const isIssued = itp.status === "approved" || itp.status === "client_accepted";
+  // The first change to an issued ITP opens a revision and asks why. Further changes join it, so they do not ask again.
+  const startsRevision = isIssued && !itp.revision_needs_approval;
   // Submitting for review is a clerical hand-off, not a certification act — unlike Approve (which
   // stays hardcoded to session.isJagsStaff below and never gets this treatment), the same party
   // already trusted to build the whole draft can now also hand it to JAGS themselves. Mirrors
@@ -752,9 +753,21 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
   // technically have hit the same button). Mirrors accept_itp()'s own check at the database layer.
   // Once an assigned_acceptor_user_id is set, it narrows further to just that one login — same
   // "never trust the UI alone" discipline, accept_itp() enforces the real restriction itself.
-  const isLinkedClientParty = (parties ?? []).some((p) => p.party_type === "client" && p.user_id === session.userId);
+  const clientParties = (parties ?? []).filter((p) => p.party_type === "client" && p.is_active);
+  const isClientContact = clientParties.some((p) => p.user_id === session.userId);
+  // A named member of the client's team accepts for the company too (accept_itp() checks the same).
+  const { data: clientMemberships } =
+    !session.isJagsStaff && !isClientContact && itp.status === "approved" && clientParties.length > 0
+      ? await supabase
+          .from(PROJECT_PARTY_MEMBERS_TABLE)
+          .select("id")
+          .eq("user_id", session.userId)
+          .in("project_party_id", clientParties.map((p) => p.id))
+          .limit(1)
+      : { data: null };
+  const isLinkedClientParty = isClientContact || (clientMemberships ?? []).length > 0;
   const isAssignedAcceptor = itp.assigned_acceptor_user_id === session.userId;
-  const canAccept = itp.status === "approved" && (itp.assigned_acceptor_user_id ? isAssignedAcceptor : isLinkedClientParty);
+  const canAccept = itp.status === "approved" && isLinkedClientParty && (!itp.assigned_acceptor_user_id || isAssignedAcceptor);
 
   // Role-based restriction (R66-R81): a party's sign-off is theirs to give, not anyone's on the
   // project — staff can always countersign, an external user only for the party their own login is
@@ -830,6 +843,16 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
       latest={latestPdf}
       extraActions={
         <>
+          {!embedded && (
+            <>
+              <DropdownMenuItem>
+                <Link href={`/inspect/itps/${itp.id}/status`}><T>Completion roadmap</T></Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <Link href={`/inspect/itps/${itp.id}/approval-roadmap`}><T>Approval roadmap</T></Link>
+              </DropdownMenuItem>
+            </>
+          )}
           {/* R41: export the ITP's current content as an editable .xlsx; offline-revision-form.tsx is the re-upload half. */}
           <DropdownMenuItem>
             <ExportLink href={`/api/itps/${itp.id}/export-xlsx`} pendingLabel="Preparing…">
@@ -914,8 +937,6 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
   const badgesNode = (
     <>
       <Badge tone={STATUS_TONE[itp.status]}>{STATUS_LABEL[itp.status]}</Badge>
-      {/* R23: real lifecycle phase, derived from status + sign-off completion — never set directly. */}
-      <Badge tone={ITP_PHASE_TONE[normalizeItpPhase(itp.phase)]}>{ITP_PHASE_LABEL[normalizeItpPhase(itp.phase)]}</Badge>
       <span className="text-sm text-muted"><T>Rev</T> {itp.revision}</span>
       {aiDraftReview && (
         <span
@@ -969,15 +990,6 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
           <Link href={`/inspect/itps/${itp.id}/checklists`} className={buttonVariants({ variant: "outline", size: "sm" })}>
             <T>Checklists →</T>
           </Link>
-          <Link href={`/inspect/itps/${itp.id}/status`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            <T>Completion roadmap →</T>
-          </Link>
-          <Link href={`/inspect/itps/${itp.id}/approval-roadmap`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            <T>Approval roadmap →</T>
-          </Link>
-          <Link href={`/inspect/projects/${itp.projects?.id}/guide`} className={buttonVariants({ variant: "link-muted", size: "sm" })}>
-            <T>? Project Guide</T>
-          </Link>
           <div className="sm:ms-auto">{pdfButton}</div>
         </nav>
       )}
@@ -1021,11 +1033,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
                   <T>party sign-offs complete</T> ({signoffPct}%) · <T>an activity counts only when every party on it has signed</T>
                 </p>}
                 <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted">
-                  <span><T>Outstanding sign-offs:</T> <span className="tabular-nums font-medium text-ink">{signoffTotal - signoffComplete}</span></span>
-                  {!embedded && <span><T>Activities with a checklist:</T> <span className="tabular-nums font-medium text-ink">{checklistPreview.filter((i) => i.hasChecklist).length}</span></span>}
-                  {outstanding.evidenceMissing > 0 && (
-                    <span><T>Activities missing evidence:</T> <span className="tabular-nums font-medium text-warning">{outstanding.evidenceMissing}</span></span>
-                  )}
+                  {embedded && <span><T>Outstanding sign-offs:</T> <span className="tabular-nums font-medium text-ink">{signoffTotal - signoffComplete}</span></span>}
                 </p>
               </>
             ) : (
@@ -1053,24 +1061,11 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
             })}
           </ol>
         </div>
-        {(aiEnabled || session.isJagsStaff || canPropose) && (
-          <Disclosure variant="pill" summary={<T>More actions</T>} className="border-t border-border pt-2" bodyClassName="mt-3">
-            <div className="flex flex-col gap-3">
-              {aiEnabled && <TranslateContentPanel itpId={itp.id} revision={itp.revision} stored={parseItpTranslations(itp.translations)} />}
-            {/* Added for the "propose to master library" action (Reqs R31) — only shown once the ITP
-              has reached approved/client_accepted, matching this file's existing status gating. */}
-            {canPropose && (
-            <ProposeToMasterForm itpId={itp.id} itpTitle={itp.title} masterTemplates={masterTemplates ?? []} />
-          )}
-              {session.isJagsStaff && <ItpExitControls itpId={itp.id} status={itp.status} siblingItps={siblingItps ?? []} />}
-            </div>
-          </Disclosure>
-        )}
       </Card>
 
       {!embedded && <GuideMarker process="itp" step={guideStep} skip={itpGuideSkip(itp.status, guideStep)} />}
       {showNextStep && (
-        <section aria-label={tl("Next step")} className="rounded-lg border border-brand/30 bg-brand-soft/50 p-3 shadow-xs sm:p-4">
+        <section aria-label={tl("Next step")} data-decide={canAccept || (canApproveItp && itp.status === "under_review") || undefined} className="rounded-lg border border-brand/30 bg-brand-soft/50 p-3 shadow-xs sm:p-4">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-brand"><T>Next step</T></h2>
           <div className="mt-2 flex flex-wrap items-start gap-2 [&_button]:max-sm:w-full [&_form]:max-sm:w-full">
           {canSubmitForReview && <AdvanceStatusForm itpId={itp.id} fromStatus="draft" />}
@@ -1098,7 +1093,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
       </div>
 
       {itp.revision_needs_approval && (itp.status === "approved" || itp.status === "client_accepted") && (
-        <div className="mt-3 rounded-md border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-ink" role="status">
+        <div data-decide={canApproveItp || undefined} className="mt-3 rounded-md border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-ink" role="status">
           <p className="font-medium"><T>Revision</T> {itp.revision} <T>is awaiting approval</T></p>
           <p className="mt-0.5 text-xs text-muted">
             <T>Changed after issue; someone other than the editor must approve it.</T>
@@ -1186,8 +1181,8 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
 
       {(sections ?? []).some((sec) => (sec.itp_items ?? []).length > 0) && (
         <div className="no-print mt-4 flex flex-wrap items-center justify-between gap-2">
-          <WorkspaceControls rootId="itp-workspace" />
-          <nav aria-label={tl("Activity view")} className="flex items-center gap-1 text-xs">
+          {(sections ?? []).length > 1 ? <WorkspaceControls rootId="itp-workspace" /> : <span className="hidden md:block" />}
+          <nav aria-label={tl("Activity view")} className="hidden items-center md:flex gap-1 text-xs">
             <Link
               href={`/inspect/itps/${id}`}
               aria-current={view === "list" ? "true" : undefined}
@@ -1337,18 +1332,18 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
                 </span>
               </summary>
               {canEditContent && (
-                <div className="border-b border-border px-3 py-2.5 sm:px-4">
+                <Disclosure variant="inline" summary={<T>Rename, move or delete section</T>} className="border-b border-border px-3 py-1 text-xs sm:px-4">
                   <SectionControls
                     itpId={itp.id}
                     sectionId={section.id}
                     sectionNumber={section.section_number}
                     title={section.title}
-                    isIssued={isIssued}
+                    isIssued={startsRevision}
                     isFirst={sectionIndex === 0}
                     isLast={sectionIndex === (sections ?? []).length - 1}
                     isOnlySection={(sections ?? []).length <= 1}
                   />
-                </div>
+                </Disclosure>
               )}
               {view === "matrix" ? (
                 <>
@@ -1394,7 +1389,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
                     levels={levels}
                     blockingCodes={blockingCodes}
                     disciplines={disciplines ?? []}
-                    isIssued={isIssued}
+                    isIssued={startsRevision}
                     jumpBar={(sections ?? []).length > 1}
                   />
                   {/* R54-R56: expected -> received third-party test record tracking per activity —
@@ -1481,7 +1476,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
                   levels={levels}
                   blockingCodes={blockingCodes}
                   disciplines={disciplines ?? []}
-                  isIssued={isIssued}
+                  isIssued={startsRevision}
                   flowLevels={levels.map((l) => ({ code: l.code, label: l.label, sort_order: l.sort_order, is_blocking: l.is_blocking }))}
                   strictMode={strictMode}
                 />
@@ -1493,20 +1488,24 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
                   sectionId={section.id}
                   suggestedItemNumber={`${section.section_number}.${(section.itp_items ?? []).length + 1}`}
                   disciplines={disciplines ?? []}
-                  isIssued={isIssued}
+                  isIssued={startsRevision}
                   drawingDocuments={drawingDocuments}
                   parties={(parties ?? []).filter((p) => p.is_active).map((p) => ({ id: p.id, name: p.name }))}
                   levels={levels.map((l) => ({ code: l.code, label: l.label }))}
                 />
                 </div>
               )}
-              {canEditContent && <BulkAddItemsForm itpId={itp.id} sectionId={section.id} isIssued={isIssued} />}
+              {canEditContent && <BulkAddItemsForm itpId={itp.id} sectionId={section.id} isIssued={startsRevision} />}
             </details>
           );
         })}
       </div>
 
-      {canEditContent && <AddSectionForm itpId={itp.id} isIssued={isIssued} />}
+      {canEditContent && (
+        <Disclosure variant="card" summary={<T>+ Add a section</T>} defaultOpen={(sections ?? []).length === 0} className="mt-4" bodyClassName="border-t border-border px-4 pb-4">
+          <AddSectionForm itpId={itp.id} isIssued={startsRevision} />
+        </Disclosure>
+      )}
 
       {/* Reference material and history are rarely needed while working an ITP, so they sit below the
           sections and activities instead of pushing them down the page. */}
@@ -1547,6 +1546,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
       {/* The checklist is part of the ITP, not a separate thing: whoever reviews/approves/accepts this
           ITP can open it right here (real checklists once approved; before that, what each activity's
           checklist will start from). Open by default while the ITP is waiting on a decision. */}
+      {requiresChecklistReview && (
       <Disclosure
         variant="card"
         summary={<T>Checklists that go with this ITP</T>}
@@ -1559,6 +1559,21 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
           approved={itp.status === "approved" || itp.status === "client_accepted"}
         />
       </Disclosure>
+      )}
+
+        {(aiEnabled || session.isJagsStaff || canPropose) && (
+          <Disclosure variant="card" summary={<T>Translate, copy to library, replace or withdraw</T>} className="mt-4">
+            <div className="flex flex-col gap-3">
+              {aiEnabled && <TranslateContentPanel itpId={itp.id} revision={itp.revision} stored={parseItpTranslations(itp.translations)} />}
+            {/* Added for the "propose to master library" action (Reqs R31) — only shown once the ITP
+              has reached approved/client_accepted, matching this file's existing status gating. */}
+            {canPropose && (
+            <ProposeToMasterForm itpId={itp.id} itpTitle={itp.title} masterTemplates={masterTemplates ?? []} />
+          )}
+              {session.isJagsStaff && <ItpExitControls itpId={itp.id} status={itp.status} siblingItps={siblingItps ?? []} />}
+            </div>
+          </Disclosure>
+        )}
 
     </div>
   );

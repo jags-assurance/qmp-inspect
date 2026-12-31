@@ -9,6 +9,7 @@ import { formatLocationForDisplay, mapsUrl } from "@/lib/checklists/location";
 import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireSession, isAdminStaff } from "@/lib/auth/session";
+import { loadAssignedToMe } from "@/lib/checklists/assigned-queries";
 import { listCorrectionRequestsForRecord } from "@/lib/checklists/correction-request-queries";
 import { directoryClient } from "@/lib/ncrs/recipients";
 import { RequestCorrectionForm, CorrectionRequestsPanel } from "./correction-requests";
@@ -329,6 +330,12 @@ export default async function InspectionRecordPage({ params }: { params: Promise
     />
   ) : null;
 
+  // For the Field Engineer who did it: the next checklist given to them (null = none), so they need not go looking for it.
+  const nextUp =
+    record.overall_result && record.inspector_id === session.userId && session.isJagsStaff && !isAdminStaff(session)
+      ? ((await loadAssignedToMe(supabase, session.userId)).find((a) => a.templateId !== record.checklist_template_id) ?? null)
+      : undefined;
+
   return (
     <div className="max-w-5xl">
       <GuideMarker
@@ -366,13 +373,6 @@ export default async function InspectionRecordPage({ params }: { params: Promise
           </>
         }
         subtitle={<T>Inspection Record</T>}
-        primaryAction={
-          record.checklist_template_id ? (
-            <Link href={`/inspect/checklists/${record.checklist_template_id}`} className={buttonVariants({ variant: "outline" })}>
-              <T>View checklist →</T>
-            </Link>
-          ) : undefined
-        }
       />
 
       {record.overall_result && (
@@ -393,6 +393,21 @@ export default async function InspectionRecordPage({ params }: { params: Promise
               ? "Inspection failed — raise/close an NCR and re-inspect before release."
               : "Conditional result — items marked N/A; confirm they genuinely do not apply before releasing."}
         </div>
+      )}
+
+      {nextUp !== undefined && (
+        <section aria-label={tl("Next for you")} className="mb-4 flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 shadow-xs sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-ink"><T>Next for you</T></p>
+            <p className="mt-0.5 text-sm text-muted [overflow-wrap:anywhere]">
+              {record.overall_result === "fail" ? <T>A failed inspection opens a punch item. If it is serious, raise an NCR below first.</T> : reviewStatus ? null : <T>Your inspection is saved. Another JAGS person reviews it next.</T>}{" "}
+              {nextUp ? <><T>Go on with:</T> {nextUp.itemNumber}. {nextUp.activity}</> : null}
+            </p>
+          </div>
+          <Link href={nextUp ? `/inspect/checklists/${nextUp.templateId}` : "/inspect"} className={buttonVariants({ variant: "outline", className: "w-full sm:w-auto" })}>
+            {nextUp ? nextUp.status === "in_progress" ? <T>Continue the next inspection</T> : <T>Start the next inspection</T> : <T>See what to do next</T>}
+          </Link>
+        </section>
       )}
 
       <Card className="space-y-4">

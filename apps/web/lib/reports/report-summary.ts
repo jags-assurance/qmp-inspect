@@ -19,6 +19,8 @@
 // rendering pipeline.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NCRS_TABLE } from "@/lib/ncrs/types";
+import { fetchAllInChunks } from "@/lib/kpis/queries";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 
 export interface ReportSummaryAggregate {
   organizationName: string;
@@ -47,8 +49,11 @@ export async function aggregateReportSummaryData(
     .eq("id", organizationId)
     .maybeSingle<{ name: string }>();
 
-  const { data: projects } = await supabase.from("projects").select("id").eq("organization_id", organizationId);
-  const projectIds = (projects ?? []).map((p) => p.id as string);
+  // Paged reads that throw on an error: a summary written from half the numbers is worse than none.
+  const projects = await fetchAll<{ id: string }>((from, to) =>
+    supabase.from("projects").select("id").eq("organization_id", organizationId).order("id").range(from, to)
+  );
+  const projectIds = projects.map((p) => p.id);
 
   if (projectIds.length === 0) {
     return {
@@ -62,43 +67,56 @@ export async function aggregateReportSummaryData(
     };
   }
 
-  const [{ data: itps }, { data: inspectionRecords }, { data: ncrs }] = await Promise.all([
-    supabase.from("itps").select("id, status").in("project_id", projectIds).returns<{ id: string; status: string }[]>(),
-    supabase
-      .from("inspection_records")
-      .select("itp_item_id, overall_result, created_at")
-      .in("project_id", projectIds)
-      .gte("created_at", startIso)
-      .lt("created_at", endIso)
-      .order("created_at", { ascending: true })
-      .returns<{ itp_item_id: string; overall_result: string | null; created_at: string }[]>(),
-    supabase
-      .from(NCRS_TABLE)
-      .select("created_at, closed_at")
-      .in("project_id", projectIds)
-      .returns<{ created_at: string; closed_at: string | null }[]>(),
+  type RecordRow = { itp_item_id: string | null; overall_result: string | null; created_at: string };
+  const countNcrs = async (column: "created_at" | "closed_at") => {
+    const rows = await fetchAllInChunks<{ id: string }, string>(projectIds, (ids, from, to) =>
+      supabase.from(NCRS_TABLE).select("id").in("project_id", ids).gte(column, startIso).lt(column, endIso).order("id").range(from, to).returns<{ id: string }[]>()
+    );
+    return rows.length;
+  };
+  const [itps, inspectionRecords, ncrsOpened, ncrsClosed] = await Promise.all([
+    fetchAllInChunks<{ id: string; status: string }, string>(projectIds, (ids, from, to) =>
+      supabase.from("itps").select("id, status").in("project_id", ids).order("id").range(from, to).returns<{ id: string; status: string }[]>()
+    ),
+    fetchAllInChunks<RecordRow, string>(projectIds, (ids, from, to) =>
+      supabase
+        .from("inspection_records")
+        .select("itp_item_id, overall_result, created_at")
+        .in("project_id", ids)
+        .gte("created_at", startIso)
+        .lt("created_at", endIso)
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to)
+        .returns<RecordRow[]>()
+    ),
+    countNcrs("created_at"),
+    countNcrs("closed_at"),
   ]);
 
+  // First attempts only: an activity first inspected before this period is a re-inspection, not a first attempt
+  // (same rule as the KPI page and the report pack itself).
   const firstAttemptByItem = new Map<string, { overall_result: string | null }>();
-  for (const record of inspectionRecords ?? []) {
-    if (!firstAttemptByItem.has(record.itp_item_id)) firstAttemptByItem.set(record.itp_item_id, record);
+  for (const record of inspectionRecords) {
+    if (record.itp_item_id && !firstAttemptByItem.has(record.itp_item_id)) firstAttemptByItem.set(record.itp_item_id, record);
   }
+  const earlier = await fetchAllInChunks<{ itp_item_id: string }, string>([...firstAttemptByItem.keys()], (ids, from, to) =>
+    supabase.from("inspection_records").select("itp_item_id").in("itp_item_id", ids).lt("created_at", startIso).order("id").range(from, to).returns<{ itp_item_id: string }[]>()
+  );
+  for (const row of earlier) firstAttemptByItem.delete(row.itp_item_id);
   const firstAttempts = [...firstAttemptByItem.values()].filter((r) => r.overall_result !== null);
   const firstTimePasses = firstAttempts.filter((r) => r.overall_result === "pass");
   const firstTimePassRate = firstAttempts.length > 0 ? Math.round((firstTimePasses.length / firstAttempts.length) * 1000) / 10 : null;
 
-  const clientAcceptedCount = (itps ?? []).filter((itp) => itp.status === "client_accepted").length;
+  const clientAcceptedCount = itps.filter((itp) => itp.status === "client_accepted").length;
   const itpCompletionRate =
-    (itps ?? []).length > 0 ? Math.round((clientAcceptedCount / (itps ?? []).length) * 1000) / 10 : null;
-
-  const ncrsOpened = (ncrs ?? []).filter((n) => n.created_at >= startIso && n.created_at < endIso).length;
-  const ncrsClosed = (ncrs ?? []).filter((n) => n.closed_at && n.closed_at >= startIso && n.closed_at < endIso).length;
+    itps.length > 0 ? Math.round((clientAcceptedCount / itps.length) * 1000) / 10 : null;
 
   return {
     organizationName: organization?.name ?? "",
     projectCount: projectIds.length,
     firstTimePassRate,
-    inspectionsCompleted: (inspectionRecords ?? []).filter((r) => r.overall_result !== null).length,
+    inspectionsCompleted: inspectionRecords.filter((r) => r.overall_result !== null).length,
     ncrsOpened,
     ncrsClosed,
     itpCompletionRate,

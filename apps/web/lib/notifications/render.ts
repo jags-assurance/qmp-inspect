@@ -56,6 +56,19 @@ function safeHttpUrl(u: string | null | undefined): string | null {
   return /^https?:\/\/[^\s"'<>]+$/i.test(u) ? u : null;
 }
 
+const DETAIL_LINE = /^([A-Z][A-Za-z ]{2,24}): (.+)$/;
+
+/** Plain text as email HTML: the first line as a paragraph, and later "Planned date: ..." lines as a small table. */
+function renderBodyText(text: string): string {
+  const [first, ...rest] = text.trim().split("\n");
+  const details = rest.map((line) => DETAIL_LINE.exec(line.trim()));
+  if (rest.length === 0 || details.some((d) => !d)) return `<p style="margin:0 0 16px;">${escapeHtml(text).replace(/\n/g, "<br>")}</p>`;
+  const rows = details
+    .map((d) => `<tr><td valign="top" style="padding:6px 16px 6px 0;font-size:14px;color:#6b6b6b;white-space:nowrap;border-top:1px solid #eee7e7;">${escapeHtml(d![1])}</td><td valign="top" style="padding:6px 0;font-size:14px;color:#222222;border-top:1px solid #eee7e7;">${escapeHtml(d![2])}</td></tr>`)
+    .join("");
+  return `<p style="margin:0 0 12px;font-weight:bold;">${escapeHtml(first)}</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;">${rows}</table>`;
+}
+
 /** Branded, email-client-safe wrapper: tables, inline CSS, 600px max, dark-mode tolerant. */
 export function renderBrandedEmailHtml(params: BrandedEmailParams): string {
   const base = params.appUrl.replace(/\/+$/, "");
@@ -63,7 +76,7 @@ export function renderBrandedEmailHtml(params: BrandedEmailParams): string {
   const buttonHref = safeHttpUrl(params.absoluteLink) ?? (path && base ? base + path : null);
   const bodyHtml =
     params.bodyHtml ??
-    `<p style="margin:0 0 16px;">${escapeHtml(params.bodyText?.trim() ? params.bodyText : params.title).replace(/\n/g, "<br>")}</p>`;
+    renderBodyText(params.bodyText?.trim() ? params.bodyText : params.title);
   const logo = safeHttpUrl(base ? `${base}/jags-logo.png` : null);
   // The alt text is styled like the name, so the header still reads well when an inbox blocks pictures.
   const brandStyle = `font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:bold;color:${EMAIL_BURGUNDY};`;
@@ -78,7 +91,7 @@ export function renderBrandedEmailHtml(params: BrandedEmailParams): string {
       }${escapeHtml(orgName)}</td></tr>`
     : "";
   const button = buttonHref
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0;"><tr><td align="center" bgcolor="${EMAIL_BURGUNDY}" style="background-color:${EMAIL_BURGUNDY};border-radius:6px;"><a href="${escapeHtml(buttonHref)}" style="display:inline-block;padding:12px 24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;">${escapeHtml(params.buttonLabel ?? "Open in JAGS Assurance")}</a></td></tr></table>`
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0;"><tr><td align="center" bgcolor="${EMAIL_BURGUNDY}" style="background-color:${EMAIL_BURGUNDY};border-radius:6px;"><a href="${escapeHtml(buttonHref)}" style="display:inline-block;padding:12px 24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;">${escapeHtml(params.buttonLabel ?? "Open in JAGS Assurance")}</a></td></tr></table><p style="margin:12px 0 0;font-size:12px;line-height:1.5;color:#6b6b6b;">If the button does not work, copy this link into your browser:<br><a href="${escapeHtml(buttonHref)}" style="color:${EMAIL_BURGUNDY};word-break:break-all;">${escapeHtml(buttonHref)}</a></p>`
     : "";
   const links = base
     ? `<a href="${escapeHtml(base)}/inspect/support" style="color:${EMAIL_BURGUNDY};">Help and support</a> &middot; <a href="${escapeHtml(base)}/privacy" style="color:${EMAIL_BURGUNDY};">Privacy</a> &middot; <a href="${escapeHtml(base)}/terms" style="color:${EMAIL_BURGUNDY};">Terms</a><br>`
@@ -128,13 +141,23 @@ const TASKS: [RegExp, string, string][] = [
   [/without an owner$/i, "Assign someone", "you manage NCRs and nobody owns this one yet"],
   [/assigned to you/i, "", "this is assigned to you or your company"],
   [/ready to re-inspect$/i, "Run the inspection again", "you did or manage the inspection that failed"],
-  [/awaiting your verification$/i, "Check the fix", "you verify fixes on this project"],
+  [/awaiting (your )?verification$/i, "Check the fix", "you verify fixes on this project"],
   [/^(Reminder|Overdue|Expire|Expiring|Stuck Hold)|due soon$/i, "", "this is due or overdue, and you own it or follow it up"],
 ];
 
 export function emailTask(title: string, link: string | null | undefined): { button: string; reason: string } {
   const task = TASKS.find(([re]) => re.test(title.trim()));
   return { button: task?.[1] || emailButtonLabel(link), reason: task?.[2] ?? "you work on this project in JAGS Assurance" };
+}
+
+/** Titles that ask for a decision: their link opens the page at its decision box (components/domain/jump-to-decision.tsx). */
+const DECISION = /(review an ITP|needs approval|ready for your acceptance|accept or reject an NCR.*|decide on a correction request|awaiting (your )?verification)$|^(Handover certificate .* issued|Reminder: acknowledge)/i;
+
+export function emailLink(title: string, link: string | null | undefined): string | null {
+  const path = safeSitePath(link);
+  if (!path || !DECISION.test(title.trim())) return path;
+  const [page, hash] = path.split("#");
+  return `${page}${page.includes("?") ? "&" : "?"}do=decide${hash ? `#${hash}` : ""}`;
 }
 
 /** Builds the HTML body of a notification email; every user-influenced value is escaped. */
@@ -149,7 +172,7 @@ export function renderNotificationEmailHtml(params: {
   return renderBrandedEmailHtml({
     title: params.title,
     bodyText: params.body,
-    link: params.link,
+    link: emailLink(params.title, params.link),
     buttonLabel: task.button,
     reason: task.reason,
     appUrl: params.appUrl,

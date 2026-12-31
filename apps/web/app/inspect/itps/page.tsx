@@ -9,7 +9,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { FilterBar } from "@/components/ui/toolbar";
-import { EmptyState } from "@/components/ui/empty-state";
 import { ItpsTable, type ItpRow } from "./itps-table";
 import { ITP_STATUS_LABEL } from "./itp-status";
 import { ITP_TABLE_PAGE_SIZE } from "./constants";
@@ -22,6 +21,7 @@ import { SortForm } from "./sort-form";
 import { ExportLink } from "@/components/domain/export-link";
 import { computeActivityProgress, type ActivityProgress } from "@/lib/itps/progress";
 import { ACTIVITY_SIGNOFF_PROGRESS_TABLE } from "@/lib/signoff/db-types";
+import { itpIdsForDiscipline, itpSearchClause } from "@/lib/itps/register-search";
 import { getTranslator } from "@/lib/i18n/server";
 import { withActiveProject } from "@/lib/projects/active-project";
 import { getActiveProjectId } from "@/lib/projects/active-project-server";
@@ -84,27 +84,14 @@ export default async function ItpsPage({
   // this is a register-level view, so the useful question is "which ITPs involve this discipline",
   // not "which rows in this one ITP".
   //
-  // `disciplines` (for the filter dropdown) and `taggedItems` (for the id filter) don't depend on
+  // `disciplines` (for the filter dropdown) and the discipline's ITP ids (for the id filter) don't depend on
   // each other's results — only the later ITP queries depend on taggedItems — so they're fetched
   // together instead of waterfalled.
-  const [canCreateItp, disciplines, { data: taggedItems, error: taggedError }] = await Promise.all([
+  const [canCreateItp, disciplines, itpIdFilter] = await Promise.all([
     canCreateItpPromise,
     getActiveMasterDisciplines(),
-    disciplineId
-      ? supabase
-          .from("itp_items")
-          .select("section_id, itp_sections(itp_id)")
-          .eq("discipline_id", disciplineId)
-          .returns<{ section_id: string; itp_sections: { itp_id: string } | null }[]>()
-      : Promise.resolve({ data: null as { section_id: string; itp_sections: { itp_id: string } | null }[] | null, error: null }),
+    disciplineId ? itpIdsForDiscipline(supabase, disciplineId) : Promise.resolve<string[] | null>(null),
   ]);
-  // A failed read must surface (error boundary), never render as an empty register.
-  if (taggedError) throw loadError("discipline filter", { error: taggedError });
-
-  let itpIdFilter: string[] | null = null;
-  if (disciplineId) {
-    itpIdFilter = [...new Set((taggedItems ?? []).map((i) => i.itp_sections?.itp_id).filter((id): id is string => Boolean(id)))];
-  }
 
   // Round-table performance finding (same pattern as apps/web/app/inspect/ncrs/page.tsx): this
   // register used to fetch every matching ITP at once and filter/paginate it client-side. Split
@@ -134,19 +121,8 @@ export default async function ItpsPage({
     tableQuery = tableQuery.eq("phase", phase);
   }
   if (q) {
-    // Search ITP number, title and the project's name / number. The project match is resolved to
-    // project ids first (PostgREST cannot OR across an embedded table), then OR-ed in by project_id.
-    const sq = q.replace(/[,()%*\\]/g, " ").trim();
-    if (sq) {
-      const { data: projectMatches, error: projectSearchError } = await supabase
-        .from("projects")
-        .select("id")
-        .or(`name.ilike.%${sq}%,project_number.ilike.%${sq}%`)
-        .limit(200)
-        .returns<{ id: string }[]>();
-      if (projectSearchError) throw loadError("projects", { error: projectSearchError });
-      const projectIds = (projectMatches ?? []).map((p) => p.id);
-      const orClause = [`itp_number.ilike.%${sq}%`, `title.ilike.%${sq}%`, ...(projectIds.length ? [`project_id.in.(${projectIds.join(",")})`] : [])].join(",");
+    const orClause = await itpSearchClause(supabase, q);
+    if (orClause) {
       countQuery = countQuery.or(orClause);
       tableQuery = tableQuery.or(orClause);
     }
@@ -334,20 +310,6 @@ export default async function ItpsPage({
           </>
         }
       />
-
-      {(totalCount ?? 0) === 0 && !q && canCreateItp && (
-        <div className="rounded-lg border border-border bg-surface shadow-xs">
-          <EmptyState
-            compact
-            title={<T>No ITPs match these filters.</T>}
-            action={
-              <Link href="/inspect/itps/new" className={buttonVariants({ variant: "outline" })}>
-                <T>Create ITP</T>
-              </Link>
-            }
-          />
-        </div>
-      )}
 
       <SplitLayout
         storageKey="itps"

@@ -72,7 +72,7 @@ export async function createNotification(
 
   const send = params.inAppOnly
     ? () => skipEmail(id)
-    : () => sendNotificationEmailNow(supabase, { id, organizationId: params.organizationId, recipientUserId: params.recipientUserId, title: params.title, body: params.body, link });
+    : () => sendNotificationEmailNow(supabase, { id, organizationId: params.organizationId, projectId: params.projectId, recipientUserId: params.recipientUserId, title: params.title, body: params.body, link });
   try {
     after(send);
   } catch {
@@ -101,7 +101,7 @@ async function skipEmail(notificationId: string): Promise<void> {
 
 async function sendNotificationEmailNow(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  n: { id: string; organizationId?: string | null; recipientUserId: string; title: string; body?: string | null; link: string | null }
+  n: { id: string; organizationId?: string | null; projectId?: string | null; recipientUserId: string; title: string; body?: string | null; link: string | null }
 ): Promise<void> {
   try {
     const service = isServiceRoleConfigured() ? createSupabaseServiceRoleClient() : null;
@@ -123,7 +123,7 @@ async function sendNotificationEmailNow(
       return;
     }
 
-    await sendNotificationEmail({ toEmail: recipient.email, title: n.title, body: n.body, link: n.link, brand: await loadEmailOrgBrand(n.organizationId) });
+    await sendNotificationEmail({ toEmail: recipient.email, title: n.title, body: n.body, link: n.link, brand: await loadEmailOrgBrand(n.organizationId, n.projectId) });
 
     if (service) {
       // Mark the outbox row sent so the worker doesn't send it again (the table may not exist yet).

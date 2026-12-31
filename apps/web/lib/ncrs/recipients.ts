@@ -129,6 +129,16 @@ export async function partyUserIds(fallback: AnyClient, partyId: string | null |
   return [...out];
 }
 
+/** Everyone who acts for the client on a project: each active client company's main contact and its team members. */
+export async function projectClientUserIds(fallback: AnyClient, projectId: string): Promise<string[]> {
+  const db = directoryClient(fallback);
+  const { data: parties } = await db.from("project_parties").select("id, user_id").eq("project_id", projectId).eq("party_type", "client").eq("is_active", true);
+  const rows = (parties ?? []) as { id: string; user_id: string | null }[];
+  if (rows.length === 0) return [];
+  const { data: members } = await db.from("project_party_members").select("user_id").in("project_party_id", rows.map((p) => p.id)).not("user_id", "is", null);
+  return [...new Set([...rows, ...((members ?? []) as { user_id: string | null }[])].map((r) => r.user_id).filter((id): id is string => !!id))];
+}
+
 /** Display names for user ids (history / audit trail), readable by any project member. */
 export async function userNames(fallback: AnyClient, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];

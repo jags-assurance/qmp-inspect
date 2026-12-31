@@ -13,6 +13,7 @@ import { isTeamLeadForProject } from "@/lib/teams/helpers";
 import { hasPermission } from "@/lib/rbac/permissions";
 import { getSelfManagedOrgIdsForUser } from "@/lib/rbac/access";
 import { recordAuditEvent } from "@/lib/audit/log";
+import { restorePartyPeopleAccess, revokePartyPeopleAccess } from "./party-people-access";
 import { checkPartyTypeLimit } from "./party-limits";
 import { createNotification } from "@/lib/notifications/helpers";
 import { assertAiAllowed } from "@/lib/ai/gate";
@@ -729,49 +730,8 @@ export interface ProjectPartyActiveState {
   error: string | null;
 }
 
-/**
- * Deletes this user's project-scoped access_grants row for this project — but ONLY if no other
- * active project_parties row for the same user+project still needs it (rare, but a single login can
- * in principle be linked to two parties on the same project). Safe to call unconditionally:
- * access_grants_one_per_project_per_user means there's at most one row to remove either way.
- */
-async function revokeProjectAccessGrantIfUnused(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  projectId: string,
-  userId: string
-): Promise<void> {
-  const { count } = await supabase
-    .from("project_parties")
-    .select("id", { count: "exact", head: true })
-    .eq("project_id", projectId)
-    .eq("user_id", userId)
-    .eq("is_active", true);
-
-  if ((count ?? 0) > 0) return;
-
-  await supabase.from("access_grants").delete().eq("project_id", projectId).eq("user_id", userId).eq("scope_type", "project");
-}
-
-/** Duplicate-tolerant re-insert of this party's project-scoped access grant, mirroring
- *  provisionPartyLoginAction's own insert shape. */
-async function restoreProjectAccessGrant(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  projectId: string,
-  organizationId: string,
-  userId: string,
-  role: string
-): Promise<void> {
-  const { error } = await supabase.from("access_grants").insert({
-    user_id: userId,
-    scope_type: "project",
-    organization_id: organizationId,
-    project_id: projectId,
-    role,
-  });
-  if (error && error.code !== "23505") {
-    console.error(`[projects] restoreProjectAccessGrant failed for user ${userId} on project ${projectId}:`, error);
-  }
-}
+const DEACTIVATE_ACCESS_ERROR = "Deactivated, but access could not be removed for everyone. Reactivate, then deactivate again.";
+const REACTIVATE_ACCESS_ERROR = "Reactivated, but access could not be given back to everyone. Check your seats, then check each person under Members.";
 
 /**
  * Single-party activate/deactivate. Admin-only. project_parties.is_active is a real access boundary,
@@ -800,9 +760,9 @@ async function setProjectPartyActive(
 
   const { data: party } = await supabase
     .from("project_parties")
-    .select("user_id, party_type")
+    .select("user_id")
     .eq("id", projectPartyId)
-    .maybeSingle<{ user_id: string | null; party_type: string }>();
+    .maybeSingle<{ user_id: string | null }>();
 
   const { error } = await supabase
     .from("project_parties")
@@ -817,13 +777,12 @@ async function setProjectPartyActive(
     .eq("id", projectId)
     .maybeSingle<{ organization_id: string }>();
 
-  if (party?.user_id) {
-    if (active && project?.organization_id) {
-      await restoreProjectAccessGrant(supabase, projectId, project.organization_id, party.user_id, party.party_type);
-    } else if (!active) {
-      await revokeProjectAccessGrantIfUnused(supabase, projectId, party.user_id);
-    }
-  }
+  // The main contact and every added member: all of them open the project through their own grant.
+  const accessOk = active
+    ? project?.organization_id
+      ? await restorePartyPeopleAccess(supabase, projectId, project.organization_id, [projectPartyId])
+      : false
+    : await revokePartyPeopleAccess(supabase, projectId, [projectPartyId]);
 
   try {
     if (project?.organization_id) {
@@ -834,7 +793,7 @@ async function setProjectPartyActive(
         entityId: projectPartyId,
         action: active ? "reactivated" : "deactivated",
         actorId: session.userId,
-        summary: `Party ${active ? "reactivated" : "deactivated"}${party?.user_id ? " (platform access grant " + (active ? "restored" : "revoked") + ")" : ""}`,
+        summary: `Party ${active ? "reactivated" : "deactivated"}${party?.user_id ? " (platform access grant " + (accessOk ? (active ? "restored" : "revoked") : "NOT fully changed") + ")" : ""}`,
       });
     }
   } catch {
@@ -842,7 +801,7 @@ async function setProjectPartyActive(
   }
 
   revalidatePath(`/inspect/projects/${projectId}`);
-  return { error: null };
+  return { error: accessOk ? null : active ? REACTIVATE_ACCESS_ERROR : DEACTIVATE_ACCESS_ERROR };
 }
 
 export async function deactivateProjectPartyAction(
@@ -894,16 +853,13 @@ export async function deactivateAllProjectPartiesAction(
 
   const supabase = await createSupabaseServerClient();
 
-  // Every party being deactivated in this same bulk call — after the update below, none of them
-  // remain active, so their access_grants rows can be removed unconditionally (no "still needed by
-  // another active party" case to check, unlike the single-party path).
-  const { data: parties } = await supabase
+  const { data: parties, error: partiesError } = await supabase
     .from("project_parties")
-    .select("user_id")
+    .select("id")
     .eq("project_id", projectId)
     .eq("is_active", true)
-    .not("user_id", "is", null)
-    .returns<{ user_id: string | null }[]>();
+    .returns<{ id: string }[]>();
+  if (partiesError) return { error: "Could not load the parties. Try again." };
 
   const { error } = await supabase
     .from("project_parties")
@@ -913,22 +869,12 @@ export async function deactivateAllProjectPartiesAction(
 
   if (error) return { error: "Could not deactivate project parties. Check you have permission and try again." };
 
-  const userIds = [...new Set((parties ?? []).map((p) => p.user_id).filter((id): id is string => Boolean(id)))];
-  if (userIds.length > 0) {
-    // JAGS staff who happen to be linked to a party keep their own project grants (they work on the
-    // project in their own right, not through the party).
-    const { data: staffRows } = await supabase.from("users").select("id").in("id", userIds).eq("is_jags_staff", true).returns<{ id: string }[]>();
-    const staffIds = new Set((staffRows ?? []).map((r) => r.id));
-    const revokeIds = userIds.filter((id) => !staffIds.has(id));
-    if (revokeIds.length > 0) {
-      await supabase.from("access_grants").delete().eq("project_id", projectId).eq("scope_type", "project").in("user_id", revokeIds);
-    }
-  }
+  const accessOk = await revokePartyPeopleAccess(supabase, projectId, (parties ?? []).map((p) => p.id));
 
   await auditProjectSetting(supabase, projectId, session.userId, "all_parties_deactivated", true);
 
   revalidatePath(`/inspect/projects/${projectId}`);
-  return { error: null };
+  return { error: accessOk ? null : DEACTIVATE_ACCESS_ERROR };
 }
 
 export async function reactivateAllProjectPartiesAction(
@@ -945,16 +891,17 @@ export async function reactivateAllProjectPartiesAction(
 
   const supabase = await createSupabaseServerClient();
 
-  const [{ data: parties }, { data: project }] = await Promise.all([
+  const [{ data: parties, error: partiesError }, { data: project }] = await Promise.all([
     supabase
       .from("project_parties")
-      .select("user_id, party_type")
+      .select("id")
       .eq("project_id", projectId)
       .eq("is_active", false)
-      .not("user_id", "is", null)
-      .returns<{ user_id: string | null; party_type: string }[]>(),
+      .returns<{ id: string }[]>(),
     supabase.from("projects").select("organization_id").eq("id", projectId).maybeSingle<{ organization_id: string }>(),
   ]);
+
+  if (partiesError || !project) return { error: "Could not load the parties. Try again." };
 
   const { error } = await supabase
     .from("project_parties")
@@ -964,17 +911,12 @@ export async function reactivateAllProjectPartiesAction(
 
   if (error) return { error: "Could not reactivate project parties. Check you have permission and try again." };
 
-  if (project?.organization_id) {
-    for (const party of parties ?? []) {
-      if (!party.user_id) continue;
-      await restoreProjectAccessGrant(supabase, projectId, project.organization_id, party.user_id, party.party_type);
-    }
-  }
+  const accessOk = await restorePartyPeopleAccess(supabase, projectId, project.organization_id, (parties ?? []).map((p) => p.id));
 
   await auditProjectSetting(supabase, projectId, session.userId, "all_parties_deactivated", false);
 
   revalidatePath(`/inspect/projects/${projectId}`);
-  return { error: null };
+  return { error: accessOk ? null : REACTIVATE_ACCESS_ERROR };
 }
 
 export interface UpdateProjectStatusState {

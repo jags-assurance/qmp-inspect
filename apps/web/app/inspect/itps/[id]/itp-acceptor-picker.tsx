@@ -11,8 +11,8 @@ const initialState: AssignItpAcceptorState = { error: null };
 /**
  * Admin-only single-select: assigns the ONE specific client-side login who may Accept this ITP
  * (itps.assigned_acceptor_user_id) — see assignItpAcceptorAction's doc comment. Leaving it on
- * "— Any linked client party —" keeps today's behaviour (any client-type login on the project can
- * accept). Candidates are this project's own active client-party logins only.
+ * "Anyone in the client's team" means the main contact or any named member can accept. Candidates are
+ * those same people.
  */
 export function ItpAcceptorPicker({
   itpId,
@@ -30,7 +30,7 @@ export function ItpAcceptorPicker({
     <form onSubmit={keepValuesSubmit} className="rounded-lg border border-border bg-surface p-4">
       <h3 className="text-sm font-semibold text-ink"><Tx>Assigned acceptor (optional)</Tx></h3>
       <p className="mt-1 text-xs text-muted">
-        <Tx>Leave unset and any login linked to this project&apos;s client party can Accept. Assign one specific person and only they can.</Tx>
+        <Tx>Leave unset and anyone in the client&apos;s team on this project can accept. Assign one specific person and only they can.</Tx>
       </p>
       <input type="hidden" name="itp_id" value={itpId} />
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -39,7 +39,7 @@ export function ItpAcceptorPicker({
           defaultValue={currentAcceptorUserId ?? ""}
           className="w-full sm:min-w-56 rounded-md border border-border bg-off-white px-2.5 py-1.5 text-sm"
         >
-          <option value=""><Tx>— Any linked client party —</Tx></option>
+          <option value=""><Tx>— Anyone in the client&apos;s team —</Tx></option>
           {clientPartyUsers.map((u) => (
             <option key={u.userId} value={u.userId}>
               {u.name}

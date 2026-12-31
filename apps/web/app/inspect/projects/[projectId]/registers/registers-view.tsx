@@ -22,7 +22,6 @@ import type { MaterialRegisterDisplayRow } from "./material-table";
 import type { PersonnelCertificationDisplayRow } from "./personnel-certification-table";
 import type { ExtractState, AddState } from "./extract-register-panel";
 import { RegistersTabs } from "./registers-tabs";
-import { StatusLegend } from "@/components/ui/status-legend";
 import {
   extractCalibrationRowsAction,
   addExtractedCalibrationRowsAction,
@@ -36,7 +35,6 @@ import { LoadMore } from "@/components/domain/load-more";
 import { describeListWindow, hrefWithLimit, type ListLimitOptions } from "@/lib/pagination/list-limit";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
-import { Disclosure } from "@/components/ui/disclosure";
 import { loaded } from "@/lib/errors/load-error";
 
 // The three extract*Action/addExtracted*RowsAction pairs are typed against their own specific row
@@ -266,9 +264,6 @@ export async function RegistersView({
         </p>
       )}
 
-      <Disclosure variant="pill" summary={<><T>Status legend</T></>} className="mt-4">
-        <StatusLegend className="mt-2" />
-</Disclosure>
       <RegistersTabs
         projectId={projectId}
         canAdd={access.canAdd}

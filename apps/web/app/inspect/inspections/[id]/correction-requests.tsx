@@ -97,7 +97,7 @@ export function CorrectionRequestsPanel({ requests, canResolve }: { requests: Co
       <h2 className="text-sm font-medium text-ink"><Tx>Correction requests</Tx> ({open.length})</h2>
       <ul className="mt-2 divide-y divide-border">
         {requests.map((r) => (
-          <li key={r.id} className="py-2">
+          <li key={r.id} className="py-2" data-decide={(r.status === "open" && canResolve) || undefined}>
             <p className="text-ink">{r.reason}</p>
             <p className="text-xs text-muted">
               {r.requesterName}, {formatDateTime(r.createdAt)} - {r.status}

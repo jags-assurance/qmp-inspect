@@ -130,7 +130,9 @@ export async function bumpRevisionIfIssued(
   supabase: SupabaseServerClient,
   itpId: string,
   reason: string,
-  userId: string | null
+  userId: string | null,
+  /** False when the person gave no reason: only an edit that joins an already open revision may go without one. */
+  reasonGiven = true
 ): Promise<BumpResult> {
   const { data: itp } = await supabase
     .from("itps")
@@ -152,6 +154,7 @@ export async function bumpRevisionIfIssued(
   // A revision that is already open for approval absorbs further edits: one revision per approval
   // cycle, not one per click. (The content of the open revision is snapshotted when it is approved.)
   if (itp.revision_needs_approval) return { bumped: false, error: null };
+  if (!reasonGiven) return { bumped: false, error: "This ITP is already issued, so this change starts a new revision and needs a reason. Refresh the page, then try again." };
 
   // itp_revisions is UNIQUE (itp_id, revision), and revision 0's baseline row is already written at
   // initial approval (snapshotInitialIssue). Inserting "the current revision" again on the first

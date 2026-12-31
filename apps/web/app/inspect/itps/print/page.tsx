@@ -3,6 +3,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireSession } from "@/lib/auth/session";
 import { PrintButton } from "./print-button";
 import { PRINT_STATUS_LABEL, bannerLine, isPrintStatus } from "@/lib/itps/print-banner";
+import { itpIdsForDiscipline, itpSearchClause } from "@/lib/itps/register-search";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { ITP_PHASES, ITP_PHASE_LABEL, normalizeItpPhase } from "@/lib/itps/phase";
 import { T } from "@/components/domain/t";
 
@@ -27,14 +29,11 @@ export default async function ItpRegisterPrintPage({
 
   let itpIdFilter: string[] | null = null;
   if (disciplineId) {
-    const { data: taggedItems } = await supabase
-      .from("itp_items")
-      .select("section_id, itp_sections(itp_id)")
-      .eq("discipline_id", disciplineId)
-      .returns<{ section_id: string; itp_sections: { itp_id: string } | null }[]>();
-    itpIdFilter = [...new Set((taggedItems ?? []).map((i) => i.itp_sections?.itp_id).filter((id): id is string => Boolean(id)))];
+    itpIdFilter = await itpIdsForDiscipline(supabase, disciplineId);
   }
 
+  const searchClause = await itpSearchClause(supabase, q ?? "");
+  const buildQuery = () => {
   let query = supabase
     .from("itps")
     .select("itp_number, title, status, revision, phase, approved_at, updated_at, applicable_standard, projects(name, organizations(name))");
@@ -45,23 +44,24 @@ export default async function ItpRegisterPrintPage({
   if (projectId) query = query.eq("project_id", projectId);
   if (phase) query = query.eq("phase", phase);
   if (isPrintStatus(statusParam)) query = query.eq("status", statusParam);
-  if (q?.replace(/[,()%*]/g, " ").trim()) { const sq = q.replace(/[,()%*]/g, " ").trim(); query = query.or(`itp_number.ilike.%${sq}%,title.ilike.%${sq}%`); }
+  if (searchClause) query = query.or(searchClause);
+  return query;
+  };
 
-  const { data: itps } = await query
-    .order("created_at", { ascending: false })
-    .returns<
-      {
-        itp_number: string;
-        title: string;
-        status: string;
-        revision: number;
-        phase: string;
-        approved_at: string | null;
-        updated_at: string | null;
-        applicable_standard: string | null;
-        projects: { name: string; organizations: { name: string } | null } | null;
-      }[]
-    >();
+  type PrintRow = {
+    itp_number: string;
+    title: string;
+    status: string;
+    revision: number;
+    phase: string;
+    approved_at: string | null;
+    updated_at: string | null;
+    applicable_standard: string | null;
+    projects: { name: string; organizations: { name: string } | null } | null;
+  };
+  const itps = await fetchAll<PrintRow>((from, to) =>
+    buildQuery().order("created_at", { ascending: false }).order("id").range(from, to).returns<PrintRow[]>()
+  );
 
   return (
     <div>

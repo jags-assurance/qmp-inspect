@@ -1,3 +1,4 @@
+import { dataBookGates } from "@/lib/databook/gates";
 import { GuideMarker } from "@/components/domain/guide-marker";
 import { PageHint } from "@/components/domain/guide-mode";
 import { databookGuideStep } from "@/lib/guide/processes";
@@ -276,48 +277,8 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
   const statusText = (project.status ?? "unknown").replace(/_/g, " ");
 
   // Hard gates for a FINAL book. Each carries what is missing and where to fix it.
-  const CORE_GATE_LABELS = new Set([
-    "ITPs approved or accepted",
-    "Inspection records with issued IRN",
-    "Checklists completed",
-    "ITP activities inspected and passed",
-    "Hold and witness points signed off",
-  ]);
-  const categoryGates = [
-    { label: "ITPs approved or accepted", cat: readiness.itps, href: `${base}?tab=itps` },
-    { label: "Inspection records with issued IRN", cat: readiness.inspectionRecords, href: "/inspect/inspections" },
-    { label: "Checklists completed", cat: readiness.checklists, href: `${base}?tab=itps` },
-    { label: "Calibration certificates in date", cat: readiness.calibrationRegister, href: `${base}/registers?reg=calibration` },
-    { label: "Welder qualifications valid", cat: readiness.welderRegister, href: `${base}/registers?reg=welder` },
-    { label: "Personnel certifications valid", cat: readiness.personnelRegister, href: `${base}/registers?reg=personnel` },
-    { label: "Materials approved and released", cat: readiness.materialRegister, href: `${base}/registers?reg=material` },
-    { label: "Standalone assignments cleared", cat: readiness.standaloneAssignments, href: "/inspect/standalone" },
-    { label: "NCRs closed", cat: readiness.ncrs, href: "/inspect/ncrs" },
-    { label: "ITP activities inspected and passed", cat: readiness.activitiesExecuted, href: "/inspect/inspections" },
-    { label: "Hold and witness points signed off", cat: readiness.holdPoints, href: `${base}?tab=itps` },
-  ].map((g) => ({
-    label: g.label,
-    // A core category with nothing in it is "not started", not "complete".
-    ok: g.cat.percentage === 100 && !(CORE_GATE_LABELS.has(g.label) && g.cat.total === 0),
-    detail: g.cat.total === 0 ? "No items yet" : `${g.cat.ready} of ${g.cat.total} (${g.cat.percentage}%)`,
-    missing: g.cat.total === 0 ? "Nothing is recorded here yet" : `${g.cat.total - g.cat.ready} outstanding`,
-    href: g.href,
-  }));
   const gates = [
-    ...categoryGates.map((g) => ({
-      label: g.label,
-      ok: g.ok,
-      detail: g.detail,
-      fix: g.ok ? null : g.missing,
-      href: g.href,
-    })),
-    {
-      label: "Punch list has zero open items",
-      ok: readiness.openPunchItems === 0,
-      detail: readiness.openPunchItems === 0 ? "Clear" : `${readiness.openPunchItems} open or unverified`,
-      fix: readiness.openPunchItems === 0 ? null : "Close or verify each item",
-      href: `${base}/punch-list`,
-    },
+    ...dataBookGates(readiness, projectId),
     {
       label: "Project status is Completed",
       ok: projectCompleted,
@@ -358,26 +319,11 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
       {/* Compact header */}
       <header className="mt-2">
         <Heading className="doc-id text-2xl font-semibold text-ink">{embedded ? "Data book" : `${project.project_number} — Data Book`}</Heading>
-        <dl className="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted">
-          <div className="flex gap-1">
-            <dt className="sr-only"><T>Project</T></dt>
-            <dd className="text-ink">{project.name}</dd>
-          </div>
-          <div className="flex gap-1">
-            <dt><T>Client:</T></dt>
-            <dd className="text-ink">{project.organizations?.name ?? "—"}</dd>
-          </div>
-          <div className="flex gap-1">
-            <dt><T>Site:</T></dt>
-            <dd className="text-ink">{[project.site_location, project.country].filter(Boolean).join(", ") || "—"}</dd>
-          </div>
-          <div className="flex gap-1">
-            <dt><T>Period:</T></dt>
-            <dd className="text-ink">
-              {formatDate(project.start_date)} – {formatDate(project.end_date)}
-            </dd>
-          </div>
-        </dl>
+        {!embedded && (
+          <p className="mt-1 text-sm text-muted">
+            {project.name} · {project.organizations?.name ?? "—"}
+          </p>
+        )}
       </header>
 
       {latest?.status === "issued" && !projectCompleted && (
@@ -428,7 +374,8 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
             </div>
           </div>
           <div className="flex flex-col items-start gap-2">
-            {latest ? (
+            {/* A draft book has the same button in "Generate" below, next to the final book. */}
+            {latest && !(latest.status === "draft" && session.isJagsStaff) ? (
               <DataBookPdfButton
                 key={latest.id}
                 dataBookId={latest.id}
@@ -440,11 +387,11 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
                 isAdmin={isAdmin}
                 pdfOutOfDate={pdfOutOfDate}
               />
-            ) : (
+            ) : !latest && session.isJagsStaff ? (
               <a href="#generate" className={buttonVariants()}>
-                <T>Generate Data Book</T>
+                <T>Create a Data Book</T>
               </a>
-            )}
+            ) : null}
             {latestCert && (
               <Link href="/inspect/handover" data-guide="databook-handover" className="text-sm text-burgundy hover:underline">
                 <T>Handover certificate</T> {latestCert.certificate_number} →
@@ -465,7 +412,7 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
       </details>
 
       <div className="mt-4 lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-6">
-        <DataBookMiniNav />
+        <DataBookMiniNav hide={[...(session.isJagsStaff ? [] : ["#generate"]), ...(session.isJagsStaff && books.length === 0 ? ["#books"] : [])]} />
 
         <div className="space-y-6">
           {/* Ready to generate? */}
@@ -502,12 +449,10 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
           </Card>
 
           {/* Generate */}
+          {session.isJagsStaff && (
           <Card id="generate" title={tl("Generate")}>
-            {!session.isJagsStaff && (
-              <p className="text-sm text-muted"><T>Only JAGS staff can generate books. You can view and download them below.</T></p>
-            )}
             {session.isJagsStaff && books.length === 0 && (
-              <div>
+              <div id="books">
                 <p className="mb-3 text-sm text-muted"><T>No Data Book yet. Create one to start.</T></p>
                 <CreateDataBookForm projectId={projectId} />
               </div>
@@ -578,19 +523,16 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
               </p>
             )}
           </Card>
+          )}
 
           <DataBookIndex parts={parts} />
 
           {/* Books and revisions */}
+          {(books.length > 0 || !session.isJagsStaff) && (
           <Card id="books" title={tl("Books and revisions")}>
             {books.length === 0 ? (
               <p className="text-sm text-muted">
-                <T>No Data Book started for this project yet.</T>{" "}
-                {session.isJagsStaff ? (
-                  <a href="#generate" className="inline-block text-burgundy hover:underline [@media(pointer:coarse)]:py-3"><T>Create one →</T></a>
-                ) : (
-                  "Ask JAGS staff to start one."
-                )}
+                <T>No Data Book started for this project yet. Ask JAGS staff to start one.</T>
               </p>
             ) : (
               <div className="space-y-3">
@@ -694,6 +636,7 @@ export async function DataBookView({ projectId, embedded = false, sp = {} }: { p
               </div>
             )}
           </Card>
+          )}
 
           {/* Project summary */}
           <Card id="project-summary" title={tl("Project summary")}>

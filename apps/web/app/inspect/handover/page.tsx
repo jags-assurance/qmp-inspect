@@ -383,7 +383,7 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
                 ) : cert.superseded_at ? (
                   <p className="text-sm text-muted"><T>This certificate was superseded by a later revision.</T></p>
                 ) : isClient || onBehalfAllowed ? (
-                  <div className="flex w-full flex-wrap items-start gap-2">
+                  <div className="flex w-full flex-wrap items-start gap-2" data-decide={isClient || undefined}>
                     <AcknowledgeForm
                       certificateId={cert.id}
                       dataBookId={cert.data_book_id}

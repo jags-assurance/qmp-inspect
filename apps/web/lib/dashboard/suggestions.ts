@@ -44,6 +44,13 @@ export interface WaitingRows {
   booksToIssue: Row[];
 }
 
+/** Nobody reviews an inspection they carried out (the review form refuses it), so it is not their next job. */
+export const mayReview = (r: { inspector_id: string | null }, userId: string) => r.inspector_id !== userId;
+
+/** Nobody approves an ITP they prepared or submitted, except an Admin (same rule as the Approve button). */
+export const mayApprove = (r: { prepared_by: string | null; reviewed_by: string | null }, userId: string, isAdmin: boolean) =>
+  isAdmin || (r.prepared_by !== userId && r.reviewed_by !== userId);
+
 export function buildTodos(w: WaitingRows, isAdmin: boolean): Todo[] {
   const todos: (Todo | null)[] = [
     w.rejectedHandovers.length
@@ -181,7 +188,8 @@ export async function loadSuggestions(supabase: SupabaseClient, session: { userI
   const none = Promise.resolve([] as Row[]);
   const staff = session.isJagsStaff;
 
-  type Passed = Row & { review_status: string | null; irns: { voided_at: string | null }[] | { voided_at: string | null } | null };
+  type Submitted = Row & { prepared_by: string | null; reviewed_by: string | null };
+  type Passed = Row & { inspector_id: string | null; review_status: string | null; irns: { voided_at: string | null }[] | { voided_at: string | null } | null };
   type Cert = { id: string; data_books: { project_id: string } | null };
 
   const [habits, activity, passed, itps, ncrs, punch, certs, booksToIssue] = await Promise.all([
@@ -200,14 +208,16 @@ export async function loadSuggestions(supabase: SupabaseClient, session: { userI
           "inspections",
           supabase
             .from(INSPECTION_RECORDS_TABLE)
-            .select("id, project_id, review_status, irns(voided_at)")
+            .select("id, project_id, inspector_id, review_status, irns(voided_at)")
             .in("overall_result", ["pass", "partial"])
             .or("review_status.is.null,review_status.eq.approved")
             .order("created_at", { ascending: false })
             .limit(LIMIT)
         )
       : Promise.resolve([] as Passed[]),
-    staff ? rows<Row>("ITPs", supabase.from("itps").select("id, project_id").eq("status", "under_review").order("created_at").limit(LIMIT)) : none,
+    staff
+      ? rows<Submitted>("ITPs", supabase.from("itps").select("id, project_id, prepared_by, reviewed_by").eq("status", "under_review").order("created_at").limit(LIMIT))
+      : Promise.resolve([] as Submitted[]),
     staff && isAdmin
       ? rows<Row>("NCRs", supabase.from("ncrs").select("id, project_id").eq("status", "pending_verification").order("created_at").limit(LIMIT))
       : none,
@@ -229,9 +239,9 @@ export async function loadSuggestions(supabase: SupabaseClient, session: { userI
   const { todos, usual } = rankByHabit(
     buildTodos(
       {
-        toReview: unreleased.filter((r) => !r.review_status),
+        toReview: unreleased.filter((r) => !r.review_status && mayReview(r, session.userId)),
         toRelease: unreleased.filter((r) => r.review_status === "approved"),
-        itps,
+        itps: itps.filter((r) => mayApprove(r, session.userId, isAdmin)),
         ncrs,
         punch,
         rejectedHandovers: certs.flatMap((c) => (c.data_books ? [{ id: c.id, project_id: c.data_books.project_id }] : [])),

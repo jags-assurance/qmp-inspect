@@ -29,6 +29,7 @@ import {
   type AutomationRow,
   type LevelInfo,
 } from "./automation-logic";
+import { fetchAllInChunks } from "@/lib/kpis/queries";
 
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
@@ -232,12 +233,20 @@ async function runForItp(supabase: Client, itpId: string): Promise<AutomationRes
   return result;
 }
 
+/** One run stops here so the timed route (limit 300 s) always answers; the next run carries on elsewhere. */
+const SWEEP_BUDGET_MS = 240_000;
+
 /**
  * Periodic catch-up for every organisation that has either switch on: the time-based part (notice
  * periods running out) cannot be triggered by a click, so the cron route calls this. Safe to repeat.
+ * Every open ITP is listed (in pages), and each run starts at a different one: if a very large portfolio
+ * does not fit in one run, no ITP is always the one left out.
  */
-export async function runSignoffAutomationSweep(supabase: Client, opts: { maxItps?: number } = {}): Promise<AutomationResult & { itps: number }> {
-  const total = { notified: 0, proceeded: 0, itps: 0 };
+export async function runSignoffAutomationSweep(
+  supabase: Client,
+  opts: { budgetMs?: number; startAt?: number } = {}
+): Promise<AutomationResult & { itps: number; remaining: number }> {
+  const total = { notified: 0, proceeded: 0, itps: 0, remaining: 0 };
   const { data: orgs, error } = await supabase
     .from("organizations")
     .select("id")
@@ -249,19 +258,28 @@ export async function runSignoffAutomationSweep(supabase: Client, opts: { maxItp
   const orgIds = ((orgs ?? []) as { id: string }[]).map((o) => o.id);
   if (orgIds.length === 0) return total;
 
-  const { data: itps } = await supabase
-    .from("itps")
-    .select("id, projects!inner(organization_id)")
-    .in("status", ["approved", "client_accepted"])
-    .in("projects.organization_id", orgIds)
-    .limit(opts.maxItps ?? 1000)
-    .returns<{ id: string }[]>();
+  const itps = await fetchAllInChunks<{ id: string }, string>(orgIds, (ids, from, to) =>
+    supabase
+      .from("itps")
+      .select("id, projects!inner(organization_id)")
+      .in("status", ["approved", "client_accepted"])
+      .in("projects.organization_id", ids)
+      .order("id")
+      .range(from, to)
+      .returns<{ id: string }[]>()
+  );
+  if (itps.length === 0) return total;
 
-  for (const itp of itps ?? []) {
+  const deadline = Date.now() + (opts.budgetMs ?? SWEEP_BUDGET_MS);
+  const start = (opts.startAt ?? Math.floor(Math.random() * itps.length)) % itps.length;
+  for (const itp of [...itps.slice(start), ...itps.slice(0, start)]) {
+    if (Date.now() >= deadline) break;
     const r = await runSignoffAutomationForItp(itp.id, supabase);
     total.notified += r.notified;
     total.proceeded += r.proceeded;
     total.itps += 1;
   }
+  total.remaining = itps.length - total.itps;
+  if (total.remaining > 0) console.warn(`[signoff-automation] sweep ran out of time with ${total.remaining} ITPs left; the next run continues.`);
   return total;
 }

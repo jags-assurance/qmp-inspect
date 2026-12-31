@@ -455,7 +455,7 @@ async function ItpLineage({ supabase, itp }: { supabase: SupabaseClient; itp: It
         </p>
       </SectionCard>
 
-      <SectionCard title={tl("Revision history (R101)")}>
+      <SectionCard title={tl("Revision history")}>
         {revisions.length === 0 ? (
           <p className="text-sm text-muted"><T>No frozen revision snapshots yet — the ITP has not been issued.</T></p>
         ) : (
@@ -507,7 +507,7 @@ async function ItpLineage({ supabase, itp }: { supabase: SupabaseClient; itp: It
         )}
       </SectionCard>
 
-      <SectionCard title={tl("Audit trail (R102)")}>
+      <SectionCard title={tl("Audit trail")}>
         <AuditTrailTable events={auditEvents} />
       </SectionCard>
     </>
@@ -597,7 +597,7 @@ async function NcrLineage({ supabase, ncr }: { supabase: SupabaseClient; ncr: Nc
         )}
       </SectionCard>
 
-      <SectionCard title={tl("Audit trail (R102)")}>
+      <SectionCard title={tl("Audit trail")}>
         <AuditTrailTable events={auditEvents} />
       </SectionCard>
     </>
@@ -698,7 +698,7 @@ async function InspectionRecordLineage({ supabase, record }: { supabase: Supabas
         )}
       </SectionCard>
 
-      <SectionCard title={tl("Audit trail (R102)")}>
+      <SectionCard title={tl("Audit trail")}>
         <AuditTrailTable events={auditEvents} />
       </SectionCard>
     </>

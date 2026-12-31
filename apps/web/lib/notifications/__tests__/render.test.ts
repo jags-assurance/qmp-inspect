@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailTask, escapeHtml, renderBrandedEmailHtml, renderNotificationEmailHtml, safeSitePath } from "../render";
+import { emailTask, escapeHtml, renderBrandedEmailHtml, renderNotificationEmailHtml, safeSitePath, emailLink } from "../render";
 import { isTempPasswordExpired, tempPasswordExpiry, tempPasswordTtlMs, generateTempPassword } from "@/lib/projects/temp-password";
 import { closeOverrideReasonError, describeCloseBlockers } from "@/lib/projects/close-helpers";
 
@@ -95,5 +95,32 @@ describe("close helpers (new blockers)", () => {
     expect(closeOverrideReasonError(blockers, "x")).toMatch(/reason/);
     expect(closeOverrideReasonError(blockers, "client signed off")).toBeNull();
     expect(closeOverrideReasonError([], "")).toBeNull();
+  });
+});
+
+describe("the button of an approval email", () => {
+  it("opens the page at its decision box, and keeps the rest of the link", () => {
+    for (const title of ["Please review an ITP", "ITP A-1 revision 2 needs approval", "ITP ready for your acceptance", "Please accept or reject an NCR disposition", "Please decide on a correction request", "NCR awaiting verification", "Reminder: acknowledge handover HC-1"])
+      expect(emailLink(title, "/inspect/x"), title).toBe("/inspect/x?do=decide");
+    expect(emailLink("Handover certificate HC-1 issued", "/inspect/handover?q=HC-1#a")).toBe("/inspect/handover?q=HC-1&do=decide#a");
+  });
+  it("leaves other links alone, and never makes one leave the site", () => {
+    expect(emailLink("NCR closed", "/inspect/ncrs/1")).toBe("/inspect/ncrs/1");
+    expect(emailLink("Hold sign-off needed", "/inspect/itps/1?activity=2")).toBe("/inspect/itps/1?activity=2");
+    expect(emailLink("Please review an ITP", "//evil.example")).toBeNull();
+    expect(emailLink("Please review an ITP", null)).toBeNull();
+  });
+  it("is also given as a plain link", () => {
+    const html = renderNotificationEmailHtml({ title: "Please review an ITP", body: "ITP-1", link: "/inspect/itps/1", appUrl: "https://app.example" });
+    expect(html.match(/https:\/\/app\.example\/inspect\/itps\/1\?do=decide/g)).toHaveLength(3);
+  });
+});
+
+describe("details in the email text", () => {
+  it("become a table, escaped; other text stays as it is", () => {
+    const html = renderBrandedEmailHtml({ title: "T", appUrl: "", bodyText: "ITP-1 — Weld\nPlanned date: Tue 5 January 2027\nPlace: <b>Block" });
+    expect(html).toContain(">Planned date</td>");
+    expect(html).toContain("&lt;b&gt;Block</td>");
+    expect(renderBrandedEmailHtml({ title: "T", appUrl: "", bodyText: "One\nand two" })).toContain("One<br>and two");
   });
 });

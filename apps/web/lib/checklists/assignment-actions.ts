@@ -74,6 +74,7 @@ export async function assignActivityAction(_prev: AssignActivityState, formData:
   }
 
   if (templateId) revalidatePath(`/inspect/checklists/${templateId}`);
+  revalidatePath("/inspect/planner");
   revalidatePath("/inspect/start-work");
   return { error: null, saved: true };
 }

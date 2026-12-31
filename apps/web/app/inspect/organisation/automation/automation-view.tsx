@@ -13,6 +13,7 @@ import {
   missingDefaultRules,
   type AutomationRuleRow,
 } from "@/lib/automation/types";
+import Link from "next/link";
 import { SettingsBackLink } from "@/app/inspect/settings/settings-back-link";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
@@ -98,6 +99,10 @@ export async function AutomationRulesView({ searchParams, embedded }: {
 
       {selectedOrg && (
         <>
+          <p className="mt-6 rounded-lg border border-border bg-surface p-4 text-sm text-muted">
+            <T>To send sign-off notices by themselves, or to let a Witness point proceed when nobody answers, use</T>{" "}
+            <Link href={`/inspect/settings?section=numbering&org=${selectedOrg.id}`} className="font-medium text-burgundy underline underline-offset-2"><T>Sign-off automation</T></Link>.
+          </p>
           <StatGrid max={3} className="mt-6">
             <StatTile label="Rules enabled" value={`${enabledCount} / ${AUTOMATION_RULE_TYPES.length}`} />
           </StatGrid>

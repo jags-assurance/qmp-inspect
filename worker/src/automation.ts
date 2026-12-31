@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { supabase } from "./supabase";
+import { fetchAllIn, fetchAllPages } from "./jobs/dataBookHelpers";
 import { escalationTier, isDueSoon, siteDate } from "./escalation";
 import { isMissingSchemaError, isReminderSuppressed, reminderStep, FINAL_REMINDER_STEP, type ReminderStep } from "./reminderPolicy";
 import { firstNonEmptyLayer, reminderOutcome, type ReminderOutcome } from "./recipientPolicy";
@@ -216,28 +217,37 @@ interface HoldRow {
 }
 
 async function sweepHoldElapsed(rule: AutomationRuleRow): Promise<number> {
-  const { data: levels } = await supabase
+  const { data: levels, error: levelsError } = await supabase
     .from("intervention_level_types" as never)
     .select("code")
     .eq("organization_id", rule.organization_id)
     .eq("is_blocking", true)
     .returns<{ code: string }[]>();
+  // Thrown, not skipped: the caller logs it, so a sweep that could not read is never mistaken for "nothing due".
+  if (levelsError) throw new Error(`Could not read the Hold levels: ${levelsError.message}`);
   const blockingCodes = (levels ?? []).map((l) => l.code);
   if (blockingCodes.length === 0) return 0;
 
   const cutoff = new Date(Date.now() - rule.threshold_hours * 3600 * 1000).toISOString();
-  const { data: rows } = await supabase
-    .from("activity_signoff_progress" as never)
-    .select(
-      "id, itp_item_id, intervention, notified_at, project_party_id, project_parties(user_id), itp_items(activity, itp_sections(itps(id, itp_number, project_id, projects(organization_id, name))))"
-    )
-    .eq("status", "notified")
-    .in("intervention", blockingCodes)
-    .lte("notified_at", cutoff)
-    .returns<HoldRow[]>();
+  // Only this organisation's Holds, in pages: reading every organisation at once stops at 1000 rows and
+  // silently leaves the rest without a reminder.
+  const rows = await fetchAllPages<HoldRow>("Holds waiting for a reminder", (from, to) =>
+    supabase
+      .from("activity_signoff_progress" as never)
+      .select(
+        "id, itp_item_id, intervention, notified_at, project_party_id, project_parties(user_id), itp_items!inner(activity, itp_sections!inner(itps!inner(id, itp_number, project_id, projects!inner(organization_id, name))))"
+      )
+      .eq("status", "notified")
+      .in("intervention", blockingCodes)
+      .lte("notified_at", cutoff)
+      .eq("itp_items.itp_sections.itps.projects.organization_id", rule.organization_id)
+      .order("id")
+      .range(from, to)
+      .returns<HoldRow[]>()
+  );
 
   let sent = 0;
-  for (const row of rows ?? []) {
+  for (const row of rows) {
     const itp = row.itp_items?.itp_sections?.itps;
     const org = itp?.projects?.organization_id;
     if (!itp || org !== rule.organization_id) continue;
@@ -294,11 +304,12 @@ async function getCloseNcrHolderIds(projectId: string): Promise<string[]> {
 }
 
 async function sweepNcrOverdue(rule: AutomationRuleRow): Promise<number> {
-  const { data: projects } = await supabase
+  const { data: projects, error: projectsError } = await supabase
     .from("projects")
     .select("id")
     .eq("organization_id", rule.organization_id)
     .returns<{ id: string }[]>();
+  if (projectsError) throw new Error(`Could not read the projects: ${projectsError.message}`);
   const projectIds = (projects ?? []).map((p) => p.id);
   if (projectIds.length === 0) return 0;
 
@@ -306,18 +317,22 @@ async function sweepNcrOverdue(rule: AutomationRuleRow): Promise<number> {
   const soonDate = siteDate(new Date(Date.now() + 2 * 86_400_000));
   const cutoffDate = siteDate(new Date(Date.now() - rule.threshold_hours * 3600 * 1000));
   // Overdue beyond the rule's threshold, plus items due within the next two days (pre-due reminder).
-  const { data: ncrs } = await supabase
-    .from("ncrs")
-    .select("id, ncr_number, project_id, due_date, assigned_to, raised_by, status, responsible_party_id, project_parties(user_id)")
-    .in("project_id", projectIds)
-    .neq("status", "closed")
-    .not("due_date", "is", null)
-    .or(`due_date.lt.${cutoffDate},and(due_date.gte.${today},due_date.lte.${soonDate})`)
-    .returns<NcrRow[]>();
+  const ncrs = await fetchAllIn<NcrRow>("overdue NCRs", projectIds, (ids, from, to) =>
+    supabase
+      .from("ncrs")
+      .select("id, ncr_number, project_id, due_date, assigned_to, raised_by, status, responsible_party_id, project_parties(user_id)")
+      .in("project_id", ids)
+      .neq("status", "closed")
+      .not("due_date", "is", null)
+      .or(`due_date.lt.${cutoffDate},and(due_date.gte.${today},due_date.lte.${soonDate})`)
+      .order("id")
+      .range(from, to)
+      .returns<NcrRow[]>()
+  );
 
   let sent = 0;
   const admins = await getOrgAdminUserIds(rule.organization_id);
-  for (const ncr of ncrs ?? []) {
+  for (const ncr of ncrs) {
     if (!ncr.due_date) continue;
     const dueSoon = isDueSoon(ncr.due_date, today);
     const tier = escalationTier(ncr.due_date, today);
@@ -389,29 +404,33 @@ async function getPunchVerifierUserIds(projectId: string): Promise<string[]> {
 }
 
 async function sweepPunchOverdue(rule: AutomationRuleRow): Promise<number> {
-  const { data: projects } = await supabase
+  const { data: projects, error: projectsError } = await supabase
     .from("projects")
     .select("id")
     .eq("organization_id", rule.organization_id)
     .returns<{ id: string }[]>();
+  if (projectsError) throw new Error(`Could not read the projects: ${projectsError.message}`);
   const projectIds = (projects ?? []).map((p) => p.id);
   if (projectIds.length === 0) return 0;
 
   const today = siteDate();
   const soonDate = siteDate(new Date(Date.now() + 2 * 86_400_000));
   const cutoffDate = siteDate(new Date(Date.now() - rule.threshold_hours * 3600 * 1000));
-  const { data: rawItems } = await db
-    .from("punch_list_items")
-    .select("id, description, project_id, due_date, responsible_party_id, status, created_by, project_parties(user_id)")
-    .in("project_id", projectIds)
-    .neq("status", "closed")
-    .not("due_date", "is", null)
-    .or(`due_date.lt.${cutoffDate},and(due_date.gte.${today},due_date.lte.${soonDate})`);
-  const items = rawItems as PunchRow[] | null;
+  const items = await fetchAllIn<PunchRow>("overdue punch items", projectIds, (ids, from, to) =>
+    db
+      .from("punch_list_items")
+      .select("id, description, project_id, due_date, responsible_party_id, status, created_by, project_parties(user_id)")
+      .in("project_id", ids)
+      .neq("status", "closed")
+      .not("due_date", "is", null)
+      .or(`due_date.lt.${cutoffDate},and(due_date.gte.${today},due_date.lte.${soonDate})`)
+      .order("id")
+      .range(from, to)
+  );
 
   let sent = 0;
   const admins = await getOrgAdminUserIds(rule.organization_id);
-  for (const item of items ?? []) {
+  for (const item of items) {
     const dueSoon = isDueSoon(item.due_date, today);
     const tier = escalationTier(item.due_date, today);
     if (!dueSoon && tier === 0) continue;

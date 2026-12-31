@@ -8,6 +8,10 @@ import { ResponsiveTable, type ResponsiveColumn } from "@/components/ui/responsi
 import { ACTIVITY_SIGNOFF_PROGRESS_TABLE } from "@/lib/signoff/db-types";
 import { INTERVENTION_LEVEL_TYPES_TABLE } from "@/lib/intervention-levels/types";
 import { NCRS_TABLE, type NcrSeverity } from "@/lib/ncrs/types";
+import { resolveSiteTimeZone, siteToday } from "@/lib/ncrs/site-date";
+import { fetchProjectTimeZones } from "@/lib/projects/timezone";
+import { fetchAll } from "@/lib/supabase/fetch-all";
+import { loaded } from "@/lib/errors/load-error";
 import { PUNCH_LIST_ITEMS_TABLE } from "@/lib/punch-list/types";
 import { getLatestPortfolioSummaryPdf } from "@/lib/reports/actions";
 import { PortfolioSummaryPdfButton } from "./portfolio-summary-pdf-button";
@@ -40,17 +44,6 @@ interface ItpRow {
   id: string;
   project_id: string;
   status: "draft" | "under_review" | "approved" | "client_accepted";
-}
-
-interface ItpSectionRow {
-  id: string;
-  itp_id: string;
-}
-
-interface ItpItemRow {
-  id: string;
-  section_id: string;
-  evidence_type: 1 | 2 | 3;
 }
 
 interface InspectionRecordRow {
@@ -121,13 +114,11 @@ export async function PortfolioInsightsView({ embedded }: { embedded?: boolean }
 
   const latestPortfolioSummaryPdf = await getLatestPortfolioSummaryPdf();
 
-  const { data: projects } = await supabase
-    .from("projects")
-    .select("id, project_number, name")
-    .returns<{ id: string; project_number: string; name: string }[]>();
-  const projectIds = (projects ?? []).map((p) => p.id);
+  const projects = await fetchAll<{ id: string; project_number: string; name: string }>((from, to) =>
+    supabase.from("projects").select("id, project_number, name").order("id").range(from, to).returns<{ id: string; project_number: string; name: string }[]>()
+  );
 
-  if (projectIds.length === 0) {
+  if (projects.length === 0) {
     return (
       <div className={embedded ? undefined : "max-w-4xl"}>
       <SettingsBackLink embedded={embedded} />
@@ -143,76 +134,64 @@ export async function PortfolioInsightsView({ embedded }: { embedded?: boolean }
     );
   }
 
-  const [{ data: itps }, { data: ncrs }, { data: punchItems }] = await Promise.all([
-    supabase.from("itps").select("id, project_id, status").in("project_id", projectIds).returns<ItpRow[]>(),
-    supabase
-      .from(NCRS_TABLE)
-      .select("id, project_id, status, severity, created_at, closed_at")
-      .in("project_id", projectIds)
-      .returns<NcrRow[]>(),
-    supabase
-      .from(PUNCH_LIST_ITEMS_TABLE)
-      .select("id, project_id, status, due_date")
-      .in("project_id", projectIds)
-      .returns<PunchListItemRow[]>(),
-  ]);
-
-  const itpIds = (itps ?? []).map((i) => i.id);
-  const { data: sections } = itpIds.length
-    ? await supabase.from("itp_sections").select("id, itp_id").in("itp_id", itpIds).returns<ItpSectionRow[]>()
-    : { data: [] as ItpSectionRow[] };
-  const sectionIds = (sections ?? []).map((s) => s.id);
-  const sectionToItp = new Map((sections ?? []).map((s) => [s.id, s.itp_id]));
-  const itpStatusById = new Map((itps ?? []).map((i) => [i.id, i.status]));
-
-  const { data: items } = sectionIds.length
-    ? await supabase.from("itp_items").select("id, section_id, evidence_type").in("section_id", sectionIds).returns<ItpItemRow[]>()
-    : { data: [] as ItpItemRow[] };
-  const itemIds = (items ?? []).map((i) => i.id);
-
-  // Blocking-level codes (Hold-equivalent) across EVERY organisation — this page is a global,
-  // all-clients rollup (see header comment above), so unlike the single-project KPI computation
-  // (lib/kpis/compute.ts, which resolves one project's own organisation), there's no single org to
-  // scope to here. Using every org's distinct blocking codes is a reasonable approximation: every
-  // org still has the built-in "H" among them, and a custom blocking code from one org simply
-  // widens the filter slightly rather than narrowing it incorrectly for another.
-  const { data: blockingLevelTypes } = await supabase
-    .from(INTERVENTION_LEVEL_TYPES_TABLE)
-    .select("code")
-    .eq("is_blocking", true)
-    .returns<{ code: string }[]>();
+  // Every list is read in pages (one request stops at 1000 rows) and a failed read throws, so a total on this
+  // page is either right or not shown. The page is for global Admins, so the reads need no project list.
+  const { data: blockingLevelTypes } = await loaded(
+    supabase.from(INTERVENTION_LEVEL_TYPES_TABLE).select("code").eq("is_blocking", true).returns<{ code: string }[]>(),
+    "the Hold levels"
+  );
+  // Blocking-level codes (Hold-equivalent) across EVERY organisation: there is no single organisation to scope
+  // to on a page that covers all of them.
   const blockingCodes = [...new Set((blockingLevelTypes ?? []).map((l) => l.code))];
 
-  const [{ data: records }, { data: signoffs }] = await Promise.all([
-    itemIds.length
-      ? supabase
-          .from("inspection_records")
-          .select("id, project_id, itp_item_id, overall_result, created_at")
-          .in("project_id", projectIds)
-          .order("created_at", { ascending: true })
-          .returns<InspectionRecordRow[]>()
-      : Promise.resolve({ data: [] as InspectionRecordRow[] }),
-    itemIds.length && blockingCodes.length
-      ? supabase
-          .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
-          .select("itp_item_id, notified_at, signed_off_at")
-          .in("intervention", blockingCodes)
-          .in("itp_item_id", itemIds)
-          .returns<SignoffRow[]>()
-      : Promise.resolve({ data: [] as SignoffRow[] }),
+  const [itps, ncrs, punchItems, records, signoffs, { count: totalPlannedCount }, timeZones] = await Promise.all([
+    fetchAll<ItpRow>((from, to) => supabase.from("itps").select("id, project_id, status").order("id").range(from, to).returns<ItpRow[]>()),
+    fetchAll<NcrRow>((from, to) =>
+      supabase.from(NCRS_TABLE).select("id, project_id, status, severity, created_at, closed_at").order("id").range(from, to).returns<NcrRow[]>()
+    ),
+    fetchAll<PunchListItemRow>((from, to) =>
+      supabase.from(PUNCH_LIST_ITEMS_TABLE).select("id, project_id, status, due_date").neq("status", "closed").not("due_date", "is", null).order("id").range(from, to).returns<PunchListItemRow[]>()
+    ),
+    fetchAll<InspectionRecordRow>((from, to) =>
+      supabase
+        .from("inspection_records")
+        .select("id, project_id, itp_item_id, overall_result, created_at")
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to)
+        .returns<InspectionRecordRow[]>()
+    ),
+    blockingCodes.length
+      ? fetchAll<SignoffRow>((from, to) =>
+          supabase
+            .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
+            .select("itp_item_id, notified_at, signed_off_at")
+            .in("intervention", blockingCodes)
+            .not("notified_at", "is", null)
+            .not("signed_off_at", "is", null)
+            .order("id")
+            .range(from, to)
+            .returns<SignoffRow[]>()
+        )
+      : ([] as SignoffRow[]),
+    loaded(
+      supabase
+        .from("itp_items")
+        .select("id, itp_sections!inner(itps!inner(status))", { count: "exact", head: true })
+        .eq("evidence_type", 1)
+        .in("itp_sections.itps.status", ["approved", "client_accepted"]),
+      "the planned inspections"
+    ),
+    fetchProjectTimeZones(supabase, projects.map((p) => p.id)),
   ]);
 
   // --- Inspections completed vs planned (portfolio-wide) ---
-  const totalCompleted = (records ?? []).filter((r) => r.overall_result !== null).length;
-  const totalPlanned = (items ?? []).filter((item) => {
-    const parentItpId = sectionToItp.get(item.section_id);
-    const status = parentItpId ? itpStatusById.get(parentItpId) : null;
-    return item.evidence_type === 1 && (status === "approved" || status === "client_accepted");
-  }).length;
+  const totalCompleted = records.filter((r) => r.overall_result !== null).length;
+  const totalPlanned = totalPlannedCount ?? 0;
 
   // --- ITP completion %, per project then averaged (matches vw_powerbi_itp_completion's per-project rows) ---
   const itpCountsByProject = new Map<string, { total: number; clientAccepted: number }>();
-  for (const itp of itps ?? []) {
+  for (const itp of itps) {
     const entry = itpCountsByProject.get(itp.project_id) ?? { total: 0, clientAccepted: 0 };
     entry.total += 1;
     if (itp.status === "client_accepted") entry.clientAccepted += 1;
@@ -230,22 +209,22 @@ export async function PortfolioInsightsView({ embedded }: { embedded?: boolean }
 
   // --- First-time pass rate (earliest inspection_record per itp_item, portfolio-wide) ---
   const firstAttemptByItem = new Map<string, InspectionRecordRow>();
-  for (const record of records ?? []) {
-    if (!firstAttemptByItem.has(record.itp_item_id)) firstAttemptByItem.set(record.itp_item_id, record);
+  for (const record of records) {
+    if (record.itp_item_id && !firstAttemptByItem.has(record.itp_item_id)) firstAttemptByItem.set(record.itp_item_id, record);
   }
   const firstAttempts = [...firstAttemptByItem.values()].filter((r) => r.overall_result !== null);
   const firstTimePasses = firstAttempts.filter((r) => r.overall_result === "pass");
   const avgFirstTimePassRate = firstAttempts.length > 0 ? (firstTimePasses.length / firstAttempts.length) * 100 : null;
 
   // --- Hold-point turnaround (signed-off H-intervention rows, portfolio-wide) ---
-  const holdDurations = (signoffs ?? [])
+  const holdDurations = signoffs
     .filter((s) => s.notified_at && s.signed_off_at)
     .map((s) => hoursBetween(s.notified_at as string, s.signed_off_at as string));
   const avgHoldPointHours = average(holdDurations);
 
   // --- NCR volume, last 6 calendar months, broken down by severity ---
   const monthSeverityTotals = new Map<string, Record<NcrSeverity, number>>();
-  for (const ncr of ncrs ?? []) {
+  for (const ncr of ncrs) {
     const key = ncr.created_at.slice(0, 7); // "YYYY-MM"
     const entry = monthSeverityTotals.get(key) ?? { observation: 0, minor_ncr: 0, major_ncr: 0 };
     entry[ncr.severity] += 1;
@@ -270,14 +249,14 @@ export async function PortfolioInsightsView({ embedded }: { embedded?: boolean }
   const maxMonthCount = Math.max(1, ...ncrByMonth.map((m) => m.count));
 
   // --- NCR severity/status breakdown (portfolio-wide, open == not closed) ---
-  const openNcrs = (ncrs ?? []).filter((n) => n.status !== "closed");
+  const openNcrs = ncrs.filter((n) => n.status !== "closed");
   const openNcrsBySeverity = new Map<NcrSeverity, number>();
   for (const ncr of openNcrs) {
     openNcrsBySeverity.set(ncr.severity, (openNcrsBySeverity.get(ncr.severity) ?? 0) + 1);
   }
 
   // --- Avg NCR closure time (created_at -> closed_at, for NCRs that have actually closed) ---
-  const closureDurations = (ncrs ?? [])
+  const closureDurations = ncrs
     .filter((n) => n.status === "closed" && n.closed_at)
     .map((n) => hoursBetween(n.created_at, n.closed_at as string));
   const avgClosureHours = average(closureDurations);
@@ -289,9 +268,10 @@ export async function PortfolioInsightsView({ embedded }: { embedded?: boolean }
       : "—";
 
   // --- Overdue punch items (open/resolved, past due_date) ---
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const overduePunchItems = (punchItems ?? []).filter(
-    (p) => p.status !== "closed" && p.due_date !== null && p.due_date < todayIso
+  // Late on that project's own site day, the same as the Punch list page.
+  const now = new Date();
+  const overduePunchItems = punchItems.filter(
+    (p) => p.status !== "closed" && p.due_date !== null && p.due_date < siteToday(now, resolveSiteTimeZone(timeZones.get(p.project_id)))
   );
 
   // --- Per-project rollups feeding the Project Health table ---
@@ -309,7 +289,7 @@ export async function PortfolioInsightsView({ embedded }: { embedded?: boolean }
   }
 
   // --- Per-project ITP completion + health, sorted worst-first ---
-  const itpByProjectSorted = (projects ?? [])
+  const itpByProjectSorted = projects
     .map((project) => {
       const itpRow = itpCompletionByProject.find((r) => r.projectId === project.id);
       const pct = itpRow?.pct ?? null;
@@ -383,7 +363,7 @@ export async function PortfolioInsightsView({ embedded }: { embedded?: boolean }
       </div>
 
       <StatGrid max={4} className="mt-6">
-        <StatTile label="Active projects" value={projectIds.length} />
+        <StatTile label="Active projects" value={projects.length} />
         <StatTile
           label="Inspections completed"
           value={totalPlanned ? `${totalCompleted} / ${totalPlanned}` : totalCompleted}

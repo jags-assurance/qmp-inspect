@@ -23,6 +23,7 @@ import { SavedToast } from "./saved-toast";
 import { UnsavedGuard } from "./unsaved-guard";
 import { SpellcheckDefaults } from "./spellcheck-defaults";
 import { AccessDeniedNotice } from "./access-denied-notice";
+import { JumpToDecision } from "./jump-to-decision";
 import { RelatedPages } from "./related-pages";
 import { HeaderContext, HeaderContextSkeleton } from "./header-context";
 import type { ProjectSelectorOption } from "./global-project-selector";
@@ -168,6 +169,7 @@ export async function AppShell({
           </main>
           <NoticeStack />
           <SavedToast />
+          <JumpToDecision />
           <UnsavedGuard />
           <SpellcheckDefaults />
           <footer className="no-print border-t border-border bg-surface px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-8">

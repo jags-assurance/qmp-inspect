@@ -92,7 +92,7 @@ export default async function NotificationsPage({
                     <p className={"text-sm " + (n.is_read ? "text-ink" : "font-semibold text-ink")}>{n.title}</p>
                     {!n.is_read && <Badge tone="info" showIcon={false}><T>New</T></Badge>}
                   </div>
-                  {n.body && <p className="mt-0.5 text-sm text-muted [overflow-wrap:anywhere]">{n.body}</p>}
+                  {n.body && <p className="mt-0.5 whitespace-pre-line text-sm text-muted [overflow-wrap:anywhere]">{n.body}</p>}
                   <p className="mt-1 text-xs text-muted">{new Date(n.created_at).toLocaleString("en-GB")}</p>
                 </div>
               </div>

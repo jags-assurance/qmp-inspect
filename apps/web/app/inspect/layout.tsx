@@ -165,6 +165,7 @@ export default async function InspectLayout({ children }: { children: React.Reac
     { label: "Workflow", href: "/inspect/journey", group: "Plan" },
     { label: "Projects", href: "/inspect/projects", group: "Plan" },
     ...(isLicensed("itps") ? [{ label: "ITPs", href: "/inspect/itps", group: "Plan" }] : []),
+    ...(session.isJagsStaff && isLicensed("itps") ? [{ label: "Planner", href: "/inspect/planner", group: "Plan" }] : []),
     // Site work: for JAGS staff, Start work, Inspections and Standalone assignments are ONE sidebar entry
     // (the "Related pages" strip on each page moves between them in one tap); every address is unchanged.
     // Other roles keep the plain Inspections / Standalone rows.
