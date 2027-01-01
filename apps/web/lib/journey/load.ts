@@ -1,3 +1,4 @@
+import { loadMyParties } from "@/lib/projects/my-parties";
 import { isAdminStaff, type SessionContext } from "@/lib/auth/session";
 import { loadNextSteps } from "@/lib/dashboard/next-steps";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -24,7 +25,7 @@ export async function loadJourney(session: SessionContext, sp: { org?: string; p
 
   const admin = isAdminStaff(session);
   // The organisation list (admins) and the login's own parties (everyone else) don't depend on each other.
-  const [{ data: orgs, error: orgsError }, { data: ownParties }, activeId] = await Promise.all([
+  const [{ data: orgs, error: orgsError }, ownParties, activeId] = await Promise.all([
     admin
     ? supabase
         .from("organizations")
@@ -35,8 +36,8 @@ export async function loadJourney(session: SessionContext, sp: { org?: string; p
         .returns<{ id: string; name: string }[]>()
     : { data: [] as { id: string; name: string }[], error: null },
     admin
-      ? { data: [] as { id: string; party_type: string }[] }
-      : supabase.from("project_parties").select("id, party_type").eq("user_id", session.userId).returns<{ id: string; party_type: string }[]>(),
+      ? []
+      : loadMyParties(supabase, session.userId),
     getActiveProjectId(),
   ]);
   const orgList = orgs ?? [];
@@ -59,14 +60,14 @@ export async function loadJourney(session: SessionContext, sp: { org?: string; p
   const projectList = projs ?? [];
 
   // Which journey this login follows.
-  const partyIds = (ownParties ?? []).map((p) => p.id);
+  const partyIds = ownParties.map((p) => p.id);
   const role: JourneyRole = admin
     ? "admin"
     : session.isJagsStaff
       ? "engineer"
       : session.grants.some((g) => g.role === "client")
         ? "client"
-        : ownParties?.[0]?.party_type === "tpi_lab"
+        : ownParties[0]?.party_type === "tpi_lab"
           ? "tpi"
           : "contractor";
   const project = projectList.find((p) => p.id === sp.project) ?? projectList.find((p) => p.id === activeId) ?? projectList[0] ?? null;

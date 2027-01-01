@@ -1,3 +1,4 @@
+import { siteToday } from "@/lib/ncrs/site-date";
 import { isMissingSchemaError } from "@/lib/offline/missing-schema";
 import Link from "next/link";
 import { T } from "@/components/domain/t";
@@ -137,7 +138,9 @@ export default async function ProjectsPage({
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: overdueRows } = await (supabase.rpc as any)("overdue_hold_points");
-    for (const row of (overdueRows ?? []) as { project_label: string }[]) {
+    const todayStr = siteToday();
+    for (const row of (overdueRows ?? []) as { project_label: string; planned_date?: string | null }[]) {
+      if (row.planned_date && row.planned_date > todayStr) continue; // not due yet
       overdueByLabel.set(row.project_label, (overdueByLabel.get(row.project_label) ?? 0) + 1);
     }
   } catch {

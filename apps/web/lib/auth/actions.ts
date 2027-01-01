@@ -9,6 +9,7 @@ import { createSupabaseServiceRoleClient, isServiceRoleConfigured } from "@/lib/
 import { recordAuditEvent } from "@/lib/audit/log";
 import { getAppUrl } from "./app-url";
 import { checkPasswordPolicy } from "./password-policy";
+import { normaliseEmailCode } from "./email-code";
 import { isPasswordPwned, PWNED_PASSWORD_MESSAGE } from "./pwned-password";
 import { mfaChallengePath, mfaEnabled, needsMfaChallenge } from "./mfa";
 import { safeNextPath } from "./safe-redirect";
@@ -128,13 +129,48 @@ export async function requestPasswordResetAction(
   return { error: null, sent: true };
 }
 
+export interface VerifyResetCodeState {
+  error: string | null;
+}
+
+const BAD_RESET_CODE = "That code is wrong or has expired. Use the newest email, or ask for a new code.";
+
+/**
+ * The code from the password-reset email. A code is used instead of a link because company mail scanners open links
+ * before the person does, which uses up a one-time link. Same answer for a wrong code and an unknown email.
+ */
+export async function verifyResetCodeAction(_prev: VerifyResetCodeState, formData: FormData): Promise<VerifyResetCodeState> {
+  const email = String(formData.get("email") ?? "").trim();
+  const token = normaliseEmailCode(String(formData.get("code") ?? ""));
+  if (!email) return { error: "Enter your email address." };
+  if (!token) return { error: "Enter the code from the email, numbers only." };
+
+  // Counted with the sign-in limits, under its own key, so wrong codes never lock the password sign-in for this email.
+  const attemptName = `reset-code:${email}`;
+  if ((await checkThrottle("signin", attemptName)).blocked) {
+    return { error: "Too many attempts. Wait a few minutes, then ask for a new code." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.verifyOtp({ email, token, type: "recovery" });
+  if (error && (isAuthRetryableFetchError(error) || (error.status ?? 0) >= 500)) {
+    return { error: "This is temporarily unavailable. Please try again in a moment." };
+  }
+  if (error || !data?.session) {
+    await recordAttempt("signin", attemptName);
+    return { error: BAD_RESET_CODE };
+  }
+  await clearAttempts("signin", attemptName);
+  redirect("/reset-password");
+}
+
 export interface UpdatePasswordState {
   error: string | null;
 }
 
 /**
- * Called both from the recovery-link flow (session already active, exchanged by
- * app/auth/confirm/route.ts before the user ever reaches /reset-password) and from the forced
+ * Called both from the password-reset flow (session already active, from verifyResetCodeAction, or from
+ * app/auth/confirm/route.ts for an older emailed link) and from the forced
  * first-login flow (a party login provisioned with a temporary password — see
  * lib/projects/party-provisioning.ts — signs in normally, then proxy.ts redirects them here before
  * they can reach anywhere else). Either way, updateUser operates on the caller's own already-
@@ -151,7 +187,7 @@ export async function updatePasswordAction(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: "Your reset link has expired. Request a new one and try again." };
+  if (!user) return { error: "Your reset has expired. Ask for a new code from Forgot password." };
 
   const policy = checkPasswordPolicy(password, { email: user.email });
   if (!policy.ok) return { error: policy.error };
@@ -162,7 +198,7 @@ export async function updatePasswordAction(
   // A retry after a previous partial success (password changed, flag clear failed) re-submits the
   // same password, which Supabase refuses as "same password"; that is fine — carry on to clear the flag.
   if (error && (error as { code?: string }).code !== "same_password") {
-    return { error: "Could not update your password. Request a new reset link and try again." };
+    return { error: "Could not update your password. Ask for a new code from Forgot password and try again." };
   }
 
   // Clears the forced-first-login flag once a real new password has actually been accepted above.

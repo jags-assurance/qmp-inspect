@@ -434,7 +434,7 @@ export const GUIDE_JOBS: GuideJob[] = [
     open: "Reports & Documents",
     steps: steps("databook", ["acknowledge"]),
     done: "The book is issued and the client is told.",
-    journey: ["databook", "compile", "handover"],
+    journey: ["compile", "handover"],
   },
   {
     key: "handover",

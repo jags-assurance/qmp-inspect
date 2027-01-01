@@ -159,7 +159,7 @@ export function ActivityWorkspace({
           strictMode
         );
         const uninvolved = row.partyCells.filter((c) => !c.intervention);
-        const renderPartyRow = ({ party, intervention, signoff, canSignOff }: (typeof row.partyCells)[number]) => {
+        const renderPartyRow = ({ party, intervention, signoff, canSignOff, canNotify }: (typeof row.partyCells)[number]) => {
           const state = partyState({ intervention, status: signoff?.status ?? null });
           return (
 <li key={party.id} className="space-y-2 px-3 py-3">
@@ -189,6 +189,8 @@ export function ActivityWorkspace({
                 notifiedAt={signoff.notified_at}
                 noticeHours={row.noticeHoursOverride ?? noticeHours[intervention] ?? null}
                 canSignOff={canSignOff}
+                canNotify={canNotify}
+                plannedDate={row.plannedDate ?? null}
                 isJagsStaff={isJagsStaff}
                 rejectionReason={signoff.rejectionReason ?? null}
                 signoffComment={signoff.signoffComment ?? null}

@@ -78,8 +78,10 @@ export async function loadNextSteps(
   if (opts.staff && yours.length < limit) {
     const { data, error } = await supabase
       .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
-      .select(select)
+      .select(select.replace("itp_items(", "itp_items!inner(").replace("itp_sections(", "itp_sections!inner(").replace("itps(", "itps!inner(status, "))
       .eq("status", "pending")
+      // Nobody can be notified before the ITP is approved.
+      .in("itp_items.itp_sections.itps.status", ["approved", "client_accepted"])
       .limit(60)
       .returns<ProgressRow[]>();
     if (error) throw loadError("the sign-offs to notify", { error });

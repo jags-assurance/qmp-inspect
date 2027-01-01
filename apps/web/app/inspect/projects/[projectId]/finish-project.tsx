@@ -17,11 +17,20 @@ const initialState: FinishProjectState = { error: null, remaining: [], done: fal
 export function FinishProject({ projectId }: { projectId: string }) {
   const [check, setCheck] = useState<FinishCheck | null>(null);
   const [checking, setChecking] = useState(false);
-  const [state, formAction, pending] = useActionState(finishProjectAction, initialState);
+  /** "Finish project now" was pressed after the last check, so its message still counts. */
+  const [answered, setAnswered] = useState(false);
+  // The newest answer is the one shown, whichever button it came from.
+  const [state, formAction, pending] = useActionState(async (prev: FinishProjectState, form: FormData) => {
+    setAnswered(true);
+    const next = await finishProjectAction(prev, form);
+    setCheck({ error: null, remaining: next.remaining });
+    return next;
+  }, initialState);
   const bookHref = `/inspect/projects/${projectId}?tab=data-book`;
 
   async function runCheck() {
     setChecking(true);
+    setAnswered(false);
     setCheck(await getFinishCheckAction(projectId).catch(() => ({ error: "Could not check the project. Try again.", remaining: [] })));
     setChecking(false);
   }
@@ -44,8 +53,8 @@ export function FinishProject({ projectId }: { projectId: string }) {
     );
   }
 
-  const error = state.error ?? check.error;
-  const remaining = state.remaining.length > 0 ? state.remaining : check.remaining;
+  const error = (answered ? state.error : null) ?? check.error;
+  const { remaining } = check;
   return (
     <section aria-labelledby="finish-project-title" className="w-full rounded-lg border border-border bg-surface p-4 shadow-xs">
       <h2 id="finish-project-title" className="font-semibold text-ink"><Tx>Finish project</Tx></h2>

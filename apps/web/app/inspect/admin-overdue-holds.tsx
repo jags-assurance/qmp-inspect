@@ -5,6 +5,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { Watchlist } from "@/components/ui/watchlist";
 import { T } from "@/components/domain/t";
 import { getTranslator } from "@/lib/i18n/server";
+import { siteToday } from "@/lib/ncrs/site-date";
 import { loadError } from "@/lib/errors/load-error";
 
 export interface OverdueHoldPointItem {
@@ -34,6 +35,8 @@ export const getOverdueHoldPoints = cache(async (): Promise<OverdueHoldPointItem
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (supabase.rpc as any)("overdue_hold_points");
   if (error) throw loadError("overdue hold points", { error: error });
+  // Notices can go out weeks ahead. A sign-off is late only once the work is due, not when the notice time ends.
+  const today = siteToday();
   return (
     (data ?? []) as {
       id: string;
@@ -45,7 +48,7 @@ export const getOverdueHoldPoints = cache(async (): Promise<OverdueHoldPointItem
       reason?: string | null;
       planned_date?: string | null;
     }[]
-  ).map(
+  ).filter((row) => !row.planned_date || row.planned_date <= today).map(
     (row) => ({
       id: row.id,
       itpId: row.itp_id,
@@ -80,7 +83,7 @@ export async function OverdueHoldsCard() {
       anchorId="overdue-holds"
       title={tl("Overdue hold points")}
       total={items.length}
-      description="Blocking sign-offs notified past their notice period, or still open after the activity's planned date."
+      description="Holds and Witness points not signed in time, or still open after the planned day."
       items={items}
       emptyText="No overdue hold points."
       renderItem={(item) => (

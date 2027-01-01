@@ -23,8 +23,12 @@ export interface WorkChecklist {
   checklistNumber: string;
   activity: string;
   projectName: string;
-  status: "not_started" | "in_progress";
+  /** "failed": the last inspection failed and has to be done again. */
+  status: "not_started" | "in_progress" | "failed";
+  /** The planned day has passed. */
   overdue: boolean;
+  /** A Hold is still open, so the work cannot start yet. */
+  held?: boolean;
   /** Given to this person by name. */
   mine: boolean;
 }
@@ -49,6 +53,12 @@ export const MAX_TO_START = 3;
 
 const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
 
+/** What can be done now before what waits for a Hold; then given to this person, failed, and overdue. Otherwise the order given (earliest planned day first). */
+export function byUrgency(a: WorkChecklist, b: WorkChecklist): number {
+  const rank = (c: WorkChecklist) => (c.held ? 0 : 8) + (c.mine ? 4 : 0) + (c.status === "failed" ? 2 : 0) + (c.overdue ? 1 : 0);
+  return rank(b) - rank(a);
+}
+
 export function buildWorkList(w: WorkInput): WorkItem[] {
   const items: WorkItem[] = [];
 
@@ -72,11 +82,11 @@ export function buildWorkList(w: WorkInput): WorkItem[] {
   const checklists = w.checklists ?? [];
   const line = (c: WorkChecklist): WorkItem => ({
     id: `check-${c.templateId}`,
-    title: `${c.status === "in_progress" ? "Finish the inspection" : "Inspect"}: ${c.activity}`,
+    title: `${c.status === "in_progress" ? "Finish the inspection" : c.status === "failed" ? "Failed, inspect again" : "Inspect"}: ${c.activity}`,
     meta: join(c.checklistNumber, c.projectName),
-    badge: c.overdue ? "overdue" : undefined,
+    badge: c.held ? "waiting for a Hold" : c.overdue ? "overdue" : undefined,
     href: `/inspect/checklists/${c.templateId}`,
-    action: c.status === "in_progress" ? "Continue" : "Start",
+    action: c.status === "in_progress" ? "Continue" : c.held ? "Open" : c.status === "failed" ? "Inspect again" : "Start",
   });
   items.push(...checklists.filter((c) => c.status === "in_progress").map(line));
 
@@ -91,9 +101,7 @@ export function buildWorkList(w: WorkInput): WorkItem[] {
     });
   }
 
-  // Given to this person first, then overdue; otherwise the order they came in (most urgent first).
-  const rank = (c: WorkChecklist) => (c.mine ? 2 : 0) + (c.overdue ? 1 : 0);
-  const toStart = checklists.filter((c) => c.status === "not_started").sort((a, b) => rank(b) - rank(a));
+  const toStart = checklists.filter((c) => c.status !== "in_progress").sort(byUrgency);
   items.push(...toStart.slice(0, MAX_TO_START).map(line));
 
   for (const a of w.assignments ?? []) {

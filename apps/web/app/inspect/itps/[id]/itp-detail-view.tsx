@@ -1,3 +1,4 @@
+import { loadMyParties } from "@/lib/projects/my-parties";
 import { PROJECT_PARTY_MEMBERS_TABLE } from "@/lib/projects/party-access-types";
 import { notFound } from "next/navigation";
 import { normaliseRequiredRegisters } from "@/lib/itps/required-registers";
@@ -610,13 +611,15 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
     contractor: session.isJagsStaff || PROVIDER_TO_PARTY_TYPES.contractor.some((pt) => ownPartyTypes.has(pt)),
   };
 
+  // The companies this person acts for, as the linked login or as a member of the team: both sign and work for it.
+  const myPartyIds = new Set(session.isJagsStaff ? [] : (await loadMyParties(supabase, session.userId)).map((p) => p.id));
   // Same "which party may execute this activity" rule canExecuteItpItem (lib/checklists/
   // execution-parties.ts) enforces server-side for the evidence_type=2/3 actions — computed here
   // from data already fetched above (interventions/parties/executingPartyTypes) instead of one
   // query per item.
   const ownExecutingPartyIds = new Set(
     (parties ?? [])
-      .filter((p) => p.user_id === session.userId && p.is_active && executingPartyTypes.has(p.party_type))
+      .filter((p) => myPartyIds.has(p.id) && p.is_active && executingPartyTypes.has(p.party_type))
       .map((p) => p.id)
   );
   const itemsWithOwnExecutingIntervention = new Set(
@@ -770,11 +773,15 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
   const canAccept = itp.status === "approved" && isLinkedClientParty && (!itp.assigned_acceptor_user_id || isAssignedAcceptor);
 
   // Role-based restriction (R66-R81): a party's sign-off is theirs to give, not anyone's on the
-  // project — staff can always countersign, an external user only for the party their own login is
-  // linked to via project_parties.user_id, and only while that party is active (see
+  // project — staff can always countersign, an external user only for a company they act for,
+  // and only while that party is active (see
   // lib/signoff/actions.ts's canSignOffForParty, the server-side twin of this check).
-  const canSignOffFor = (partyUserId: string | null, partyIsActive: boolean) =>
-    session.isJagsStaff || (partyIsActive && !!partyUserId && partyUserId === session.userId);
+  const canSignOffFor = (party: { id: string; is_active: boolean }) => session.isJagsStaff || (party.is_active && myPartyIds.has(party.id));
+  // The company doing the work may ask the others on that activity to come (the same rule as notifyPartyAction).
+  const canNotifyOn = (itemId: string, partyId: string) =>
+    session.isJagsStaff ||
+    (!myPartyIds.has(partyId) &&
+      (parties ?? []).some((p) => p.is_active && myPartyIds.has(p.id) && executingPartyTypes.has(p.party_type) && interventionMap.has(`${itemId}:${p.id}`)));
 
   const hasActiveReviewChain = reviewSteps.length > 0 && reviewSteps.some((s) => s.status === "pending");
   // M4: with no active chain, a deactivated required approver means only an Admin can approve. Say so.
@@ -902,7 +909,7 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
             intervention: interventionMap.get(`${item.id}:${party.id}`) ?? null,
             status: signoffMap.get(`${item.id}:${party.id}`)?.status ?? null,
             isBlocking: blockingCodes.has(interventionMap.get(`${item.id}:${party.id}`) ?? ""),
-            canSignOff: canSignOffFor(party.user_id, party.is_active),
+            canSignOff: canSignOffFor(party),
           }))
         ),
         evidenceMissing: evidenceCount !== null && evidenceCount === 0,
@@ -1228,7 +1235,8 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
                 party,
                 intervention,
                 signoff: signoff ? { ...signoff, ...(signoffNotes.get(signoff.id) ?? {}) } : null,
-                canSignOff: canSignOffFor(party.user_id, party.is_active),
+                canSignOff: canSignOffFor(party),
+                canNotify: canNotifyOn(item.id, party.id),
               };
             }),
           }));
@@ -1373,7 +1381,8 @@ async function ItpDetailBodyOnce({ id, embedded = false, view = "list" }: ItpDet
                     party,
                     intervention,
                     signoff: signoff ? { ...signoff, ...(signoffNotes.get(signoff.id) ?? {}) } : null,
-                    canSignOff: canSignOffFor(party.user_id, party.is_active),
+                    canSignOff: canSignOffFor(party),
+                    canNotify: canNotifyOn(item.id, party.id),
                   };
                 }),
               }));

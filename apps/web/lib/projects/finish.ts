@@ -11,12 +11,13 @@ export interface FinishItem {
 export const FINISH_BOOK_TITLE = "Final Quality Data Book";
 
 /** Everything still open, once each: the Data Book checks, then what only blocks closing the project. */
-export function finishRemaining(gates: DataBookGate[], counts: ProjectCloseCounts, projectId: string): FinishItem[] {
+export function finishRemaining(gates: DataBookGate[], counts: ProjectCloseCounts, projectId: string, activitiesWithoutEvidence = 0): FinishItem[] {
   const base = `/inspect/projects/${projectId}`;
   const out: FinishItem[] = gates.filter((g) => !g.ok).map((g) => ({ label: g.label, detail: g.fix ?? g.detail, href: g.href }));
   const add = (n: number | undefined, label: string, href: string) => {
     if (n) out.push({ label, detail: `${n} outstanding`, href });
   };
+  add(activitiesWithoutEvidence, "Activities with no document or measurement attached", `${base}?tab=itps`);
   add(counts.draftInspections, "Inspections started but not finished", `/inspect/inspections?project=${projectId}&result=in_progress`);
   add(counts.pendingItpRevisions, "ITP changes waiting for approval", `${base}?tab=itps`);
   add(counts.unacknowledgedHandovers, "Handover waiting for the client's reply", `${base}?tab=data-book`);

@@ -32,6 +32,8 @@ By hand instead: in the Supabase Dashboard open Authentication > Email Templates
 | Magic link | `supabase/templates/magic_link.html` | Your JAGS Assurance sign-in link |
 | Change email address | `supabase/templates/email_change.html` | Confirm your new JAGS Assurance email |
 
-The templates use `{{ .ConfirmationURL }}`, `{{ .Email }}`, `{{ .NewEmail }}` and `{{ .SiteURL }}`. Make sure Authentication > URL Configuration > Site URL is the production app URL, because the logo (`{{ .SiteURL }}/jags-logo.png`) and footer links are built from it.
+The reset email carries a one-time code (`{{ .Token }}`), not a link, because company mail scanners open links and use them up. Deploy the app before changing this template: the new Forgot password page accepts both, the old one only the link. Work emails (notices, sign-off requests) keep links, which open the page after sign-in.
+
+The templates use `{{ .ConfirmationURL }}`, `{{ .Token }}`, `{{ .Email }}`, `{{ .NewEmail }}` and `{{ .SiteURL }}`. Make sure Authentication > URL Configuration > Site URL is the production app URL, because the logo (`{{ .SiteURL }}/jags-logo.png`) and footer links are built from it.
 
 Delivery from the default Supabase sender is heavily rate limited. For production configure custom SMTP (Authentication > Emails > SMTP Settings), for example with Resend.

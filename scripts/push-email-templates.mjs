@@ -32,7 +32,7 @@ function wantedFields() {
     const path = /^content_path\s*=\s*"(.*)"\s*$/m.exec(body)?.[1];
     if (!subject || !path) stop(`supabase/config.toml: template "${name}" needs a subject and a content_path.`);
     const html = readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
-    if (!html.includes("{{ .ConfirmationURL }}")) stop(`${path} has no {{ .ConfirmationURL }}, so its button would not work.`);
+    if (!html.includes("{{ .ConfirmationURL }}") && !html.includes("{{ .Token }}")) stop(`${path} has no {{ .ConfirmationURL }} or {{ .Token }}, so nobody could use it.`);
     fields[`mailer_subjects_${name}`] = subject;
     fields[`mailer_templates_${name}_content`] = html;
   }

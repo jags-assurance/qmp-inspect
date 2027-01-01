@@ -29,6 +29,13 @@ describe("buildWorkList", () => {
     expect(items[3]).toMatchObject({ title: "2 more inspections to start", href: "/inspect/start-work" });
   });
 
+  it("keeps a failed inspection in the list, and puts work waiting for a Hold last", () => {
+    const items = buildWorkList({ ...none, checklists: [check("held", { mine: true, overdue: true, held: true }), check("new"), check("failed", { status: "failed" })] });
+    expect(items.map((i) => i.id)).toEqual(["check-failed", "check-new", "check-held"]);
+    expect(items[0]).toMatchObject({ title: "Failed, inspect again: Weld check", action: "Inspect again" });
+    expect(items[2]).toMatchObject({ badge: "waiting for a Hold", action: "Open" });
+  });
+
   it("marks an NCR overdue only after its due date", () => {
     const ncr = (id: string, dueDate: string) => ({ id, ncrNumber: id, description: "d", dueDate, projectName: "P" });
     expect(buildWorkList({ ...none, ncrs: [ncr("a", "2026-12-30"), ncr("b", "2026-12-31")] }).map((i) => i.badge)).toEqual(["overdue", "due 2026-12-31"]);

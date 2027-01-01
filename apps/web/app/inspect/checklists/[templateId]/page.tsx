@@ -897,8 +897,8 @@ export default async function ChecklistFillPage({ params }: { params: Promise<{ 
                   ) : (
                     <BlockedReason
                       reason={<><T>These parties must be notified before you can complete:</T> {unnotifiedWitness.join(", ")}.</>}
-                      waitingOn="JAGS staff"
-                      nextStep="Ask JAGS staff to open the activity on the ITP and press Notify."
+                      waitingOn="You, or JAGS staff"
+                      nextStep="Open this activity on the ITP and press Notify next to each party. Then complete the inspection here."
                     />
                   ))}
                 <ConsistencyCheck templateId={template.id} inspectionRecordId={draft.id} />

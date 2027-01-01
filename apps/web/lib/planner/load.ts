@@ -8,11 +8,12 @@ import { fetchProjectTimeZones } from "@/lib/projects/timezone";
 import { ACTIVITY_SIGNOFF_PROGRESS_TABLE, DEFAULT_NOTICE_PERIOD_HOURS, NOTICE_PERIOD_CONFIGS_TABLE } from "@/lib/signoff/db-types";
 import { evaluateNotice } from "@/lib/signoff/notice-check";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { jobStatus, type PlannerJob } from "./logic";
 
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
-/** The most activities read at once, for each of the dated and the undated ones. */
+/** The most activities read at once over all projects, for each of the dated and the undated ones. One project is read completely. */
 export const PLANNER_LIMIT = 500;
 
 interface ItemRow {
@@ -56,7 +57,7 @@ async function inPieces<T>(ids: string[], read: (piece: string[]) => PromiseLike
 
 /** Activities of approved ITPs planned up to `until`, and those without a date. */
 export async function loadPlannerJobs(supabase: Client, p: { until: string; projectId: string }): Promise<{ jobs: Job[]; names: Map<string, string>; limited: boolean }> {
-  const read = (dated: boolean, withPerson: boolean) => {
+  const query = (dated: boolean, withPerson: boolean) => {
     let q = supabase
       .from("itp_items")
       .select(
@@ -66,8 +67,15 @@ export async function loadPlannerJobs(supabase: Client, p: { until: string; proj
       .in("itp_sections.itps.projects.status", ["draft", "active", "on_hold"]);
     if (p.projectId) q = q.eq("itp_sections.itps.projects.id", p.projectId);
     q = dated ? q.lte("planned_date", p.until).order("planned_date", { ascending: false }) : q.is("planned_date", null).order("created_at", { ascending: false });
-    return q.limit(PLANNER_LIMIT).returns<ItemRow[]>();
+    return q.order("id");
   };
+  const read = (dated: boolean, withPerson: boolean): PromiseLike<{ data: ItemRow[] | null; error: { code?: string; message: string } | null }> =>
+    p.projectId
+      ? fetchAll<ItemRow>((from, to) => query(dated, withPerson).range(from, to).returns<ItemRow[]>()).then(
+          (data) => ({ data, error: null }),
+          (err: Error) => ({ data: null, error: { message: err.message } })
+        )
+      : query(dated, withPerson).limit(PLANNER_LIMIT).returns<ItemRow[]>();
   const both = (withPerson: boolean) => Promise.all([loaded(read(true, withPerson), "the planned work"), loaded(read(false, withPerson), "the planned work")]);
   let [dated, undated] = await both(true);
   // The person column arrives with 20261114000101: without it the page still works, with nobody assigned.
@@ -144,6 +152,6 @@ export async function loadPlannerJobs(supabase: Client, p: { until: string; proj
   return {
     jobs,
     names: new Map(users.map((u) => [u.id, u.full_name?.trim() || "Unnamed person"])),
-    limited: (dated.data ?? []).length >= PLANNER_LIMIT || (undated.data ?? []).length >= PLANNER_LIMIT,
+    limited: !p.projectId && ((dated.data ?? []).length >= PLANNER_LIMIT || (undated.data ?? []).length >= PLANNER_LIMIT),
   };
 }

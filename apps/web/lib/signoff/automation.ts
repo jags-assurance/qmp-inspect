@@ -29,6 +29,8 @@ import {
   type AutomationRow,
   type LevelInfo,
 } from "./automation-logic";
+import { fetchProjectTimeZone } from "@/lib/projects/timezone";
+import { resolveSiteTimeZone, siteToday } from "@/lib/ncrs/site-date";
 import { fetchAllInChunks } from "@/lib/kpis/queries";
 
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -112,9 +114,9 @@ async function runForItp(supabase: Client, itpId: string): Promise<AutomationRes
 
   const { data: sections } = await supabase
     .from("itp_sections")
-    .select("itp_items(id, activity, notice_hours_override)")
+    .select("itp_items(id, activity, planned_date, notice_hours_override)")
     .eq("itp_id", itpId)
-    .returns<{ itp_items: { id: string; activity: string; notice_hours_override: number | null }[] }[]>();
+    .returns<{ itp_items: { id: string; activity: string; planned_date: string | null; notice_hours_override: number | null }[] }[]>();
   const items = (sections ?? []).flatMap((s) => s.itp_items ?? []);
   if (items.length === 0) return NOTHING;
   const itemById = new Map(items.map((i) => [i.id, i]));
@@ -168,6 +170,8 @@ async function runForItp(supabase: Client, itpId: string): Promise<AutomationRes
       levels,
       strictMode,
       now: new Date(),
+      today: siteToday(new Date(), resolveSiteTimeZone(await fetchProjectTimeZone(supabase, itp.projectId))),
+      plannedDateFor: (row) => itemById.get(row.itp_item_id)?.planned_date,
       noticeHoursFor: (row) =>
         resolveNoticeHours({
           itemOverride: itemById.get(row.itp_item_id)?.notice_hours_override,

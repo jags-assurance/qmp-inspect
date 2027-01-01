@@ -5,6 +5,16 @@ All notable changes to QMP Inspect. Newest first. The same entries are shown in 
 Nothing here has been run against the live database or in a browser; see `docs/fixes/REMAINING.md` section A for what the owner must do
 before and after deploying.
 
+## 2027-01-01 - Practical audit
+
+- Security updates: Next.js 16.4.6, Sentry, mammoth and indirect packages (31 known findings reduced to 8, none critical).
+- Home (Field Engineer): every open inspection is considered, overdue follows the planned date, failed inspections stay until they pass.
+- Company team members see, get notices for, and can sign what their company can. The company doing the work can press Notify.
+- Going on without a party is possible only from the planned day.
+- Finish project: lists missing documents and measurements, and refuses a book compiled while work was open.
+- Forgot password sends a one-time code instead of a link. Run the email templates command after deploying (docs/EMAIL_TEMPLATES.md).
+- Planner: one chosen project is always shown completely.
+
 ## October 2026 release (on `dev`, not yet tagged) - 2026-10-08
 
 Version number: [OWNER TO FILL: release version once tagged]

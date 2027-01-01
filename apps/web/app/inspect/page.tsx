@@ -14,17 +14,12 @@ import {
 import { ITP_MASTER_PROPOSALS_TABLE } from "@/lib/itp-master/types";
 import { AUDIT_LOG_TABLE } from "@/lib/audit/types";
 import { INTERVENTION_LEVEL_TYPES_TABLE, type InterventionLevelTypeRow } from "@/lib/intervention-levels/types";
-import { CHECKLIST_TEMPLATES_TABLE, INSPECTION_RECORDS_TABLE } from "@/lib/checklists/db-types";
-import { loadArchivedTemplateIds } from "@/lib/checklists/archived-templates";
-import { filterByArchive } from "@/lib/checklists/template-ui-logic";
-import { sortByDynamicPriority } from "@/lib/checklists/priority-routing";
 import { STANDALONE_ASSIGNMENTS } from "@/lib/standalone/types";
 import { PUNCH_LIST_ITEMS_TABLE } from "@/lib/punch-list/types";
 import type { AssignmentType, AssignmentStatus } from "@/lib/standalone/actions";
-import type { PendingActionItem } from "@/components/domain/pending-actions-table";
 import { ExternalPartyDashboard, type SignoffQueueRow } from "./external-party-dashboard";
 import { InspectorDashboard, type OverdueHoldRow } from "./inspector-dashboard";
-import { loadAssignedToMe } from "@/lib/checklists/assigned-queries";
+import { loadMyParties } from "@/lib/projects/my-parties";
 import { Suspense } from "react";
 import { ExpiringClearancesCard } from "@/components/domain/expiring-clearances-card";
 import { AdminDashboard } from "./admin-dashboard";
@@ -94,8 +89,6 @@ export default async function InspectDashboardPage() {
   // Only the queries this login's own dashboard renders (see lib/dashboard/query-plan.ts).
   const plan = planDashboardQueries({ isJagsStaff: session.isJagsStaff, isAdmin: isAdminStaff(session) });
   const isInspector = session.isJagsStaff && !isAdminStaff(session);
-  // An Inspector's "assigned to me" queue is independent of everything else: start it now, await at render.
-  const assignedToMePromise = isInspector ? loadAssignedToMe(supabase, session.userId) : null;
 
   // Perf: the Admin queries below depend only on the session, not on anything the first batch
   // returns, so they start now — in the same round trip as that batch — instead of waiting for it
@@ -174,10 +167,9 @@ export default async function InspectDashboardPage() {
     ])
     : null;
 
-  // Both were started early and are awaited later: if an earlier read fails first, their own failure must not
-  // surface as an unhandled rejection. The later awaits still see it.
+  // Started early and awaited later: if an earlier read fails first, its own failure must not
+  // surface as an unhandled rejection. The later await still sees it.
   adminBatchPromise?.catch(() => undefined);
-  assignedToMePromise?.catch(() => undefined);
 
   // These queries are mutually independent (none consumes another's result), so they're fired together
   // as a single Promise.all. Queries a role's dashboard never renders are skipped (plan above).
@@ -188,7 +180,7 @@ export default async function InspectDashboardPage() {
     { count: activeItps },
     { count: pendingInspections },
     { count: openNcrs },
-    { data: ownParties },
+    ownParties,
   ] = await Promise.all([
     plan.organizations ? loaded(supabase.from("organizations").select("id, name, engagement_mode").order("name"), "the organisation details") : none,
     loaded(supabase.from("projects").select("id", { count: "exact", head: true }).eq("status", "active"), "the project counts"),
@@ -202,19 +194,9 @@ export default async function InspectDashboardPage() {
     plan.openNcrCount
       ? loaded(supabase.from("ncrs").select("id", { count: "exact", head: true }).neq("status", "closed").neq("severity", "observation"), "the NCRs")
       : none,
-    // A user's own project_parties link (see lib/signoff/actions.ts's canSignOffForParty) is what
-    // "awaiting your sign-off" actually means for an external party; JAGS staff never render it.
-    plan.ownParties
-      ? loaded(supabase
-          .from("project_parties")
-          .select("id, name, party_type, project_id, projects(organization_id, name)")
-          .eq("user_id", session.userId)
-          .returns<
-            { id: string; name: string; party_type: string; project_id: string; projects: { organization_id: string; name: string } | null }[]
-          >(), "your project parties")
-      : (none as unknown as Promise<{
-          data: { id: string; name: string; party_type: string; project_id: string; projects: { organization_id: string; name: string } | null }[] | null;
-        }>),
+    // The companies this person acts for, as the linked login or as a team member: what "awaiting your sign-off"
+    // means for an external party. JAGS staff never render it.
+    plan.ownParties ? loadMyParties(supabase, session.userId) : null,
   ]);
 
   // Round-table finding: an external party's dashboard had no direct path to a project's PDF/Excel
@@ -328,14 +310,9 @@ export default async function InspectDashboardPage() {
   // but happen to land on the same activity — both acceptable given no richer state exists to query.
   const loadWorkAwaitingReview = async (): Promise<{ rows: PendingSignoffRow[]; total: number }> => {
     if (!isMainContractorRole) return { rows: [], total: 0 };
-    const { data: ownMcParties } = await loaded(supabase
-      .from("project_parties")
-      .select("id, project_id")
-      .eq("user_id", session.userId)
-      .eq("party_type", "main_contractor")
-      .returns<{ id: string; project_id: string }[]>(), "your project parties");
+    const ownMcParties = (ownParties ?? []).filter((p) => p.party_type === "main_contractor");
 
-    if (ownMcParties && ownMcParties.length > 0) {
+    if (ownMcParties.length > 0) {
       const { data: mcPending } = await loaded(supabase
         .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
         .select("id, itp_item_id, intervention, status, notified_at, itp_items(activity, itp_sections(itps(id, itp_number, title)))")
@@ -596,33 +573,7 @@ export default async function InspectDashboardPage() {
     });
   }
 
-  // "My pending actions" (matches the prototype's Inspector Dashboard reference) — a real worklist
-  // of checklists that either haven't been started yet or have a draft in progress, not just a
-  // count. Scoped to Inspector rather than Admin: an Admin's dashboard stays portfolio/strategic
-  // (see the proposals panel above), while an Inspector's is the operational one this mirrors.
-  // A checklist generated more than OVERDUE_DAYS ago with no response yet counts as overdue —
-  // there's no separate "due date" concept in the schema, so age-since-generation is the closest
-  // real signal (not a fabricated field).
-  const OVERDUE_DAYS = 2;
   const today = new Date();
-  const isSameDay = (iso: string) => {
-    const d = new Date(iso);
-    return (
-      d.getFullYear() === today.getFullYear() &&
-      d.getMonth() === today.getMonth() &&
-      d.getDate() === today.getDate()
-    );
-  };
-  interface PendingActionRow extends PendingActionItem {
-    itpId: string;
-    itpNumber: string;
-    createdAt: string;
-    ageDays: number;
-    startedByMe: boolean;
-  }
-  /** Every open checklist; the table on the page shows the first 8 (`pendingActions`). */
-  let allPending: PendingActionRow[] = [];
-  let pendingActions: PendingActionRow[] = [];
   let overdueHoldPoints = 0;
   let oldestHoldPointDays = 0;
   let overdueHoldItems: OverdueHoldRow[] = [];
@@ -644,23 +595,6 @@ export default async function InspectDashboardPage() {
   }
   let pendingStandaloneAssignments: PendingStandaloneAssignmentRow[] = [];
   if (isInspector) {
-    interface TemplateRow {
-      id: string;
-      itp_item_id: string;
-      checklist_number: string;
-      created_at: string;
-      itp_items: {
-        activity: string;
-        discipline_id: string | null;
-        master_disciplines: { code: string } | null;
-        itp_sections: {
-          itps: { id: string; itp_number: string; projects: { name: string; organization_id: string } | null } | null;
-        } | null;
-      } | null;
-    }
-    // Perf: these top-level fetches don't depend on each other at all (standaloneAssignments
-    // never touches checklist templates), so run them together instead of one
-    // at a time — was previously the first 3 of 8 fully sequential round-trips on this page.
     interface StandaloneAssignmentRow {
       id: string;
       assignment_number: string;
@@ -670,171 +604,24 @@ export default async function InspectDashboardPage() {
       updated_at: string;
       projects: { name: string } | null;
     }
-    const [{ data: allTemplates }, { data: standaloneAssignments }, archivedTemplateIds] = await Promise.all([
-      loaded(supabase
-        .from(CHECKLIST_TEMPLATES_TABLE)
-        .select(
-          "id, itp_item_id, checklist_number, created_at, itp_items(activity, discipline_id, master_disciplines(code), itp_sections(itps(id, itp_number, projects(name, organization_id))))"
-        )
-        .order("created_at", { ascending: false })
-        .limit(20)
-        .returns<TemplateRow[]>(), "the checklists"),
+    const loadStandaloneAssignments = () =>
       loaded(supabase
         .from(STANDALONE_ASSIGNMENTS)
         .select("id, assignment_number, assignment_type, equipment_description, status, updated_at, projects(name)")
         .neq("status", "completed")
         .order("updated_at", { ascending: false })
         .limit(8)
-        .returns<StandaloneAssignmentRow[]>(), "the standalone inspections"),
-      loadArchivedTemplateIds(supabase),
-    ]);
-    // Archived checklists are not offered for new work.
-    const templates = filterByArchive(allTemplates ?? [], archivedTemplateIds, "active");
-
-    // Perf: these two chains share no data dependency (pending actions starts from `templates`, overdue
-    // holds is a single database function call) — run them concurrently as two async closures
-    // instead of one long sequential chain. Was previously 4 more sequential round-trips after the
-    // first 3; now the whole page's critical path is 3 round-trips deep instead of 8.
-    const computePendingActions = async (): Promise<PendingActionRow[]> => {
-      const templateIds = (templates ?? []).map((t) => t.id);
-      const { data: records } = await loaded(supabase
-        .from(INSPECTION_RECORDS_TABLE)
-        .select("checklist_template_id, overall_result, inspector_id")
-        .in("checklist_template_id", templateIds.length > 0 ? templateIds : ["00000000-0000-0000-0000-000000000000"])
-        .returns<{ checklist_template_id: string | null; overall_result: string | null; inspector_id: string | null }[]>(), "the inspection records");
-
-      const hasCompleted = new Set((records ?? []).filter((r) => r.overall_result !== null).map((r) => r.checklist_template_id));
-      const drafts = (records ?? []).filter((r) => r.overall_result === null);
-      const hasDraft = new Set(drafts.map((r) => r.checklist_template_id));
-      const hasOwnDraft = new Set(drafts.filter((r) => r.inspector_id === session.userId).map((r) => r.checklist_template_id));
-
-      const pendingTemplates = (templates ?? []).filter((t) => !hasCompleted.has(t.id));
-
-      // Priority isn't a stored field anywhere in the schema — inventing an arbitrary High/Medium/Low
-      // would be fabricated data. Instead it's derived, transparently, from the real intervention
-      // levels already configured on the activity, resolved through each activity's OWN organisation's
-      // configured intervention_level_types (no longer a hardcoded "H"/"W" check): a blocking level
-      // anywhere on it makes the activity High priority (work is blocked on it), a non-blocking level
-      // that still carries a notice period (the old Witness's defining trait) makes it Medium, anything
-      // else (e.g. Review/Surveillance, or a custom level with neither) is Low.
-      const itemIds = [...new Set(pendingTemplates.map((t) => t.itp_item_id).filter(Boolean))];
-      const itemOrgById = new Map<string, string>();
-      for (const t of pendingTemplates) {
-        const orgId = t.itp_items?.itp_sections?.itps?.projects?.organization_id;
-        if (orgId) itemOrgById.set(t.itp_item_id, orgId);
-      }
-      const orgIdsForPriority = [...new Set(itemOrgById.values())];
-
-      const [{ data: interventions }, { data: levelTypesForPriority }] = await Promise.all([
-        itemIds.length
-          ? loaded(supabase
-              .from("activity_party_intervention")
-              .select("itp_item_id, intervention")
-              .in("itp_item_id", itemIds)
-              .returns<{ itp_item_id: string; intervention: string }[]>(), "the activity priorities")
-          : Promise.resolve({ data: [] as { itp_item_id: string; intervention: string }[] }),
-        orgIdsForPriority.length
-          ? supabase
-              .from(INTERVENTION_LEVEL_TYPES_TABLE)
-              .select("organization_id, code, is_blocking, default_notice_hours")
-              .in("organization_id", orgIdsForPriority)
-              .returns<Pick<InterventionLevelTypeRow, "organization_id" | "code" | "is_blocking" | "default_notice_hours">[]>()
-          : Promise.resolve({ data: [] as Pick<InterventionLevelTypeRow, "organization_id" | "code" | "is_blocking" | "default_notice_hours">[] }),
-      ]);
-      const levelTypeByOrgCode = new Map(
-        (levelTypesForPriority ?? []).map((l) => [`${l.organization_id}:${l.code}`, l])
-      );
-
-      const priorityByItem = new Map<string, "high" | "medium" | "low">();
-      for (const row of interventions ?? []) {
-        const orgId = itemOrgById.get(row.itp_item_id);
-        const levelType = orgId ? levelTypeByOrgCode.get(`${orgId}:${row.intervention}`) : undefined;
-        const current = priorityByItem.get(row.itp_item_id);
-        if (levelType?.is_blocking) priorityByItem.set(row.itp_item_id, "high");
-        else if (levelType?.default_notice_hours != null && current !== "high") priorityByItem.set(row.itp_item_id, "medium");
-        else if (!current) priorityByItem.set(row.itp_item_id, "low");
-      }
-
-      // Dynamic priority routing: sort by real urgency (a Hold-gated activity outranks a Witness one,
-      // which outranks a plain Review/Surveillance one — see priorityByItem above) before truncating to
-      // 8, so what actually surfaces here is the most urgent work, not just whatever was created most
-      // recently. Ties within a priority tier go to whichever's been pending longest.
-      return sortByDynamicPriority(
-        pendingTemplates.map((t) => {
-          const itp = t.itp_items?.itp_sections?.itps;
-          const ageDays = Math.floor((today.getTime() - new Date(t.created_at).getTime()) / 86_400_000);
-          return {
-            templateId: t.id,
-            checklistNumber: t.checklist_number,
-            activity: t.itp_items?.activity ?? "Untitled activity",
-            discipline: t.itp_items?.master_disciplines?.code ?? null,
-            priority: priorityByItem.get(t.itp_item_id) ?? "low",
-            itpId: itp?.id ?? "",
-            itpNumber: itp?.itp_number ?? "",
-            projectName: itp?.projects?.name ?? "",
-            status: (hasDraft.has(t.id) ? "in_progress" : "not_started") as "in_progress" | "not_started",
-            startedByMe: hasOwnDraft.has(t.id),
-            createdAt: t.created_at,
-            ageDays,
-          };
-        })
-      );
-    };
+        .returns<StandaloneAssignmentRow[]>(), "the standalone inspections");
 
     // "Overdue hold points": a blocking-level row notified but not signed off past its notice period.
     // One database function call (overdue_hold_points(), 20261002140000_overdue_hold_points_function
     // .sql) — the same list the Admin dashboard shows, which replaced a nested embed plus two
     // dependent lookups filtered here in JavaScript (~1.2s under row-level security, now ~12ms).
-    const computeOverdueHoldPoints = async (): Promise<{
-      overdueHoldPoints: number;
-      oldestHoldPointDays: number;
-      items: OverdueHoldRow[];
-    }> => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase.rpc as any)("overdue_hold_points");
-      // A failed call must not read as "no overdue hold points" (a safety-relevant zero).
-      if (error) throw loadError("overdue hold points", { error: error });
-      const rows = (data ?? []) as {
-        id: string;
-        itp_id: string | null;
-        activity: string | null;
-        itp_number: string | null;
-        project_label: string | null;
-        days_open: number;
-        reason?: string | null;
-        planned_date?: string | null;
-      }[];
-      return {
-        overdueHoldPoints: rows.length,
-        oldestHoldPointDays: rows.length > 0 ? Math.max(...rows.map((r) => r.days_open)) : 0,
-        items: rows
-          .slice()
-          .sort((a, b) => b.days_open - a.days_open)
-          .slice(0, 8)
-          .map((r) => ({
-            id: r.id,
-            itpId: r.itp_id,
-            activity: r.activity ?? "-",
-            itpNumber: r.itp_number ?? "-",
-            projectLabel: r.project_label ?? "",
-            daysOpen: r.days_open,
-            reason: r.reason ?? "Notice period passed",
-            plannedDate: r.planned_date ?? null,
-          })),
-      };
-    };
+    const [{ data: standaloneAssignments }, holds] = await Promise.all([loadStandaloneAssignments(), getOverdueHoldPoints()]);
+    overdueHoldPoints = holds.length;
+    oldestHoldPointDays = Math.max(0, ...holds.map((h) => h.daysOpen));
+    overdueHoldItems = [...holds].sort((a, b) => b.daysOpen - a.daysOpen).slice(0, 8);
 
-    const [computedPendingActions, overdueResult] = await Promise.all([
-      computePendingActions(),
-      computeOverdueHoldPoints(),
-    ]);
-    allPending = computedPendingActions;
-    pendingActions = computedPendingActions.slice(0, 8);
-    overdueHoldPoints = overdueResult.overdueHoldPoints;
-    oldestHoldPointDays = overdueResult.oldestHoldPointDays;
-    overdueHoldItems = overdueResult.items;
-
-    // standaloneAssignments was already fetched in the top-level Promise.all above.
     pendingStandaloneAssignments = (standaloneAssignments ?? []).map((a) => ({
       id: a.id,
       assignmentNumber: a.assignment_number,
@@ -845,9 +632,6 @@ export default async function InspectDashboardPage() {
       projectName: a.projects?.name ?? "",
     }));
   }
-
-  const pendingToday = pendingActions.filter((a) => isSameDay(a.createdAt));
-  const pendingOverdue = pendingActions.filter((a) => a.ageDays >= OVERDUE_DAYS);
 
   // ncrsAssignedToMe / managesOwnOrg / orgHealth are loaded concurrently with the other external-
   // party queries near the top of this function (see the Promise.all there) — nothing left to
@@ -951,14 +735,12 @@ export default async function InspectDashboardPage() {
   }
 
   if (isInspector) {
-    const mineIds = new Set((await assignedToMePromise!).map((a) => a.templateId));
     return (
       <InspectorDashboard
         workList={
           <Suspense fallback={<WorkListSkeleton />}>
             <WorkListCard
               holds={{ count: overdueHoldPoints, oldestDays: oldestHoldPointDays }}
-              checklists={allPending.filter((a) => a.status === "not_started" || a.startedByMe || mineIds.has(a.templateId)).map((a) => ({ ...a, overdue: a.ageDays >= OVERDUE_DAYS, mine: mineIds.has(a.templateId) }))}
               ncrs={ncrsAssignedToMe.map((n) => ({ id: n.id, ncrNumber: n.ncr_number, description: n.description, dueDate: n.due_date, projectName: n.projects?.name ?? "" }))}
               assignments={pendingStandaloneAssignments}
             />
@@ -980,12 +762,7 @@ export default async function InspectDashboardPage() {
         activeItps={activeItps ?? 0}
         pendingInspections={pendingInspections ?? 0}
         overdueHoldPoints={overdueHoldPoints}
-        oldestHoldPointDays={oldestHoldPointDays}
         overdueHoldItems={overdueHoldItems}
-        pendingActions={pendingActions}
-        pendingToday={pendingToday}
-        pendingOverdue={pendingOverdue}
-        pendingStandaloneAssignments={pendingStandaloneAssignments}
       />
     );
   }

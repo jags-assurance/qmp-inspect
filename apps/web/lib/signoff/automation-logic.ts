@@ -109,14 +109,25 @@ export function isNoticePeriodElapsed(notifiedAt: string | null, noticeHours: nu
   return now.getTime() >= start + noticeHours * 3_600_000;
 }
 
-/** Notified W/S rows whose notice period has run out with no response. Never a Hold or Review. */
+/**
+ * A party keeps its right to attend until the planned day: notices are sent early, so the notice time alone says
+ * nothing about being late. Without a date there is no day to miss, so nothing proceeds by itself.
+ */
+export function plannedDayReached(plannedDate: string | null | undefined, today: string): boolean {
+  return !!plannedDate && plannedDate <= today;
+}
+
+/** Notified W/S rows whose notice period has run out with no response, on or after the planned day. Never a Hold or Review. */
 export function selectRowsToAutoProceed(input: {
   itpStatus: string | null | undefined;
   rows: AutomationRow[];
   levels: LevelInfo[];
   strictMode: boolean;
   noticeHoursFor: (row: AutomationRow) => number;
+  plannedDateFor: (row: AutomationRow) => string | null | undefined;
   now: Date;
+  /** Today at the project's site, YYYY-MM-DD. */
+  today: string;
 }): { row: AutomationRow; noticeHours: number }[] {
   if (!isItpOpenForSignoff(input.itpStatus)) return [];
   const levelByCode = new Map(input.levels.map((l) => [l.code, l]));
@@ -125,6 +136,7 @@ export function selectRowsToAutoProceed(input: {
     for (const row of itemRows) {
       if (row.status !== "notified") continue;
       if (!canAutoProceedLevel(row.intervention, levelByCode.get(row.intervention))) continue;
+      if (!plannedDayReached(input.plannedDateFor(row), input.today)) continue;
       const noticeHours = input.noticeHoursFor(row);
       if (!isNoticePeriodElapsed(row.notified_at, noticeHours, input.now)) continue;
       if (resolveUnclearedLowerLevel(input.levels, row.intervention, input.strictMode, itemRows) !== null) continue;

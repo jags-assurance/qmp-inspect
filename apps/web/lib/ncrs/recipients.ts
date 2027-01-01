@@ -139,6 +139,24 @@ export async function projectClientUserIds(fallback: AnyClient, projectId: strin
   return [...new Set([...rows, ...((members ?? []) as { user_id: string | null }[])].map((r) => r.user_id).filter((id): id is string => !!id))];
 }
 
+/** For each company: its main contact and its team members. The people who may sign for it, so the people to tell. */
+export async function peopleByParty(fallback: AnyClient, partyIds: string[]): Promise<Map<string, string[]>> {
+  const ids = [...new Set(partyIds)];
+  const out = new Map<string, string[]>();
+  if (ids.length === 0) return out;
+  const db = directoryClient(fallback);
+  const [{ data: linked }, { data: members }] = await Promise.all([
+    db.from("project_parties").select("id, user_id").in("id", ids).eq("is_active", true),
+    db.from("project_party_members").select("project_party_id, user_id, project_parties!inner(is_active)").in("project_party_id", ids).eq("project_parties.is_active", true),
+  ]);
+  const pairs = [
+    ...((linked ?? []) as { id: string; user_id: string | null }[]).map((r) => [r.id, r.user_id] as const),
+    ...((members ?? []) as { project_party_id: string; user_id: string | null }[]).map((r) => [r.project_party_id, r.user_id] as const),
+  ];
+  for (const [party, user] of pairs) if (user && !out.get(party)?.includes(user)) out.set(party, [...(out.get(party) ?? []), user]);
+  return out;
+}
+
 /** Display names for user ids (history / audit trail), readable by any project member. */
 export async function userNames(fallback: AnyClient, ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter(Boolean))];

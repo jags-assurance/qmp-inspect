@@ -2,12 +2,8 @@ import { Tx } from "@/components/domain/tx";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { StatTile, StatGrid } from "@/components/ui/stat-tile";
-import { Disclosure } from "@/components/ui/disclosure";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
-import { Badge } from "@/components/ui/badge";
-import { PendingActionsTable, type PendingActionItem } from "@/components/domain/pending-actions-table";
-import type { AssignmentType, AssignmentStatus } from "@/lib/standalone/actions";
 import { PageGuide } from "@/components/domain/page-guide";
 import { QuickRaiseObservation } from "@/components/domain/quick-raise-observation";
 import { T } from "@/components/domain/t";
@@ -24,51 +20,16 @@ export interface OverdueHoldRow {
   plannedDate: string | null;
 }
 
-export interface PendingStandaloneAssignmentItem {
-  id: string;
-  assignmentNumber: string;
-  assignmentType: AssignmentType;
-  equipmentDescription: string;
-  status: AssignmentStatus;
-  updatedAt: string;
-  projectName: string;
-}
-
-// Same badge labels/tones as the assignment detail page (app/inspect/standalone/[id]/page.tsx's
-// TYPE_LABEL/TYPE_TONE) — kept in sync deliberately rather than importing, since that page's
-// constants aren't exported.
-const ASSIGNMENT_TYPE_LABEL: Record<AssignmentType, string> = {
-  fat: "FAT",
-  witness_inspection: "Witness Inspection",
-  specific_test: "Specific Test",
-  pre_shipment: "Pre-Shipment",
-};
-
-const ASSIGNMENT_TYPE_TONE: Record<AssignmentType, "gold" | "info" | "neutral" | "warning"> = {
-  fat: "gold",
-  witness_inspection: "info",
-  specific_test: "neutral",
-  pre_shipment: "warning",
-};
-
 // Plain-language "what to do here" guide — folded into the page's own Guide popover rather than an
 // always-open box on the dashboard body (see admin-dashboard.tsx's matching comment for why).
 const INSPECTOR_GUIDE: string[] = [
-  "Run field inspections: open \"Start work\" or pick a checklist from \"My pending actions\" below to fill in results for an activity.",
-  "Chase the ones not yet started or still in progress — that's exactly what \"My pending actions\" lists, split into Today and Overdue.",
-  "Where an activity has a Hold point, sign-off can't happen until you've completed the checklist and it's been notified to the relevant party — \"Overdue hold points\" above flags any stuck past their notice period.",
-  "If an inspection fails, raise an NCR against it so it's tracked through to closure.",
+  "\"What to do next\" is your list for today, in order. Do the first one, then the next.",
+  "Work given to you by name comes first, then the earliest planned day. \"Overdue\" means the planned day has passed.",
+  "\"Waiting for a Hold\" means the work cannot start until that party has signed.",
+  "A failed inspection stays in the list as \"Failed, inspect again\" until it passes.",
 ];
 
-/**
- * The Inspector's own operational dashboard — visually aligned to the client's UI reference
- * (group-1-2-inspector-dashboard.png: greeting + date, a primary "New inspection" action, icon-
- * badge stat cards including a real "Overdue hold points" figure, and a tabbed pending-actions
- * table). Two things the mockup shows that this deliberately leaves out rather than fake: a date-
- * range filter / export button (no real reporting period or export pipeline exists yet to back
- * them) and a "Today's schedule" strip (there's no scheduling/calendar model in the schema at all)
- * — adding either would just be dead UI wired to nothing, which is the opposite of the goal here.
- */
+/** Home of a Field Engineer: the day's list first, then where the project stands, then figures to look up. */
 export function InspectorDashboard({
   firstName,
   today,
@@ -76,12 +37,7 @@ export function InspectorDashboard({
   activeItps,
   pendingInspections,
   overdueHoldPoints,
-  oldestHoldPointDays,
   overdueHoldItems = [],
-  pendingActions,
-  pendingToday,
-  pendingOverdue,
-  pendingStandaloneAssignments,
   clearancesWidget = null,
   workList,
   projectSteps,
@@ -100,11 +56,6 @@ export function InspectorDashboard({
   activeItps: number;
   pendingInspections: number;
   overdueHoldPoints: number;
-  oldestHoldPointDays: number;
-  pendingActions: PendingActionItem[];
-  pendingToday: PendingActionItem[];
-  pendingOverdue: PendingActionItem[];
-  pendingStandaloneAssignments: PendingStandaloneAssignmentItem[];
 }) {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -122,10 +73,8 @@ export function InspectorDashboard({
           <PageGuide
             title="Field Engineer Dashboard — how this works"
             points={[
-              "\"Pending actions\" is a real worklist of checklists not yet started or still a draft — sorted by real urgency (a Hold-gated activity outranks a Witness one, which outranks a plain Review/Surveillance one), not just recency.",
-              "A checklist with no response two days after it was generated counts as overdue — there's no separate due-date field, so age since generation is the closest real signal.",
-              "\"Overdue hold points\" are blocking-level activities that were notified but never signed off, past their project's configured notice period (or the organisation's default, or 48h if neither is set).",
-              "Standalone/FAT assignments show up here too, alongside ITP-driven checklists, since both are real field work waiting on you.",
+              "\"Overdue hold points\" are Holds and Witness points asked for but not signed in time, or still open after the planned day.",
+              "Assignments outside an ITP (such as a factory test) are in the same list.",
               ...INSPECTOR_GUIDE,
             ]}
           />
@@ -174,27 +123,7 @@ export function InspectorDashboard({
           </Section>
         )}
 
-        <StatGrid max={4}>
-          <StatTile
-            label="Overdue hold points"
-            value={overdueHoldPoints}
-            href={overdueHoldPoints > 0 ? "#overdue-holds" : undefined}
-            tone="danger"
-            caption={
-              overdueHoldPoints > 0 ? (
-                <>
-                  <T>Oldest:</T> {oldestHoldPointDays} <T>day</T>{oldestHoldPointDays === 1 ? "" : "s"}
-                </>
-              ) : undefined
-            }
-            icon={
-              <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4">
-                <path d="M10 3.5l7 12.5H3l7-12.5z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-                <path d="M10 8.5v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                <circle cx="10" cy="13.5" r="0.75" fill="currentColor" />
-              </svg>
-            }
-          />
+        <StatGrid max={3}>
           <StatTile
             label="Inspections in progress"
             value={pendingInspections}
@@ -233,49 +162,6 @@ export function InspectorDashboard({
           />
         </StatGrid>
 
-        {/* The next checklists are already in the list above, so the full table (with its All / Today / Overdue
-            tabs) stays folded until someone wants the complete list. */}
-        <Disclosure
-          id="pending-actions"
-          variant="card"
-          className="scroll-mt-24"
-          summary={<><T>All my checklists</T> ({pendingActions.length})</>}
-        >
-          <PendingActionsTable all={pendingActions} today={pendingToday} overdue={pendingOverdue} />
-
-          {pendingStandaloneAssignments.length > 0 && (
-            <div className="mt-6 border-t border-border pt-4">
-              <h3 className="text-sm font-semibold text-ink"><T>Standalone assignments in progress</T></h3>
-              <p className="mt-1 text-xs text-muted">
-                <T>Tests and checks not yet finalized.</T>
-              </p>
-              <ul className="mt-3 space-y-2">
-                {pendingStandaloneAssignments.map((a) => (
-                  <li
-                    key={a.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2"
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Badge tone={ASSIGNMENT_TYPE_TONE[a.assignmentType]}>
-                        {ASSIGNMENT_TYPE_LABEL[a.assignmentType]}
-                      </Badge>
-                      <div className="min-w-0">
-                        <div className="truncate text-sm text-ink" title={a.equipmentDescription}>{a.equipmentDescription}</div>
-                        <div className="doc-id text-xs text-muted">
-                          {a.assignmentNumber}
-                          {a.projectName && <span> · {a.projectName}</span>}
-                        </div>
-                      </div>
-                    </div>
-                    <Link href={`/inspect/standalone/${a.id}`} className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-brand hover:underline">
-                      {a.status === "draft" ? "Continue →" : "View →"}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </Disclosure>
       </div>
     </div>
   );

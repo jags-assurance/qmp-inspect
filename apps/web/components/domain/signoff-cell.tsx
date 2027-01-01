@@ -77,6 +77,8 @@ export function SignoffCell({
   noticeHours,
   canSignOff: canSignOffForThisParty,
   isJagsStaff,
+  canNotify: mayNotify = isJagsStaff,
+  plannedDate = null,
   noticeWarning = null,
   rejectionReason = null,
   signoffComment = null,
@@ -96,6 +98,10 @@ export function SignoffCell({
    *  previously ungated, so the very party that failed to respond (or an unrelated third party)
    *  could click it once the notice period elapsed. */
   isJagsStaff: boolean;
+  /** May ask this party to come: JAGS staff, or the company doing the work. The same rule as notifyPartyAction. */
+  canNotify?: boolean;
+  /** The day the work is planned (YYYY-MM-DD): JAGS can go on without this party only from that day. */
+  plannedDate?: string | null;
   /** Short-notice / overdue planned-date warning (pending cells only); advisory, never blocks. */
   noticeWarning?: { status: "short_notice" | "overdue"; message: string | null } | null;
   /** S4-18: why the party last rejected this release (shown until it is signed). */
@@ -141,14 +147,12 @@ export function SignoffCell({
   }, [deadlineMs]);
 
   const noticeElapsed = deadlineMs != null && now != null ? now >= deadlineMs : false;
+  // The server decides with the site's own date; this only keeps the button away until the day is near.
+  const dayReached = !plannedDate || (now != null && now >= new Date(`${plannedDate}T00:00:00`).getTime());
 
-  // R66-R81: Notify is that party's own step to trigger (or JAGS staff's) — not any other party's
-  // on the project. Previously ungated (shown to every viewer on every pending cell); now uses the
-  // same canSignOffForThisParty check Sign off already used, mirrored server-side in
-  // notifyPartyAction.
-  const canNotify = optimisticStatus === "pending" && canSignOffForThisParty;
+  const canNotify = optimisticStatus === "pending" && mayNotify;
   const canSignOff = (optimisticStatus === "pending" || optimisticStatus === "notified") && canSignOffForThisParty;
-  const canProceed = !isBlocking && optimisticStatus === "notified" && noticeElapsed && isJagsStaff;
+  const canProceed = !isBlocking && optimisticStatus === "notified" && noticeElapsed && dayReached && isJagsStaff;
 
   function run(action: () => Promise<{ error: string | null }>, nextStatus: SignoffStatus, doneText: string | null = null) {
     setDone(null);
@@ -170,7 +174,7 @@ export function SignoffCell({
   const canWithdraw = isJagsStaff && (optimisticStatus === "signed_off" || optimisticStatus === "proceeded_no_response");
   // A party who recorded the sign-off cannot withdraw it (staff only): they ask for a correction instead.
   const canRequestCorrection = !isJagsStaff && canSignOffForThisParty && optimisticStatus === "signed_off";
-  const canRenotify = optimisticStatus === "notified" && canSignOffForThisParty;
+  const canRenotify = optimisticStatus === "notified" && mayNotify;
 
   function doNotify() {
     run(() => notifyPartyAction(progressId), "notified");
@@ -253,6 +257,8 @@ export function SignoffCell({
     { key: "comment", label: tx("Sign with comment"), show: canSignOff, title: "Sign off and record a comment with it", onSelect: () => setReasonFor("comment") },
     { key: "reject", label: tx("Reject"), show: canSignOff, title: "Return this release with a reason; the inspector is told what to fix", onSelect: () => setReasonFor("reject") },
   ];
+  // A party came here to sign, so that is its main button; staff first ask the party.
+  if (canSignOffForThisParty && !isJagsStaff) all.sort((a, b) => Number(b.key === "signoff") - Number(a.key === "signoff"));
   const visible = all.filter((a) => a.show).map((a) => ({ ...a, disabled: isPending }));
   const actions = { primary: visible[0] ?? null, menu: visible.slice(1) };
 

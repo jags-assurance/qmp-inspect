@@ -8,6 +8,7 @@ import type { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createNotification } from "@/lib/notifications/helpers";
 import { recordAuditEvent } from "@/lib/audit/log";
 import { ACTIVITY_SIGNOFF_PROGRESS_TABLE, type ActivitySignoffProgressRow } from "./db-types";
+import { peopleByParty } from "@/lib/ncrs/recipients";
 import { visitDetails } from "./notice-text";
 import { INTERVENTION_LEVEL_TYPES_TABLE } from "@/lib/intervention-levels/types";
 
@@ -35,7 +36,7 @@ export async function findItpIdForProgress(supabase: Client, itpItemId: string):
 /**
  * Shared notify logic used by both the single-row Notify button (notifyPartyAction) and the
  * "Notify all pending" bulk action (notifyAllPendingForItpAction) — marks the row notified and
- * delivers a real in-app notification to that party's linked user (project_parties.user_id),
+ * delivers a real in-app notification to that party's people (its linked user and its team members),
  * replacing what used to be a pure timestamp with no actual delivery. Best-effort: a party with no
  * linked login yet (set up in advance of that user's account existing, a legitimate real-world
  * ordering) simply gets no notification row — the notified_at timestamp is still the source of truth
@@ -95,11 +96,10 @@ export async function notifySignoffRow(supabase: Client, progress: NotifiableRow
         } | null;
       }>();
 
-    const { data: party } = await supabase
-      .from("project_parties")
-      .select("user_id, name")
-      .eq("id", progress.project_party_id)
-      .maybeSingle<{ user_id: string | null; name: string }>();
+    const [{ data: party }, people] = await Promise.all([
+      supabase.from("project_parties").select("name").eq("id", progress.project_party_id).maybeSingle<{ name: string }>(),
+      peopleByParty(supabase, [progress.project_party_id]),
+    ]);
 
     const itp = context?.itp_sections?.itps;
     const organizationId = itp?.projects?.organization_id;
@@ -115,14 +115,14 @@ export async function notifySignoffRow(supabase: Client, progress: NotifiableRow
       levelLabel = levelType?.label ?? null;
     }
 
-    if (party?.user_id && itp && organizationId) {
+    for (const recipientUserId of itp && organizationId ? (people.get(progress.project_party_id) ?? []) : []) {
       await createNotification(supabase, {
-        organizationId,
-        projectId: itp.project_id,
-        recipientUserId: party.user_id,
+        organizationId: organizationId!,
+        projectId: itp!.project_id,
+        recipientUserId,
         title: `${renotifyOnly ? "Reminder: " : ""}${levelLabel ?? progress.intervention} sign-off needed`,
-        body: visitDetails({ itpNumber: itp.itp_number, activity: context?.activity ?? "an activity", plannedDate: context?.planned_date, project: itp.projects }),
-        link: itpId ? `/inspect/itps/${itpId}?activity=${progress.itp_item_id}` : `/inspect/projects/${itp.project_id}`,
+        body: visitDetails({ itpNumber: itp!.itp_number, activity: context?.activity ?? "an activity", plannedDate: context?.planned_date, project: itp!.projects }),
+        link: itpId ? `/inspect/itps/${itpId}?activity=${progress.itp_item_id}` : `/inspect/projects/${itp!.project_id}`,
       });
     }
 
@@ -191,7 +191,7 @@ export async function notifyPendingRowsBulk(
     const uniqueItemIds = [...new Set(pending.map((row) => row.itp_item_id))];
     const uniquePartyIds = [...new Set(pending.map((row) => row.project_party_id))];
 
-    const [{ data: itemContexts }, { data: parties }] = await Promise.all([
+    const [{ data: itemContexts }, { data: parties }, people] = await Promise.all([
       supabase
         .from("itp_items")
         .select("id, activity, planned_date, itp_sections(itps(id, itp_number, project_id, projects(organization_id, name, project_number, site_location)))")
@@ -213,9 +213,10 @@ export async function notifyPendingRowsBulk(
         >(),
       supabase
         .from("project_parties")
-        .select("id, user_id, name")
+        .select("id, name")
         .in("id", uniquePartyIds)
-        .returns<{ id: string; user_id: string | null; name: string }[]>(),
+        .returns<{ id: string; name: string }[]>(),
+      peopleByParty(supabase, uniquePartyIds),
     ]);
 
     const itemContextById = new Map((itemContexts ?? []).map((row) => [row.id, row]));
@@ -247,14 +248,14 @@ export async function notifyPendingRowsBulk(
         const rowOrgId = itp?.projects?.organization_id;
         const levelLabel = labelByCode.get(row.intervention) ?? row.intervention;
 
-        if (party?.user_id && itp && rowOrgId) {
+        for (const recipientUserId of itp && rowOrgId ? (people.get(row.project_party_id) ?? []) : []) {
           await createNotification(supabase, {
-            organizationId: rowOrgId,
-            projectId: itp.project_id,
-            recipientUserId: party.user_id,
+            organizationId: rowOrgId!,
+            projectId: itp!.project_id,
+            recipientUserId,
             title: `${levelLabel} sign-off needed`,
-            body: visitDetails({ itpNumber: itp.itp_number, activity: itemContext?.activity ?? "an activity", plannedDate: itemContext?.planned_date, project: itp.projects }),
-            link: `/inspect/itps/${itp.id}?activity=${row.itp_item_id}`,
+            body: visitDetails({ itpNumber: itp!.itp_number, activity: itemContext?.activity ?? "an activity", plannedDate: itemContext?.planned_date, project: itp!.projects }),
+            link: `/inspect/itps/${itp!.id}?activity=${row.itp_item_id}`,
           });
         }
 

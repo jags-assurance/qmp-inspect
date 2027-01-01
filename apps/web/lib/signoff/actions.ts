@@ -1,5 +1,9 @@
 "use server";
 
+import { fetchProjectTimeZone } from "@/lib/projects/timezone";
+import { resolveSiteTimeZone, siteToday } from "@/lib/ncrs/site-date";
+import { plannedDayReached } from "./automation-logic";
+import { formatDay } from "./notice-text";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireSession, isAdminStaff } from "@/lib/auth/session";
@@ -592,6 +596,11 @@ export async function proceedWithoutResponseAction(progressId: string, reason?: 
 
   if (Date.now() < noticeExpiresAt) {
     return { error: "The party still has time to respond. Wait for the notice period to end, or ask them to sign now." };
+  }
+  const { data: planned } = await supabase.from("itp_items").select("planned_date").eq("id", progress.itp_item_id).maybeSingle<{ planned_date: string | null }>();
+  const siteDay = siteToday(new Date(), resolveSiteTimeZone(projectId ? await fetchProjectTimeZone(supabase, projectId) : null));
+  if (planned?.planned_date && !plannedDayReached(planned.planned_date, siteDay)) {
+    return { error: `This work is planned for ${formatDay(planned.planned_date)}. The party can still come until that day. To go on earlier, change the planned date first.` };
   }
 
   const { data: proceededRows, error } = await supabase

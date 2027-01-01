@@ -9,6 +9,7 @@ import { fetchProjectTimeZone } from "@/lib/projects/timezone";
 import { todayInTimeZone } from "@/lib/registers/status";
 import { ACTIVITY_SIGNOFF_PROGRESS_TABLE } from "@/lib/signoff/db-types";
 import { getNoticeChecksForActivity } from "@/lib/signoff/notice-check";
+import { peopleByParty } from "@/lib/ncrs/recipients";
 import { formatDay, visitDetails } from "@/lib/signoff/notice-text";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { dateChangeProblem } from "./logic";
@@ -83,11 +84,12 @@ export async function changePlannedDateAction(_prev: PlanDateState, formData: Fo
   try {
     const { data: waiting } = await supabase
       .from(ACTIVITY_SIGNOFF_PROGRESS_TABLE)
-      .select("project_parties(user_id)")
+      .select("project_party_id")
       .eq("itp_item_id", itemId)
       .eq("status", "notified")
-      .returns<{ project_parties: { user_id: string | null } | null }[]>();
-    const people = new Set([item.assigned_to_user_id, ...(waiting ?? []).map((w) => w.project_parties?.user_id)].filter((x): x is string => !!x && x !== session.userId));
+      .returns<{ project_party_id: string }[]>();
+    const asked = await peopleByParty(supabase, (waiting ?? []).map((w) => w.project_party_id));
+    const people = new Set([item.assigned_to_user_id, ...[...asked.values()].flat()].filter((x): x is string => !!x && x !== session.userId));
     const body = [visitDetails({ itpNumber: itp.itp_number, activity: item.activity, plannedDate: to, project }), from ? `Before: ${formatDay(from)}` : null, reason ? `Reason: ${reason}` : null].filter(Boolean).join("\n");
     const sent = await Promise.all(
       [...people].map((recipientUserId) =>

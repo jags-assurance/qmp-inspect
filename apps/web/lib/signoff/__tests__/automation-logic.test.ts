@@ -148,7 +148,14 @@ describe("resolveNoticeHours / isNoticePeriodElapsed", () => {
 });
 
 describe("selectRowsToAutoProceed", () => {
-  const base = { itpStatus: "approved", levels: LEVELS, strictMode: false, now: NOW, noticeHoursFor: hours(24) };
+  const base = { itpStatus: "approved", levels: LEVELS, strictMode: false, now: NOW, noticeHoursFor: hours(24), today: "2026-06-10", plannedDateFor: () => "2026-06-10" as string | null };
+
+  it("waits for the planned day, and never proceeds by itself without one", () => {
+    const rows = [row("W", "notified")];
+    expect(selectRowsToAutoProceed({ ...base, plannedDateFor: () => "2026-06-11", rows })).toEqual([]);
+    expect(selectRowsToAutoProceed({ ...base, plannedDateFor: () => null, rows })).toEqual([]);
+    expect(selectRowsToAutoProceed({ ...base, plannedDateFor: () => "2026-06-01", rows })).toHaveLength(1);
+  });
 
   it("proceeds a notified Witness and Surveillance row past the notice period", () => {
     const rows = [row("W", "notified"), row("S", "notified")];

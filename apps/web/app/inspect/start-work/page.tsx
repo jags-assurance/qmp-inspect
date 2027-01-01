@@ -12,6 +12,7 @@ import { resolveSiteTimeZone, siteToday } from "@/lib/ncrs/site-date";
 import { ScanSearchInput } from "./scan-search-input";
 import { SaveOfflineButton } from "./save-offline-button";
 import { loadArchivedTemplateIds } from "@/lib/checklists/archived-templates";
+import { inspectionStates, type InspectionAttempt } from "@/lib/checklists/open-work-logic";
 import { filterByArchive, parseArchiveFilter } from "@/lib/checklists/template-ui-logic";
 import { filterAssignedToMe, parseAssignedFilter } from "@/lib/checklists/assignment-logic";
 import { loadError } from "@/lib/errors/load-error";
@@ -27,10 +28,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FilterBar, FilterField } from "@/components/ui/toolbar";
 import { FILTER_CONTROL_CLASS } from "@/components/ui/filter-styles";
 
-type StatusKey = "not_started" | "in_progress" | "completed";
+type StatusKey = "not_started" | "in_progress" | "failed" | "completed";
 const STATUS_LABEL: Record<StatusKey, string> = {
   not_started: "Not started",
   in_progress: "In progress",
+  failed: "Failed, inspect again",
   completed: "Completed",
 };
 
@@ -58,7 +60,7 @@ export default async function StartWorkPage({
   if (!session.isJagsStaff) redirect("/inspect");
   const sp = withActiveProject(await searchParams, await getActiveProjectId());
   const q = (sp.q ?? "").trim().toLowerCase();
-  const statusFilter = (["not_started", "in_progress", "completed"] as const).find((k) => k === sp.status) ?? "";
+  const statusFilter = (["not_started", "in_progress", "failed", "completed"] as const).find((k) => k === sp.status) ?? "";
   const projectFilter = sp.project ?? "";
   const dueFilter = (["overdue", "soon", "held"] as const).find((k) => k === sp.due) ?? "";
 
@@ -79,30 +81,24 @@ export default async function StartWorkPage({
         .range(from, to)
         .returns<TemplateRow[]>()
     );
-  type RecordRow = { checklist_template_id: string; overall_result: string | null };
   const [archivedIds, allTemplates, records] = await Promise.all([
     loadArchivedTemplateIds(supabase),
     // Until 20261114000101 is applied the assignee column does not exist: retry without it so the page still loads.
     loadTemplates(true).catch(() => loadTemplates(false)),
-    fetchAll<RecordRow>((from, to) =>
+    fetchAll<InspectionAttempt>((from, to) =>
       supabase
         .from(INSPECTION_RECORDS_TABLE)
-        .select("id, checklist_template_id, overall_result")
+        .select("id, checklist_template_id, overall_result, created_at")
         .order("id")
         .range(from, to)
-        .returns<RecordRow[]>()
+        .returns<InspectionAttempt[]>()
     ),
   ]);
 
   // Archived checklists are hidden from start-work unless the Archived filter is on.
   const templates = filterByArchive(allTemplates, archivedIds, archiveFilter);
 
-  const stateByTemplate = new Map<string, StatusKey>();
-  for (const r of records) {
-    const cur = stateByTemplate.get(r.checklist_template_id);
-    if (r.overall_result === null) stateByTemplate.set(r.checklist_template_id, "in_progress");
-    else if (cur !== "in_progress") stateByTemplate.set(r.checklist_template_id, "completed");
-  }
+  const stateByTemplate = new Map<string, StatusKey>([...inspectionStates(records)].map(([id, s]) => [id, s.status === "done" ? "completed" : s.status]));
 
   // "Today" is the day at that project's site, the same rule the NCR register uses.
   const now = new Date();
@@ -195,7 +191,7 @@ export default async function StartWorkPage({
       status: stateByTemplate.get(t.id) ?? ("not_started" as StatusKey),
     }));
   const projectOptions = [...new Map(activities.map((a) => [a.projectId, a.projectName])).entries()];
-  const rank: Record<StatusKey, number> = { in_progress: 0, not_started: 1, completed: 2 };
+  const rank: Record<StatusKey, number> = { in_progress: 0, failed: 1, not_started: 2, completed: 3 };
   const withFlags = activities.map((a) => ({
     ...a,
     overdue: !!a.plannedDate && a.plannedDate < a.todayStr && a.status !== "completed",
@@ -262,6 +258,7 @@ export default async function StartWorkPage({
             ["", "All", { status: "" }],
             ["in_progress", "In progress", { status: "in_progress" }],
             ["not_started", "Not started", { status: "not_started" }],
+            ["failed", "Failed", { status: "failed" }],
             ["completed", "Completed", { status: "completed" }],
           ] as const).map(([k, label, o]) => (
             <Link key={`s-${k}`} href={hrefFor(o)} aria-current={statusFilter === k ? "true" : undefined}
@@ -331,7 +328,7 @@ export default async function StartWorkPage({
             <SaveOfflineButton urls={visible.filter((a) => a.status !== "completed").map((a) => `/inspect/checklists/${a.templateId}`)} />
             <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
               {[...visible]
-                .sort((x, y) => (x.status === y.status ? 0 : x.status === "in_progress" ? -1 : y.status === "in_progress" ? 1 : x.status === "completed" ? 1 : y.status === "completed" ? -1 : 0))
+                .sort((x, y) => rank[x.status] - rank[y.status])
                 .map((a) => (
                 <li key={a.templateId} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
                   <div className="min-w-0 flex-1">
@@ -342,7 +339,7 @@ export default async function StartWorkPage({
                       {a.projectName} · {a.itpNumber}
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <Badge tone={a.status === "completed" ? "success" : a.status === "in_progress" ? "gold" : "neutral"}>{STATUS_LABEL[a.status]}</Badge>
+                      <Badge tone={a.status === "completed" ? "success" : a.status === "in_progress" ? "gold" : a.status === "failed" ? "danger" : "neutral"}>{STATUS_LABEL[a.status]}</Badge>
                       {a.overdue && <Badge tone="danger"><T>Overdue</T></Badge>}
                       {a.dueSoon && !a.overdue && <Badge tone="gold"><T>Due soon</T></Badge>}
                       {a.awaitingHold && a.status !== "completed" && <Badge tone="warning"><T>Awaiting hold release</T></Badge>}
@@ -354,7 +351,7 @@ export default async function StartWorkPage({
                     href={`/inspect/checklists/${a.templateId}`}
                     className={buttonVariants({ variant: a.status === "completed" ? "outline" : "primary", className: "w-full shrink-0 sm:w-28" })}
                   >
-                    {a.status === "completed" ? <T>View</T> : a.status === "in_progress" ? <T>Continue</T> : <T>Start</T>}
+                    {a.status === "completed" ? <T>View</T> : a.status === "in_progress" ? <T>Continue</T> : a.status === "failed" ? <T>Inspect again</T> : <T>Start</T>}
                     <span className="sr-only"> {a.itemNumber}. {a.activity}</span>
                   </Link>
                 </li>

@@ -30,7 +30,7 @@ describe("buildJourney", () => {
   it("counts only required steps in progress", () => {
     const p = journeyProgress(buildJourney({ ...empty, organisationId: "o1" }));
     expect(p.done).toBe(1);
-    expect(p.total).toBe(12);
+    expect(p.total).toBe(11);
   });
 
   it("gives each login its own short list", () => {

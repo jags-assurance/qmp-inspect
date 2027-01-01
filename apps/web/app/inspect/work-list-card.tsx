@@ -6,7 +6,9 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { isAdminStaff, requireSession } from "@/lib/auth/session";
 import { loadNextSteps } from "@/lib/dashboard/next-steps";
 import { loadSuggestions } from "@/lib/dashboard/suggestions";
-import { buildWorkList, type WorkInput, type WorkItem } from "@/lib/dashboard/work-list";
+import { buildWorkList, byUrgency, MAX_TO_START, type WorkChecklist, type WorkInput, type WorkItem } from "@/lib/dashboard/work-list";
+import { loadHeldItems, loadOpenWork } from "@/lib/checklists/open-work";
+import { loadMyParties } from "@/lib/projects/my-parties";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const SHOWN = 6;
@@ -48,17 +50,35 @@ async function loadAutoNoticeHref(supabase: Awaited<ReturnType<typeof createSupa
   return data?.[0] ? `/inspect/settings?section=numbering&org=${data[0].id}` : null;
 }
 
+/** The inspections this Field Engineer can do, earliest planned day first. Holds are looked up only for those near the top. */
+async function loadInspections(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, userId: string): Promise<WorkChecklist[]> {
+  const open = (await loadOpenWork(supabase, userId)).sort((a, b) => (a.plannedDate ?? "9999").localeCompare(b.plannedDate ?? "9999"));
+  const next = open.filter((w) => w.status !== "in_progress").sort(byUrgency).slice(0, MAX_TO_START * 10);
+  const held = await loadHeldItems(supabase, next);
+  return open.map((w) => ({ ...w, held: held.has(w.itemId) }));
+}
+
 /** "What to do next" for JAGS staff: one numbered list, with the first job large and green. Streams in after the page. */
-export async function WorkListCard(props: Omit<WorkInput, "signoffs" | "todos" | "today" | "autoNoticeHref">) {
+export async function WorkListCard(props: Omit<WorkInput, "signoffs" | "todos" | "today" | "autoNoticeHref" | "checklists">) {
   const session = await requireSession();
   const supabase = await createSupabaseServerClient();
-  const [found, autoNoticeHref, signoffs] = await Promise.all([
-    loadSuggestions(supabase, session, isAdminStaff(session)),
-    isAdminStaff(session) ? loadAutoNoticeHref(supabase) : null,
-    loadNextSteps(supabase, { partyIds: [], staff: true }).catch(() => null),
+  const admin = isAdminStaff(session);
+  const [found, autoNoticeHref, signoffs, checklists] = await Promise.all([
+    loadSuggestions(supabase, session, admin),
+    admin ? loadAutoNoticeHref(supabase) : null,
+    // The companies this person is linked to themselves (the JAGS party): those points are theirs to sign.
+    loadMyParties(supabase, session.userId)
+      .then((mine) => loadNextSteps(supabase, { partyIds: mine.map((p) => p.id), staff: true }))
+      .catch(() => null),
+    admin
+      ? []
+      : loadInspections(supabase, session.userId).catch((err) => {
+          console.error("[home] could not read the open inspections:", err);
+          return null;
+        }),
   ]);
-  const [first, ...rest] = buildWorkList({ ...props, autoNoticeHref, signoffs: signoffs ?? { items: [], total: 0, notify: null }, todos: found.todos, today: new Date().toISOString().slice(0, 10) });
-  const incomplete = signoffs === null || found.incomplete;
+  const [first, ...rest] = buildWorkList({ ...props, checklists: checklists ?? [], autoNoticeHref, signoffs: signoffs ?? { items: [], total: 0, notify: null }, todos: found.todos, today: new Date().toISOString().slice(0, 10) });
+  const incomplete = signoffs === null || checklists === null || found.incomplete;
   // The last record worked on, or the usual next action: only when the list does not already lead there.
   const extra = found.last ? { text: "Go on where you stopped", note: found.last.summary, href: found.last.href } : found.next ? { text: found.next.text, note: "You usually do this next.", href: found.next.href } : null;
   const showExtra = extra && ![first, ...rest].some((i) => i?.href === extra.href);

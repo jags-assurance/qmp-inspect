@@ -29,6 +29,12 @@ const finish = () => {
 };
 
 describe("finish rules", () => {
+  it("asks for the documents and measurements that are missing", () => {
+    const none = { openNcrs: 0, openPunch: 0, overdueHolds: 0, draftInspections: 0, unacknowledgedHandovers: 0, pendingItpRevisions: 0 };
+    expect(finishRemaining([], none, "p1")).toEqual([]);
+    expect(finishRemaining([], none, "p1", 2)).toEqual([{ label: "Activities with no document or measurement attached", detail: "2 outstanding", href: "/inspect/projects/p1?tab=itps" }]);
+  });
+
   it("lists every open item once, with a link", () => {
     const list = finishRemaining(dataBookGates(ready({ ncrs: cat(1, 2), openPunchItems: 3 }), P), { ...counts, draftInspections: 1 }, P);
     expect(list.map((r) => r.label)).toEqual(["NCRs closed", "Punch list has zero open items", "Inspections started but not finished"]);

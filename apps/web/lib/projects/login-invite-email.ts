@@ -22,7 +22,8 @@ export function renderLoginInviteEmailHtml(params: {
     p(
       "Your temporary password is shared separately by your JAGS contact. It is not included in this email." +
         (expiry ? ` It stops working on ${escapeHtml(expiry)} if unused.` : "") +
-        " You will be asked to choose a new password the first time you sign in."
+        " You will be asked to choose a new password the first time you sign in." +
+        " If you do not have it, open the sign-in page, press Forgot password and we will email you a code."
     );
   return renderBrandedEmailHtml({
     title: LOGIN_INVITE_SUBJECT,

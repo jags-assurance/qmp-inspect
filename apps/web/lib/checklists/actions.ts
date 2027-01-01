@@ -1215,7 +1215,7 @@ export async function completeInspectionCore(formData: FormData): Promise<Comple
   {
     const unnotified = await unnotifiedNonBlockingLevels(supabase, recordForAuth.itp_item_id, inspectionRecordId);
     if (unnotified.length > 0) {
-      return { error: `Notify the ${unnotified.join(", ")} party before completing this inspection. Ask JAGS staff to open the activity on the ITP and press Notify; then complete it.` };
+      return { error: `Notify the ${unnotified.join(", ")} party before completing this inspection. Open the activity on the ITP and press Notify; then complete it.` };
     }
   }
 

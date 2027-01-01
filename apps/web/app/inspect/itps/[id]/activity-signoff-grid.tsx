@@ -18,6 +18,8 @@ export interface PartySignoffCell {
   signoff: { id: string; status: SignoffStatus; notified_at: string | null; signoffComment?: string | null; rejectionReason?: string | null } | null;
   /** Whether the CURRENT user may sign off for this specific party — see canSignOffForParty in lib/signoff/actions.ts. */
   canSignOff: boolean;
+  /** Whether the CURRENT user may ask this party to come: staff, or a company doing this activity. */
+  canNotify: boolean;
 }
 
 export interface GridRow {
@@ -203,7 +205,7 @@ export function ActivitySignoffGrid({
                   </div>
                 </div>
                 <div role="presentation" className="max-xl:grid max-xl:grid-cols-1 max-xl:gap-2 max-xl:border-t max-xl:border-border max-xl:p-3 sm:max-xl:grid-cols-2 lg:max-xl:grid-cols-3 xl:contents">
-                {row.partyCells.map(({ party, intervention, signoff, canSignOff }) => (
+                {row.partyCells.map(({ party, intervention, signoff, canSignOff, canNotify }) => (
                   <div
                     key={party.id}
                     role="cell"
@@ -238,6 +240,8 @@ export function ActivitySignoffGrid({
                         notifiedAt={signoff.notified_at}
                         noticeHours={row.noticeHoursOverride ?? noticeHours[intervention] ?? null}
                         canSignOff={canSignOff}
+                        canNotify={canNotify}
+                        plannedDate={row.plannedDate ?? null}
                         isJagsStaff={isJagsStaff}
                         rejectionReason={signoff.rejectionReason ?? null}
                         signoffComment={signoff.signoffComment ?? null}
