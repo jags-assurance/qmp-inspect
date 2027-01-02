@@ -14,6 +14,9 @@ before and after deploying.
 - Finish project: lists missing documents and measurements, and refuses a book compiled while work was open.
 - Forgot password sends a one-time code instead of a link. Run the email templates command after deploying (docs/EMAIL_TEMPLATES.md).
 - Planner: one chosen project is always shown completely.
+- Privacy, Terms and Help pages no longer show unfinished owner text; the company facts go in `apps/web/lib/legal/company.ts`.
+- `pnpm verify` runs every release check in one command. New: docs/PROJECT_LIFECYCLE_REVIEW.md and docs/BUSINESS_PLAN.md.
+- Usage & Cost counts every row, not only the first 1000.
 
 ## October 2026 release (on `dev`, not yet tagged) - 2026-10-08
 

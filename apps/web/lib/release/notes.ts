@@ -13,8 +13,41 @@ export interface ReleaseEntry {
 
 export const RELEASES: ReleaseEntry[] = [
   {
-    // [OWNER TO FILL: release version number once the release is tagged]
-    version: "October 2026 release (on dev, not yet tagged)",
+    version: "January 2027 release",
+    date: "2027-01-02",
+    summary: "A simpler Home, a Planner, one button to finish a project, password reset by code, and security updates.",
+    sections: [
+      {
+        heading: "New",
+        items: [
+          "Home shows one numbered list: What to do next.",
+          "Planner: who inspects what, and on which day. Move a date or a person without a new ITP revision.",
+          "Finish project: shows what is still open, then completes the project and makes the final Data Book.",
+          "Forgot password sends a code by email instead of a link.",
+          "Any named member of the client's team can accept an ITP.",
+        ],
+      },
+      {
+        heading: "Improved",
+        items: [
+          "Everybody in a company's team sees, gets notices for and can sign that company's work.",
+          "The company doing the work can ask the others to come (Notify).",
+          "A failed inspection stays on the work list until the next one passes.",
+          "Reports, reminders and exports read every record, also on large projects.",
+        ],
+      },
+      {
+        heading: "Fixed and secured",
+        items: [
+          "Deactivating a company also stops its team members' access.",
+          "Security updates of the web framework and its packages.",
+          "Clearer privacy and terms pages.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "October 2026 release",
     date: "2026-10-08",
     summary:
       "Reviewer comments, bulk IRN issue, audit-trail export, per-project report packs, an Arabic interface for the main screens, and a round of security and reliability fixes.",

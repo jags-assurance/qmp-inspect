@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LegalSection, OwnerFill, PublicPageShell } from "@/components/domain/public-page-shell";
+import { LegalSection, PublicPageShell } from "@/components/domain/public-page-shell";
+import { COMPANY, OPERATOR_NAME } from "@/lib/legal/company";
 import { TERMS_VERSION } from "@/lib/terms/constants";
 
-// Public (signed-out) route: listed in lib/auth/public-paths.ts. Generic wording only; the owner's
-// legal review replaces every marked placeholder and sets the real TERMS_VERSION (lib/terms/constants.ts).
+// Public (signed-out) route: listed in lib/auth/public-paths.ts. Generic wording only; the company's
+// own legal facts are in lib/legal/company.ts, and the legal review sets the real TERMS_VERSION (lib/terms/constants.ts).
 export const metadata: Metadata = { title: "Terms of use" };
 
 export default function TermsPage() {
   return (
-    <PublicPageShell title="Terms of use" updated={`Draft for owner and legal review. Version ${TERMS_VERSION}.`}>
+    <PublicPageShell title="Terms of use" updated={`Version ${TERMS_VERSION}.`}>
       <p>
-        These terms apply to your use of QMP Inspect, operated by <OwnerFill>legal entity name and registered address</OwnerFill> (&quot;we&quot;).
+        These terms apply to your use of QMP Inspect, operated by {OPERATOR_NAME} (&quot;we&quot;).
         By using the service you agree to them. If your organisation has a separate signed agreement with us, that agreement
         prevails where the two differ.
       </p>
@@ -53,24 +54,26 @@ export default function TermsPage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="6. Liability">
-        <p>
-          <OwnerFill>limitation of liability and warranty wording from legal counsel</OwnerFill>
-        </p>
-      </LegalSection>
-
-      <LegalSection heading="7. Privacy">
+      <LegalSection heading="6. Privacy">
         <p>
           How we handle personal data is described in the <Link className="text-burgundy underline" href="/privacy">privacy notice</Link>.
         </p>
       </LegalSection>
 
-      <LegalSection heading="8. Governing law and contact">
-        <p>
-          Governing law and courts: <OwnerFill>jurisdiction</OwnerFill>. Questions about these terms: use the Help and support page
-          after signing in, or contact <OwnerFill>legal contact</OwnerFill>.
-        </p>
+      <LegalSection heading="7. Contact">
+        <p>Questions about these terms: use the Help and support page after signing in.</p>
       </LegalSection>
+
+      {COMPANY.liability && (
+        <LegalSection heading="8. Liability">
+          <p>{COMPANY.liability}</p>
+        </LegalSection>
+      )}
+      {COMPANY.governingLaw && (
+        <LegalSection heading={COMPANY.liability ? "9. Governing law" : "8. Governing law"}>
+          <p>{COMPANY.governingLaw}</p>
+        </LegalSection>
+      )}
     </PublicPageShell>
   );
 }

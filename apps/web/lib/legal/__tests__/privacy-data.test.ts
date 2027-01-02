@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { PERSONAL_DATA, RETENTION_PLACEHOLDER, SUBPROCESSOR_SUMMARY, USER_RIGHTS } from "../privacy-data";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PERSONAL_DATA, SUBPROCESSOR_SUMMARY, USER_RIGHTS } from "../privacy-data";
 
 describe("privacy notice data", () => {
   it("covers every category the brief requires", () => {
@@ -16,7 +18,15 @@ describe("privacy notice data", () => {
       // A number of years/months/days may only appear inside the sign-in window description or not at all.
       expect(r.retention, r.category).not.toMatch(/\b\d+\s*(years?|months?)\b/i);
     }
-    expect(PERSONAL_DATA.some((r) => r.retention.includes(RETENTION_PLACEHOLDER))).toBe(true);
+  });
+
+  it("no page can show an unfinished owner placeholder", () => {
+    const files = ["app", "components", "lib"].flatMap((dir) =>
+      readdirSync(join(process.cwd(), dir), { recursive: true, encoding: "utf8" })
+        .filter((f) => /\.tsx?$/.test(f) && !f.includes("__tests__"))
+        .map((f) => join(process.cwd(), dir, f))
+    );
+    expect(files.filter((f) => /OWNER TO FILL/.test(readFileSync(f, "utf8")))).toEqual([]);
   });
 
   it("names the subprocessors actually used and lists user rights", () => {

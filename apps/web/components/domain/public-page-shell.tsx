@@ -37,8 +37,3 @@ export function LegalSection({ heading, children }: { heading: string; children:
     </section>
   );
 }
-
-/** A visible, unmistakable marker for text only the owner can supply. */
-export function OwnerFill({ children }: { children: ReactNode }) {
-  return <mark className="rounded bg-warning/20 px-1 text-ink"><T>[OWNER TO FILL:</T> {children}]</mark>;
-}

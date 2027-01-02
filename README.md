@@ -46,8 +46,21 @@ pnpm build        # production build of apps/web
 pnpm check:migrations   # new migration files must have a 14-digit numeric version
 ```
 
-There is no CI pipeline (the company does not use CI). Before pushing, run `npx tsc`, `npm run lint` and
-`npx vitest run` locally.
+There is no CI pipeline (the company does not use CI). Before every push to `main`, run all of these at once:
+
+```bash
+pnpm verify       # types, lint, tests, migration names, critical security problems, production build
+```
+
+## Main documents
+
+| Question | Document |
+|---|---|
+| Is the project ready? What is still open? | [`docs/PROJECT_LIFECYCLE_REVIEW.md`](docs/PROJECT_LIFECYCLE_REVIEW.md) |
+| Why do we build it? | [`docs/BUSINESS_PLAN.md`](docs/BUSINESS_PLAN.md) |
+| How do I run it, roll back, back up? | [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNBOOK.md) |
+| Something is broken | [`docs/INCIDENT_RESPONSE.md`](docs/INCIDENT_RESPONSE.md) |
+| How should a screen look? | [`docs/UI_DESIGN_SYSTEM.md`](docs/UI_DESIGN_SYSTEM.md) |
 
 ## Applying the database schema to your Supabase project
 

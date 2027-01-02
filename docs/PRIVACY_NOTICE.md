@@ -1,6 +1,6 @@
 # Privacy notice (QMP Inspect)
 
-_Draft for owner and legal review. Last updated 2026-10-08. The same text is shown to everyone, signed in or not, at `/privacy`
+_Draft for owner and legal review. Last updated 2026-10-08. The owner's working copy: a marked line here is left out of the public page until it is filled in `apps/web/lib/legal/company.ts`. The same text is shown to everyone, signed in or not, at `/privacy`
 in the app (`apps/web/app/privacy/page.tsx`, data in `apps/web/lib/legal/privacy-data.ts`). Edit the three together. Nothing
 here is legal advice; every `[OWNER TO FILL: ...]` must be completed by the owner before this is relied on._
 

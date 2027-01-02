@@ -1,4 +1,6 @@
-# Remaining work: current state of `dev`
+# Remaining work: state of `dev` in October 2026
+
+> **History.** This was true in October 2026. For the current state see [PROJECT_LIFECYCLE_REVIEW.md](../PROJECT_LIFECYCLE_REVIEW.md).
 
 Everything described as "done" here is merged on `dev` and passes typecheck and unit tests (web 1059, worker 198).
 **None of it has been run against the live database or in a browser.** Nothing in this file has been applied for you.

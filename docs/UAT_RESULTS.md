@@ -1,5 +1,7 @@
 # UAT checklist: verification run (2026-10-08, dev site)
 
+> **History.** This was true in October 2026. For the current state see [PROJECT_LIFECYCLE_REVIEW.md](PROJECT_LIFECYCLE_REVIEW.md).
+
 Run against https://jags-qmp-client-dev.vercel.app with real logins for all six roles, plus code and build checks.
 The Railway worker and the database migrations are NOT deployed/applied yet, so anything that depends on them is listed as blocked.
 

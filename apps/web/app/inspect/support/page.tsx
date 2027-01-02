@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui/page-header";
 import Link from "next/link";
 import { requireSession } from "@/lib/auth/session";
-import { SUPPORT_EMAIL_PLACEHOLDER, getSupportEmail } from "@/lib/support/contact";
+import { getSupportEmail } from "@/lib/support/contact";
 import { T } from "@/components/domain/t";
 
 export const metadata: Metadata = { title: "Help and support" };
@@ -36,10 +36,7 @@ export default async function SupportPage() {
           </p>
         ) : (
           <p className="mt-2 text-sm text-ink">
-            <mark className="rounded bg-warning/20 px-1">{SUPPORT_EMAIL_PLACEHOLDER}</mark>
-            <span className="mt-1 block text-xs text-muted">
-              <T>The administrator of this deployment has not set a support address yet. Until then, ask your administrator.</T>
-            </span>
+            <T>Ask the JAGS administrator who gave you your login.</T>
           </p>
         )}
       </section>

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { LegalSection, OwnerFill, PublicPageShell } from "@/components/domain/public-page-shell";
+import { LegalSection, PublicPageShell } from "@/components/domain/public-page-shell";
+import { COMPANY, OPERATOR_NAME } from "@/lib/legal/company";
 import { PERSONAL_DATA, SUBPROCESSOR_SUMMARY, USER_RIGHTS } from "@/lib/legal/privacy-data";
-import { SUPPORT_EMAIL_PLACEHOLDER, getSupportEmail } from "@/lib/support/contact";
+import { getSupportEmail } from "@/lib/support/contact";
 
 // Public (signed-out) route: listed in lib/auth/public-paths.ts. Static content, no user data.
 // Mirrors docs/PRIVACY_NOTICE.md; edit both together.
@@ -10,10 +11,10 @@ export const metadata: Metadata = { title: "Privacy notice" };
 export default function PrivacyPage() {
   const email = getSupportEmail();
   return (
-    <PublicPageShell title="Privacy notice" updated="Draft for owner and legal review. Last updated 2026-10-08.">
+    <PublicPageShell title="Privacy notice" updated={`${COMPANY.approved ? "" : "Draft. "}Last updated 2 January 2027.`}>
       <p>
         This notice explains what personal data QMP Inspect keeps about the people who use it, why, who else handles it, and how to
-        exercise your rights. The service is operated by <OwnerFill>legal entity name and registered address</OwnerFill>.
+        exercise your rights. The service is operated by {OPERATOR_NAME}.
       </p>
 
       <LegalSection heading="What we keep, why, and for how long">
@@ -39,6 +40,7 @@ export default function PrivacyPage() {
             </tbody>
           </table>
         </div>
+        {COMPANY.retention && <p>{COMPANY.retention}</p>}
         <p className="text-xs text-muted">
           Organisations can also set a document retention period under Settings. It only flags old vault documents for an administrator
           to review; it never deletes or changes a document.
@@ -54,15 +56,15 @@ export default function PrivacyPage() {
           ))}
         </ul>
         <p>
-          Your data is not sold. Data location and transfer terms: <OwnerFill>hosting regions and transfer mechanism</OwnerFill>.
+          Your data is not sold.{COMPANY.dataLocation ? ` ${COMPANY.dataLocation}` : ""}
         </p>
       </LegalSection>
 
-      <LegalSection heading="Legal basis">
-        <p>
-          <OwnerFill>legal basis for each purpose, e.g. contract, legitimate interest, legal obligation</OwnerFill>
-        </p>
-      </LegalSection>
+      {COMPANY.legalBasis && (
+        <LegalSection heading="Legal basis">
+          <p>{COMPANY.legalBasis}</p>
+        </LegalSection>
+      )}
 
       <LegalSection heading="Your rights">
         <ul className="list-disc space-y-1 ps-5">
@@ -71,9 +73,9 @@ export default function PrivacyPage() {
           ))}
         </ul>
         <p>
-          To make a request, contact <OwnerFill>data protection contact name and role</OwnerFill> at{" "}
-          {email ? <a className="text-burgundy underline" href={`mailto:${email}`}>{email}</a> : <OwnerFill>{SUPPORT_EMAIL_PLACEHOLDER}</OwnerFill>}.
-          We aim to respond within <OwnerFill>response time, e.g. 30 days</OwnerFill>.
+          To make a request, contact {COMPANY.dataContact ?? (email ? OPERATOR_NAME : "the administrator who gave you your login")}
+          {email && <> at <a className="text-burgundy underline" href={`mailto:${email}`}>{email}</a></>}.
+          {COMPANY.responseTime ? ` We aim to respond within ${COMPANY.responseTime}.` : ""}
         </p>
       </LegalSection>
 

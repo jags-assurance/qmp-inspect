@@ -9,6 +9,7 @@
     "lint": "pnpm -r --if-present lint",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
+    "verify": "node scripts/verify.mjs",
     "check:migrations": "node scripts/check-migration-names.mjs",
     "backup:storage": "node scripts/export-storage.mjs",
     "email:templates": "node scripts/push-email-templates.mjs",

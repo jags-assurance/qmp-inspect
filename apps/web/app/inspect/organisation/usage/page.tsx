@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireSession, isAdminStaff } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { chunkIds, fetchAll } from "@/lib/supabase/fetch-all";
 import { StatGrid, StatTile } from "@/components/ui/stat-tile";
 import { Badge } from "@/components/ui/badge";
 import { ResponsiveTable, type ResponsiveColumn } from "@/components/ui/responsive-table";
@@ -127,20 +128,26 @@ export async function UsageAndCostView({
   windowStart.setUTCDate(windowStart.getUTCDate() - WINDOW_DAYS);
   const windowStartIso = windowStart.toISOString();
 
-  const [{ data: aiRows }, { data: jobRows }] = await Promise.all([
-    supabase
-      .from(AI_USAGE_LOG_TABLE)
-      .select("organization_id, project_id, feature, model_id, input_tokens, output_tokens, created_at")
-      .gte("created_at", windowStartIso)
-      .returns<AiUsageLogRow[]>(),
-    supabase
-      .from(BACKGROUND_JOBS_TABLE)
-      .select("job_type, payload, status, created_at, completed_at")
-      .gte("created_at", windowStartIso)
-      .returns<BackgroundJobWindowRow[]>(),
+  const [aiRows, jobs] = await Promise.all([
+    fetchAll<AiUsageLogRow>((from, to) =>
+      supabase
+        .from(AI_USAGE_LOG_TABLE)
+        .select("organization_id, project_id, feature, model_id, input_tokens, output_tokens, created_at")
+        .gte("created_at", windowStartIso)
+        .order("id")
+        .range(from, to)
+        .returns<AiUsageLogRow[]>()
+    ),
+    fetchAll<BackgroundJobWindowRow>((from, to) =>
+      supabase
+        .from(BACKGROUND_JOBS_TABLE)
+        .select("job_type, payload, status, created_at, completed_at")
+        .gte("created_at", windowStartIso)
+        .order("id")
+        .range(from, to)
+        .returns<BackgroundJobWindowRow[]>()
+    ),
   ]);
-
-  const jobs = jobRows ?? [];
 
   // --- Resolve each render job back to a project, where the payload allows it ---
   const itpIds = jobs

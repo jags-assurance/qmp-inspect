@@ -75,7 +75,7 @@ immediately if any code ever extracts an archive at run time or if a patched `ex
 | Finding | The company does not use CI. Nothing runs automatically on push or pull request, so a type error, lint failure or failing test can reach `dev` or `main` unnoticed. |
 | Severity | Medium |
 | Scope | All code in `apps/web`, `worker/` and `packages/` |
-| Mitigation | Before every push, run locally from `apps/web`: `npx tsc --noEmit`, `npm run lint` and `npx vitest run`. Push only when all three pass. |
+| Mitigation | Before every push, run `pnpm verify` (types, lint, all tests, critical security problems, build). Push only when it passes. |
 | Owner | The project owner |
 | Review date | 13 Apr 2027 (6 months) |
 | Status | Accepted by the project owner as a standing process risk (owner to sign below) |
